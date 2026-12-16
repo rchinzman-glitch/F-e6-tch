@@ -621,8 +621,9 @@ const Dialogs = (() => {
     // Theme and font preview as they're picked; closing without saving puts them back.
     const look = { saved: false, systemDark: true };
     e6.settings.appearance().then((a) => { look.systemDark = a.systemDark; }).catch(() => { /* preview guesses dark */ });
-    const preview = () => applyAppearance({ theme: /** @type {UiSettings['theme']} */ (themeSel.value), font: /** @type {UiSettings['font']} */ (fontSel.value), textScale: s.textScale, systemDark: look.systemDark,
-      dark: themeSel.value === 'dark' || (themeSel.value === 'system' && look.systemDark) });
+    // A later pick isn't saved yet, even after a save that kept Settings open (Back up, Restore).
+    const preview = () => { look.saved = false; applyAppearance({ theme: /** @type {UiSettings['theme']} */ (themeSel.value), font: /** @type {UiSettings['font']} */ (fontSel.value), textScale: s.textScale, systemDark: look.systemDark,
+      dark: themeSel.value === 'dark' || (themeSel.value === 'system' && look.systemDark) }); };
     themeSel.onchange = preview;
     fontSel.onchange = preview;
     const keepTyped = h('input', { type: 'checkbox', checked: !!s.keepTypedTags });
