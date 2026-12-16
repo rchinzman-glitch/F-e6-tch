@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, toast, errText, setSource, reload, renderSidebar, renderGrid, updateCounts, isClientSource, prettyTag, applySettings, Dialogs, Follows, Keys */
+/* global e6, S, h, $, toast, errText, setSource, reload, renderSidebar, renderGrid, updateCounts, isClientSource, prettyTag, stateTokens, applySettings, Dialogs, Follows, Keys */
 
 // Saved searches (presets), search history and undo/redo of the search.
 //
@@ -90,11 +90,18 @@ const Searches = (() => {
 
   /** The query as sent to e621 (for comparing presets across restarts). @param {SearchState} st */
   function queryOf(st) {
-    const toks = [...st.on, ...st.any.map((t) => '~' + t), ...st.exclude.map((t) => '-' + t)];
-    if (st.ratings.length === 1) toks.push('rating:' + st.ratings[0]);
-    else if (st.ratings.length === 2) toks.push('-rating:' + ['s', 'q', 'e'].find((r) => !st.ratings.includes(/** @type {Rating} */ (r))));
-    if (st.order) toks.push(st.order);
-    return toks.join(' ');
+    return stateTokens(statesOf(st), { s: st.ratings.includes('s'), q: st.ratings.includes('q'), e: st.ratings.includes('e') }).join(' ');
+  }
+
+  /** A state's tags, in the order the sidebar would have them. @param {SearchState} st */
+  function statesOf(st) {
+    /** @type {Map<string, TagState>} */
+    const tags = new Map();
+    for (const t of st.on) tags.set(t, 'on');
+    if (st.order) tags.set(st.order, 'on');
+    for (const t of st.any) tags.set(t, 'any');
+    for (const t of st.exclude) tags.set(t, 'ex');
+    return tags;
   }
 
   /**
@@ -107,13 +114,7 @@ const Searches = (() => {
     try {
       const before = current();
       if (!fromUndo) pushUndo(before);
-      /** @type {Map<string, TagState>} */
-      const tags = new Map();
-      for (const t of st.on) tags.set(t, 'on');
-      if (st.order) tags.set(st.order, 'on');
-      for (const t of st.any) tags.set(t, 'any');
-      for (const t of st.exclude) tags.set(t, 'ex');
-      S.tagStates = tags;
+      S.tagStates = statesOf(st);
       S.ratings = { s: st.ratings.includes('s'), q: st.ratings.includes('q'), e: st.ratings.includes('e') };
       S.groupBy = st.groupBy;
       for (const b of document.querySelectorAll('#groupBtns button')) b.classList.toggle('on', /** @type {HTMLElement} */ (b).dataset.g === S.groupBy);

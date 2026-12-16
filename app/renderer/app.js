@@ -120,18 +120,26 @@ function parseToken(tok) {
   if (!m || !m[2] || /^[-~]/.test(m[2])) return null;
   return [m[2], m[1] === '-' ? 'ex' : m[1] === '~' ? 'any' : 'on'];
 }
-/** @returns {string[]} */
-function tagTokens() {
+/**
+ * The tags and ratings of a search as e621 gets them. The one place that decides this,
+ * for the search itself, saved searches and follows.
+ * @param {Map<string, TagState>} states @param {Record<Rating, boolean>} ratings @returns {string[]}
+ */
+function stateTokens(states, ratings) {
   /** @type {string[]} */
   const out = [];
   // One "any of" tag on its own is just a tag e621 has to match.
-  const anyCount = [...S.tagStates.values()].filter((v) => v === 'any').length;
-  for (const [t, st] of S.tagStates) out.push(st === 'any' && anyCount === 1 ? t : tokenOf(t, st));
-  const r = Object.entries(S.ratings).filter(([, v]) => v).map(([k]) => k);
+  const anyCount = [...states.values()].filter((v) => v === 'any').length;
+  for (const [t, st] of states) out.push(st === 'any' && anyCount === 1 ? t : tokenOf(t, st));
+  const r = /** @type {Rating[]} */ (['s', 'q', 'e']).filter((k) => ratings[k]);
   if (r.length === 1) out.push('rating:' + r[0]);
-  else if (r.length === 2) out.push('-rating:' + /** @type {Rating[]} */ (['s', 'q', 'e']).find((x) => !S.ratings[x]));
+  else if (r.length === 2) out.push('-rating:' + /** @type {Rating[]} */ (['s', 'q', 'e']).find((x) => !ratings[x]));
   return out;
 }
+/** @returns {string[]} */
+const tagTokens = () => stateTokens(S.tagStates, S.ratings);
+/** The same tokens in any order count as the same search. @param {string} q */
+const sameSearchKey = (q) => q.trim().split(/\s+/).filter(Boolean).sort().join(' ');
 /** @returns {string[]} */
 function sourceTokens() {
   const s = S.source;
@@ -144,7 +152,9 @@ const isClientSource = () => ['pool', 'library'].includes(S.source.type);
 function queryString() { return [...sourceTokens(), ...(isClientSource() ? [] : tagTokens())].join(' '); }
 
 // e621 refuses a search with more than 40 tags (config tag_query_limit). Everything
-// counts except rating:s, status:deleted and limit: (is_unlimited_tag?).
+// counts except rating:s, status:deleted and limit:, as in e621ng's is_unlimited_tag?
+// (config/danbooru_default_config.rb; counted in app/logical/tag_query.rb).
+// Keep the pattern below in step with it.
 const TAG_LIMIT = 40;
 /** @param {string} q */
 const tagCount = (q) => q.split(' ').filter((t) => t && !/^(-?status:deleted|rating:s.*|limit:.+)$/i.test(t)).length;
@@ -559,7 +569,7 @@ function renderSidebar() {
     const anyTags = [...S.tagStates].filter(([, v]) => v === 'any').map(([k]) => k);
     for (const [t, v] of S.tagStates) if (v !== 'any') act.append(tagRow(t, null));
     if (anyTags.length) {
-      act.append(h('div', { class: 'any-h', title: 'Posts need at least one of these' }, anyTags.length === 1 ? 'Any of (with one tag, it just has to match):' : 'Any of:'));
+      act.append(h('div', { class: 'any-h', title: 'Posts need every + tag, none of the − tags, and at least one ~ tag.' }, anyTags.length === 1 ? 'Any of (add another ~ tag; one on its own works like a normal tag):' : 'Any of:'));
       for (const t of anyTags) act.append(tagRow(t, null));
     }
     const n = searchTagCount();

@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, setSource, toast, prettyTag, catOf, resolveCats, queryString, parseToken, errText, Dialogs */
+/* global e6, S, h, $, setSource, toast, prettyTag, catOf, resolveCats, queryString, parseToken, sameSearchKey, errText, Dialogs */
 
 // Following: the star in the toolbar follows the current view (an artist, a search, a
 // pool, a set or someone's favorites); the Following panel lists follows with their new
@@ -59,7 +59,9 @@ const Follows = (() => {
     const ids = [idOf(f)];
     if (f.kind === 'tag' && !f.query.includes(' ')) ids.push(`artist:${f.query}`);
     if (f.kind === 'artist') ids.push(`tag:${f.query}`);
-    return follows.find((x) => ids.includes(x.id)) || null;
+    // A search is the same follow whatever order its tags are in.
+    const key = f.kind === 'tag' ? sameSearchKey(f.query) : null;
+    return follows.find((x) => ids.includes(x.id) || (key !== null && x.kind === 'tag' && sameSearchKey(x.query) === key)) || null;
   }
 
   /** For saved searches' ★. @param {FollowKind} kind @param {string} query */

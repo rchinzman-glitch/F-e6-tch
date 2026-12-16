@@ -76,7 +76,7 @@ Click a tag to move it along:
 - **exclude** (red **−**, struck through): posts must not have it;
 - **off**: removed from the search.
 
-There's a fourth state, **any of** (blue **~**): posts need at least one of your ~ tags. Shift+click a tag for it, use the **~** button next to a tag in the viewer, or type `~wolf`. `~wolf ~fox` finds posts with wolf, fox or both; a single ~ tag on its own simply has to match. In Library and pools the app applies it itself; Browse mode sets ~ tags aside, since it mixes tags its own way.
+There's a fourth state, **any of** (blue **~**): posts need at least one of your ~ tags. Shift+click a tag for it, use the **~** button next to a tag in the viewer, or type `~wolf`. `~wolf ~fox` finds posts with wolf, fox or both; a single ~ tag on its own works like a normal tag. With other tags, posts need every + tag, none of the − tags, and at least one ~ tag: `canine` on plus `~forest ~snow` finds canines in the forest or the snow. In Library and pools the app applies it itself; Browse mode sets ~ tags aside, since it mixes tags its own way.
 
 Right-click a tag to exclude it straight away. Tags you've switched on, excluded or put in "any of" are listed under **Active tags**, with **Clear** to reset. Type in **Add a tag…** to add one: suggestions appear after three letters, starting with `-` adds it as excluded and `~` as "any of". The **Tags** lookup takes the same `-` and `~`, and shows your current tags that way.
 
