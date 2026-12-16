@@ -74,6 +74,7 @@ The full walkthrough, with screenshots, is in the **[user guide](docs/USER_GUIDE
 | Slideshow | The selection or the grid, full-window; interval, shuffle, loop; videos play through |
 | PIN lock | Asks for a PIN at start and after you're away; Ctrl+Shift+L locks at once (hides the app, doesn't encrypt files) |
 | Following | Follow an artist, search, pool, set or favorites; checked every few hours (one request each); new posts badged; optional auto-save per follow |
+| Artist info | Other names, group, links and post count from the artist's e621 page, above artist searches and artist folders and from the viewer; Do Not Post notice |
 | Browse mode | Start from a post or tags; shows posts with any tag in the mix; every N posts add a related tag; **drift** sets how far afield it goes |
 | Reverse search | Drop a picture or video: exact match by MD5, else e621's IQDB similar-image search, plus Fluffle (other art sites; off until you turn it on) |
 | Compact | JPEG → lossless JPEG XL (~15% smaller, rebuilt and checked byte for byte), 7-Zip max compression (videos don't shrink), `_archive.json` listing contents with tags and post info |

@@ -558,6 +558,8 @@ interface LibraryStats {
   ratings: { s: number, q: number, e: number };
   types: StatCount[];
   months: Array<{ month: string, count: number }>;
+  /** More than 36 months: only the last 36 are in months. */
+  monthsCut: boolean;
   blacklisted: number;
 }
 
@@ -575,4 +577,26 @@ interface CbzPlan {
   flash: number;
   /** Not a picture, or hidden from you on e621. */
   unavailable: number;
+}
+
+interface ArtistPage {
+  id: number;
+  name: string;
+  otherNames: string[];
+  groupName: string;
+  locked: boolean;
+  linkedUserId: number | null;
+  urls: Array<{ url: string, active: boolean }>;
+}
+interface ArtistInfo {
+  name: string;
+  /** null: e621 has no artist page for this name (or not known offline). */
+  page: ArtistPage | null;
+  /** Asked e621 at least once (page null means there is none). */
+  known: boolean;
+  at: number;
+  /** Posts with the tag, when known. */
+  count: number | null;
+  /** From what's kept, as e621 couldn't be asked. */
+  offline: boolean;
 }

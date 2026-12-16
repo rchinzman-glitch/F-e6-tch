@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, Blacklist, Dialogs, Browse, TagCheck, Viewed, Actions, Slideshow, PinLock, Cbz */
+/* global e6, Blacklist, Dialogs, Browse, TagCheck, Viewed, Actions, Slideshow, PinLock, Cbz, ArtistCard */
 
 // ---------- small helpers ----------
 /** The message of anything thrown. @param {unknown} e */
@@ -234,6 +234,7 @@ function reload() {
   updateCounts();
   Follows.refreshStar();
   refreshReadBtn();
+  ArtistCard.update();
   loadMore();
 }
 
@@ -326,6 +327,7 @@ async function loadMore() {
     if (gen === S.gen) S.loading = false;
   }
   if (gen !== S.gen) return;
+  ArtistCard.update();
   const vis = visiblePosts().length;
   if (S.viewedPaused) {
     const n = Viewed.hiddenCount(S.posts.filter(passesClient));
@@ -776,6 +778,7 @@ function renderViewerTags(p) {
       box.append(h('div', { class: `tag cat-${c} ${st || ''}`, title: 'Click the name to search for only this tag (replaces your search). Use + or − to add it to your search instead.' },
         h('span', { class: 'mk' }, st === 'on' ? '+' : st === 'ex' ? '−' : st === 'any' ? '~' : ''),
         h('span', { class: 'nm', onclick: () => { closeViewer(); S.source = { type: 'latest' }; S.tagStates.clear(); S.tagStates.set(t, 'on'); reload(); } }, prettyTag(t)),
+        c === 'artist' ? h('button', { class: 'ai', title: 'Artist info: other names, links', 'aria-label': `Artist info for ${prettyTag(t)}`, onclick: (/** @type {Event} */ e) => { e.stopPropagation(); ArtistCard.popover(t, /** @type {HTMLElement} */ (e.currentTarget), p); } }, 'ⓘ') : '',
         h('span', { class: 'pm' },
           h('button', { title: 'Add to your search (posts must have it)', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); cycleTag(t, 'on'); renderViewerTags(p); } }, '+'),
           h('button', { title: 'Exclude from your search (posts must not have it)', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); cycleTag(t, 'ex'); renderViewerTags(p); } }, '−'),
@@ -978,6 +981,7 @@ async function init() {
   Actions.setup();
   Slideshow.setup();
   Cbz.setup();
+  ArtistCard.setup();
   PinLock.setup();
   Viewed.setup();
   $('#readBtn').addEventListener('click', readCurrent);

@@ -600,6 +600,17 @@ async function findSet(input) {
 }
 
 /**
+ * Artist pages whose name matches (e621's own search; callers check for the exact name).
+ * Not cached here: main/artists.js keeps them.
+ * @param {string} name @param {number} [prio]
+ * @returns {Promise<any[]>}
+ */
+async function artistSearch(name, prio = 6) {
+  const r = await request('artists.json', { query: { 'search[name]': name, limit: 1 }, prio, noCache: true });
+  return Array.isArray(r) ? r : [];
+}
+
+/**
  * @param {string} md5
  * @returns {Promise<Post | null>}
  */
@@ -757,6 +768,6 @@ async function vote(id, score) {
 module.exports = {
   setFavorite, vote,
   searchPosts, getPost, getPostsByIds, getRawPost, normalizePost,
-  cachedTagInfo, tagInfo, autocomplete, aliases, suggestTags, editDistance, pools, findPool, poolPosts, findSet, md5Lookup, iqdb,
+  artistSearch, cachedTagInfo, tagInfo, autocomplete, aliases, suggestTags, editDistance, pools, findPool, poolPosts, findSet, md5Lookup, iqdb,
   userAgent, onStatus, TAG_CATEGORIES,
 };

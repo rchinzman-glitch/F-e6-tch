@@ -127,6 +127,9 @@ const bridge = {
   search: {
     setHistory: (list) => call('search:setHistory', list),
   },
+  artist: {
+    info: (name, opts) => call('artist:info', name, opts),
+  },
   cbz: {
     plan: (src) => call('cbz:plan', src),
     export: (src, opts) => call('cbz:export', src, opts),

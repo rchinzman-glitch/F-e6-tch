@@ -14,6 +14,7 @@ const lock = require('./lock');
 const check = require('./check');
 const cbz = require('./cbz');
 const stats = require('./stats');
+const artists = require('./artists');
 const viewed = require('./viewed');
 const media = require('./media');
 const library = require('./library');
@@ -210,6 +211,7 @@ function registerIpc() {
   handle('library:posts', (filter) => library.libraryPosts(filter));
   handle('library:targets', () => library.listTargets());
   handle('library:stats', () => stats.get());
+  handle('artist:info', (name, opts) => artists.get(String(name || ''), { offline: !!opts?.offline }));
   handle('media:readerWanted', (ids, gen) => { media.setReaderWanted(Array.isArray(ids) ? ids.slice(0, 20) : null, Number(gen)); });
   handle('library:folderPool', (t) => library.folderPool(t));
   handle('reader:progress', (poolId) => settings.readerProgress(poolId));
@@ -456,4 +458,4 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => app.quit());
 // Don't leave 7-Zip running (and holding archives open) after the app is gone.
-app.on('will-quit', () => { follows.stop(); record.flushSync(); viewed.flushSync(); sevenzip.killAll(); });
+app.on('will-quit', () => { follows.stop(); record.flushSync(); viewed.flushSync(); artists.flushSync(); sevenzip.killAll(); });

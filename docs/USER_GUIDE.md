@@ -15,6 +15,7 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
 - [Grouping](#grouping)
 - [Saved searches and history](#saved-searches-and-history)
 - [Artist, Tags, Pool, Set, Favorites, Post](#artist-tags-pool-set-favorites-post)
+  - [Artist info](#artist-info)
 - [Saving posts offline](#saving-posts-offline)
 - [Library](#library)
   - [Removing posts](#removing-posts)
@@ -175,6 +176,14 @@ Each lookup button opens a small window:
 - **Set**: a set's ID, URL or short name.
 - **Favorites**: anyone's favorites (yours by default when you're signed in).
 - **Post**: a post URL or ID. The post opens, and the grid lists posts from that one back in time.
+
+### Artist info
+
+When the grid shows one artist (an artist search with all ratings, or an artist folder in **Library**), a panel above it shows the artist's e621 page: other names, group, how many posts e621 has, and their links (sites they post on, active ones first, named by site; links no longer active are crossed out). Links open in your browser. **Follow**, **Search** (from Library) and **Open on e621** are there too, and ✕ hides the panel for that artist until the app restarts. In the viewer, the **ⓘ** next to an artist tag shows the same in a small window (Esc closes it).
+
+If the artist asked not to have their work posted on e621 (their posts carry `avoid_posting` or `conditional_dnp`), a notice says so and links e621's Avoid Posting list. An artist with no page on e621 says *No artist page on e621*.
+
+Artist pages are asked for at the lowest priority and kept a day, and kept in `artists.json` (the last 2000) so Library's artist folders show them offline.
 
 ## Saving posts offline
 
@@ -496,6 +505,7 @@ The lock hides the app from someone at your computer. It doesn't encrypt anythin
 | Cache (24 h max) | `%APPDATA%\F-e6-tch\cache` |
 | Saved and removed record | `%APPDATA%\F-e6-tch\record.json` (Get-E6 reads it to skip removed posts; one that can't be read is kept as `record.json.bad-<time>`) |
 | Viewed posts | `%APPDATA%\F-e6-tch\viewed.json` (post id and when) |
+| Artist pages | `%APPDATA%\F-e6-tch\artists.json` (the last 2000 looked at, for offline use) |
 | Backups made by the app | `%APPDATA%\F-e6-tch\backups` (weekly ones, and the one made before each restore) |
 | Saved posts | the folders in Settings |
 

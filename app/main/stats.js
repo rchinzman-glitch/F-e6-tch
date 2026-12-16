@@ -128,6 +128,7 @@ async function compute() {
     ratings: { s: ratings.get('s') || 0, q: ratings.get('q') || 0, e: ratings.get('e') || 0 },
     types: top(types, 12),
     months: [...months].sort((a, b) => a[0].localeCompare(b[0])).slice(-36).map(([month, count]) => ({ month, count })),
+    monthsCut: months.size > 36,
     blacklisted: hidden,
   };
 }

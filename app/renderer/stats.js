@@ -20,9 +20,12 @@ const Stats = (() => {
   /** Shows Library with one tag on. @param {string} tag */
   function showTag(tag) {
     Dialogs.close();
-    S.tagStates.clear();
+    // Excluded tags stay: they hide posts on purpose.
+    const had = [...S.tagStates].some(([t, v]) => t !== tag && v !== 'ex');
+    S.tagStates = new Map([...S.tagStates].filter(([t, v]) => v === 'ex' && t !== tag));
     S.tagStates.set(tag, 'on');
     setSource({ type: 'library' }, { keepTags: true });
+    toast(`Showing saved posts tagged ${tag.replace(/_/g, ' ')}.${had ? ' Your other tag filters were cleared (excluded tags still apply).' : ''} Blacklisted posts and unticked ratings stay hidden, so there may be fewer than the bar says.`, 'ok', 7000);
   }
   /** @param {'s' | 'q' | 'e'} r */
   function showRating(r) {
@@ -61,11 +64,15 @@ const Stats = (() => {
     return h('div', { class: 'st-card' }, h('h3', {}, title), svg);
   }
 
+  /** @param {{ category: string, name: string }} f */
+  function openFolder(f) { Dialogs.close(); setSource({ type: 'library', target: { category: f.category, name: f.name } }); }
+
   /** @param {string} label @param {string} value @param {string} [note] */
   const tile = (label, value, note) => h('div', { class: 'st-tile' }, h('div', { class: 'small' }, label), h('div', { class: 'st-big' }, value), note ? h('div', { class: 'small' }, note) : null);
 
   /** @param {HTMLElement} body */
   async function render(body) {
+    // Refresh: worked out again only if the library changed since.
     body.replaceChildren(h('div', { class: 'note' }, 'Counting what you saved…'));
     /** @type {LibraryStats} */
     let st;
@@ -75,23 +82,27 @@ const Stats = (() => {
     if (!t.files) { body.replaceChildren(h('div', { class: 'note' }, 'Nothing saved yet, so no stats.')); return; }
     const cats = Object.entries(st.byCategory).sort((a, b) => b[1].bytes - a[1].bytes);
     const tagBars = (/** @type {keyof LibraryStats['tags']} */ c, /** @type {string} */ title) =>
-      bars(title, st.tags[c].map((x) => ({ label: x.name.replace(/_/g, ' '), count: x.count, onclick: () => showTag(x.name), tip: `${x.name}: ${num(x.count)} posts. Click to show them.` })));
+      bars(title, st.tags[c].map((x) => ({ label: x.name.replace(/_/g, ' '), count: x.count, onclick: () => showTag(x.name), tip: `${x.name}: ${num(x.count)} posts. Click to show them (blacklisted posts stay hidden).` })));
+    const black = st.blacklisted ? ` It includes ${st.blacklisted === 1 ? '1 blacklisted post' : `${num(st.blacklisted)} blacklisted posts`}.` : '';
     body.replaceChildren(
-      h('div', { class: 'note' }, `Worked out from your folders, offline, at ${new Date(st.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. It includes ${st.blacklisted === 1 ? '1 blacklisted post' : `${num(st.blacklisted)} blacklisted posts`}. Click a bar to show those posts.`),
+      h('div', { class: 'note row' }, h('span', { class: 'grow' }, `Worked out from your folders, offline, at ${new Date(st.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.${black} Click an artist, tag or rating bar, or a folder, to show those posts.`),
+        h('button', { class: 'mini', title: 'Count again if the library changed since', onclick: () => render(body) }, 'Refresh')),
       h('div', { class: 'st-tiles' },
         tile('Saved posts', num(t.posts), `${num(t.files)} files in ${num(t.folders)} folders`),
         tile('On disk', fmtBytes(t.bytes), t.archived ? `${num(t.archived)} files inside archives` : 'nothing compacted'),
         tile('Compact saved', fmtBytes(st.compact.saved), st.compact.original ? `${fmtBytes(st.compact.original)} packed into ${fmtBytes(st.compact.now)}` : 'nothing compacted yet'),
-        tile('Compact might still save', `about ${fmtBytes(st.estimate.saving)}`, `an estimate: 15% of the ${fmtBytes(st.estimate.looseJpeg)} of JPEGs not yet compacted`),
+        st.estimate.looseJpeg
+          ? tile('Compact might still save', `about ${fmtBytes(st.estimate.saving)}`, `an estimate: 15% of the ${fmtBytes(st.estimate.looseJpeg)} of JPEGs not yet compacted`)
+          : tile('Compact might still save', 'Nothing', 'no JPEGs left to compact'),
         ...cats.map(([c, v]) => tile(c, `${num(v.posts)} posts`, `${fmtBytes(v.bytes)} · ${v.folders === 1 ? '1 folder' : `${num(v.folders)} folders`}`))),
       h('div', { class: 'st-grid' },
         h('div', { class: 'st-card' }, h('h3', {}, 'Biggest folders'),
-          h('table', { class: 'st-table' }, ...st.folders.map((f) => h('tr', { class: 'click', title: 'Show this folder', onclick: () => { Dialogs.close(); setSource({ type: 'library', target: { category: f.category, name: f.name } }); } },
+          h('table', { class: 'st-table' }, ...st.folders.map((f) => h('tr', { class: 'click', tabindex: 0, title: 'Show this folder', onclick: () => openFolder(f), onkeydown: (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Enter') openFolder(f); } },
             h('td', {}, `${f.category}/${f.name}`, f.compacted ? h('span', { class: 'st-tag', title: 'Has compacted archives' }, 'compacted') : ''),
             h('td', { class: 'small' }, `${num(f.posts)} posts`), h('td', {}, fmtBytes(f.bytes)))))),
         bars('Ratings', /** @type {Array<'s' | 'q' | 'e'>} */ (['s', 'q', 'e']).map((r) => ({ label: RATING[r], count: st.ratings[r], onclick: () => showRating(r), tip: `${RATING[r]}: ${num(st.ratings[r])} posts. Click to show only those.` }))),
         bars('File types', st.types.map((x) => ({ label: x.name, count: x.count }))),
-        bars('Saved per month', st.months.map((m) => ({ label: new Date(`${m.month}-01T12:00:00`).toLocaleDateString([], { year: 'numeric', month: 'short' }), count: m.count, tip: `${m.month}: ${num(m.count)} files (by file date; compacted ones by when they were compacted)` }))),
+        bars(st.monthsCut ? 'Saved per month (last 3 years)' : 'Saved per month', st.months.map((m) => ({ label: new Date(`${m.month}-01T12:00:00`).toLocaleDateString([], { year: 'numeric', month: 'short' }), count: m.count, tip: `${m.month}: ${num(m.count)} files (by file date; compacted ones by when they were compacted)` }))),
         tagBars('artist', 'Top artists'),
         tagBars('species', 'Top species'),
         tagBars('character', 'Top characters'),
