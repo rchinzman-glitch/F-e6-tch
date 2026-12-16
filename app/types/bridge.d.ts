@@ -18,6 +18,10 @@ interface E6Bridge {
   tags: {
     info(names: string[], prio?: number): Promise<Record<string, TagInfo>>;
     autocomplete(q: string): Promise<AutocompleteItem[]>;
+    /** What each name is an active alias of, or null. Cached a day. */
+    aliases(names: string[]): Promise<Record<string, string | null>>;
+    /** Up to 5 existing tags close to a name with no posts. */
+    suggest(name: string): Promise<AutocompleteItem[]>;
   };
   pools: {
     info(ids: number[]): Promise<Record<number, PoolInfo>>;

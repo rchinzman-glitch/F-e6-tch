@@ -181,6 +181,8 @@ function registerIpc() {
   handle('posts:byIds', (ids) => api.getPostsByIds(ids, 0));
   handle('tags:info', (names, p) => api.tagInfo(Array.isArray(names) ? names.map(String) : [], prio(p, 2)));
   handle('tags:autocomplete', (q) => api.autocomplete(q));
+  handle('tags:aliases', (names) => api.aliases(Array.isArray(names) ? names.slice(0, 400).map(String) : [], 0)); // someone is waiting on it
+  handle('tags:suggest', (name) => api.suggestTags(String(name)));
   handle('pools:info', (ids) => api.pools(ids));
   handle('pool:find', (text) => api.findPool(text));
   handle('pool:posts', (id) => api.poolPosts(id));

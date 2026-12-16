@@ -50,6 +50,7 @@ function defaults() {
     searchHistory: [],         // the last 50 searches: { state, at }, newest first
     followCheckHours: 4,
     savedElsewhere: 'copy',     // a post saved in another folder: 'copy' it here too, or 'skip' it
+    keepTypedTags: false,      // true: keep a typed alias (wolfy) instead of switching to its tag (wolf)
   };
 }
 

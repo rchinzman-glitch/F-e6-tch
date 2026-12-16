@@ -334,36 +334,142 @@ async function tagInfo(names, prio = 2) {
     const hit = await cache.getApi('tag:' + n, 24 * 3600e3);
     if (hit !== undefined) { rememberTag(n, hit); out[n] = hit; } else missing.push(n);
   }
+  // A name already being looked up (by another window part asking at the same moment)
+  // waits for that answer instead of asking again.
+  /** @type {Array<[string, Promise<TagInfo | undefined>]>} */
+  const waits = [];
+  /** @type {string[]} */
+  const fresh = [];
+  for (const n of missing) {
+    const p = tagInflight.get(n);
+    if (p) waits.push([n, p]); else fresh.push(n);
+  }
   // Chunk by encoded length as well as count, to keep each URL well under server limits.
   /** @type {string[][]} */
   const chunks = [];
   /** @type {string[]} */
   let cur = [];
   let len = 0;
-  for (const n of missing) {
+  for (const n of fresh) {
     const l = encodeURIComponent(n).length + 3;
     if (cur.length && (cur.length >= 250 || len + l > 3500)) { chunks.push(cur); cur = []; len = 0; }
     cur.push(n); len += l;
   }
   if (cur.length) chunks.push(cur);
-  for (const chunk of chunks) {
-    const r = await request('tags.json', {
-      query: { 'search[name]': chunk.join(','), limit: 320 }, prio, noCache: true,
+  const jobs = chunks.map((chunk) => {
+    const job = tagChunk(chunk, prio);
+    for (const n of chunk) tagInflight.set(n, job.then((m) => m[n], () => undefined));
+    return job.finally(() => { for (const n of chunk) if (tagInflight.get(n)) tagInflight.delete(n); });
+  });
+  for (const m of await Promise.all(jobs)) Object.assign(out, m);
+  for (const [n, p] of waits) { const i = await p; if (i) out[n] = i; }
+  return out;
+}
+
+/** @type {Map<string, Promise<TagInfo | undefined>>} */
+const tagInflight = new Map();
+
+/** @param {string[]} chunk @param {number} prio @returns {Promise<Record<string, TagInfo>>} */
+async function tagChunk(chunk, prio) {
+  const r = await request('tags.json', {
+    query: { 'search[name]': chunk.join(','), limit: 320 }, prio, noCache: true,
+  });
+  /** @type {Map<string, any>} */
+  const got = new Map(asList(r, 'tags').map((t) => [t.name, t]));
+  /** @type {Record<string, TagInfo>} */
+  const out = {};
+  for (const n of chunk) {
+    const t = got.get(n);
+    /** @type {TagInfo} */
+    const info = t
+      ? { name: n, category: TAG_CATEGORIES[t.category] || 'general', count: t.post_count, related: parseRelated(t.related_tags) }
+      : { name: n, category: 'general', count: 0, related: [] };
+    rememberTag(n, info);
+    out[n] = info;
+    await cache.putApi('tag:' + n, info);
+  }
+  return out;
+}
+
+// A tag name as these lookups take it: no spaces, commas (the list separator) or wildcards.
+const TAG_NAME_RE = /^[^\s,*]{1,100}$/;
+/** @type {Map<string, string | null>} */
+const aliasMem = new Map();
+/**
+ * What each name is an alias of on e621 (active aliases only), or null if it isn't one.
+ * Cached for a day; looked up 100 names at a time.
+ * @param {string[]} names
+ * @param {number} [prio]
+ * @returns {Promise<Record<string, string | null>>}
+ */
+async function aliases(names, prio = 2) {
+  const want = [...new Set(names.map((n) => String(n).toLowerCase()).filter((n) => TAG_NAME_RE.test(n)))];
+  /** @type {Record<string, string | null>} */
+  const out = {};
+  /** @type {string[]} */
+  const missing = [];
+  for (const n of want) {
+    if (aliasMem.has(n)) { out[n] = /** @type {string | null} */ (aliasMem.get(n)); continue; }
+    const hit = await cache.getApi('alias:' + n, 24 * 3600e3);
+    if (hit !== undefined) { aliasMem.set(n, hit); out[n] = hit; } else missing.push(n);
+  }
+  for (let i = 0; i < missing.length; i += 100) {
+    const chunk = missing.slice(i, i + 100);
+    const r = await request('tag_aliases.json', {
+      query: { 'search[antecedent_name]': chunk.join(','), 'search[status]': 'active', limit: 320 }, prio, noCache: true,
     });
-    /** @type {Map<string, any>} */
-    const got = new Map(asList(r, 'tags').map((t) => [t.name, t]));
+    /** @type {Map<string, string>} */
+    const got = new Map();
+    for (const a of asList(r, 'tag_aliases')) if (a && typeof a.antecedent_name === 'string' && typeof a.consequent_name === 'string') got.set(a.antecedent_name, a.consequent_name);
     for (const n of chunk) {
-      const t = got.get(n);
-      /** @type {TagInfo} */
-      const info = t
-        ? { name: n, category: TAG_CATEGORIES[t.category] || 'general', count: t.post_count, related: parseRelated(t.related_tags) }
-        : { name: n, category: 'general', count: 0, related: [] };
-      rememberTag(n, info);
-      out[n] = info;
-      await cache.putApi('tag:' + n, info);
+      const to = got.get(n) || null;
+      if (aliasMem.size > TAG_MEM_MAX) aliasMem.delete(/** @type {string} */ (aliasMem.keys().next().value));
+      aliasMem.set(n, to);
+      out[n] = to;
+      await cache.putApi('alias:' + n, to);
     }
   }
   return out;
+}
+
+/** Edit distance (Levenshtein), stopping early past max. @param {string} a @param {string} b @param {number} max */
+function editDistance(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (cur[j] < best) best = cur[j];
+    }
+    if (best > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/**
+ * Up to 5 existing tags close to a name with no posts ("Did you mean…"): tags starting with
+ * its first 3 letters, ranked by edit distance, then post count.
+ * @param {string} name
+ * @returns {Promise<AutocompleteItem[]>}
+ */
+async function suggestTags(name) {
+  const n = String(name).toLowerCase();
+  if (n.length < 3 || !TAG_NAME_RE.test(n)) return [];
+  const prefix = n.slice(0, 3).replace(/[*\\]/g, '');
+  const r = await request('tags.json', {
+    query: { 'search[name_matches]': prefix + '*', 'search[hide_empty]': 'true', 'search[order]': 'count', limit: 320 }, prio: 1, ttlMs: 24 * 3600e3,
+  });
+  const max = Math.max(2, Math.floor(n.length / 3));
+  return asList(r, 'tags')
+    .filter((t) => t && typeof t.name === 'string' && t.name !== n && t.post_count > 0)
+    .map((t) => ({ t, d: editDistance(n, t.name, max) }))
+    .filter((x) => x.d <= max)
+    .sort((a, b) => a.d - b.d || b.t.post_count - a.t.post_count)
+    .slice(0, 5)
+    .map(({ t }) => /** @type {AutocompleteItem} */ ({ name: t.name, count: t.post_count, category: TAG_CATEGORIES[t.category] || 'general', alias: null }));
 }
 
 /**
@@ -533,6 +639,6 @@ async function iqdb({ buffer, filename = 'upload.jpg', mime = 'image/jpeg', url 
 
 module.exports = {
   searchPosts, getPost, getPostsByIds, getRawPost, normalizePost,
-  tagInfo, autocomplete, pools, findPool, poolPosts, findSet, md5Lookup, iqdb,
+  tagInfo, autocomplete, aliases, suggestTags, editDistance, pools, findPool, poolPosts, findSet, md5Lookup, iqdb,
   userAgent, onStatus, TAG_CATEGORIES,
 };

@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, toast, errText, setSource, reload, renderSidebar, renderGrid, updateCounts, isClientSource, prettyTag, stateTokens, applySettings, Dialogs, Follows, Keys */
+/* global e6, S, h, $, toast, errText, setSource, reload, renderSidebar, renderGrid, updateCounts, isClientSource, prettyTag, stateTokens, applySettings, Dialogs, Follows, Keys, TagCheck */
 
 // Saved searches (presets), search history and undo/redo of the search.
 //
@@ -289,6 +289,7 @@ const Searches = (() => {
   async function saveCurrent() {
     if (presets().length >= maxPresets) { toast(`You have ${maxPresets} saved searches, the most there can be. Delete one first.`, 'err'); return; }
     const st = current();
+    if (!await TagCheck.confirmEmpty([...st.on, ...st.any, ...st.exclude], 'Save')) return;
     const name = await askName('Save search', shortName(describe(st)));
     if (!name) return;
     try { await savePresets([...presets(), { name, state: st }]); toast(`Saved "${name}".`, 'ok'); }

@@ -63,6 +63,7 @@ The full walkthrough, with screenshots, is in the **[user guide](docs/USER_GUIDE
 | Reader | Read a pool full-window: fit page, fit width or one long scroll, right to left, remembers your page; saved pools read offline |
 | Saved searches | Name and keep a search (tags, ratings, grouping, pool or set), history of the last 50, Ctrl+Z / Ctrl+Y for the search, export and import |
 | "Any of" tags | Shift+click (or `~tag`) for posts with at least one of several tags; the app counts tags against e621's limit of 40 |
+| Smarter tag entry | Aliases switch to their tag, typos get a red underline and "Did you mean" suggestions, hover shows each tag's post count and type |
 | Following | Follow an artist, search, pool, set or favorites; checked every few hours (one request each); new posts badged; optional auto-save per follow |
 | Browse mode | Start from a post or tags; shows posts with any tag in the mix; every N posts add a related tag; **drift** sets how far afield it goes |
 | Reverse search | Drop a picture or video: exact match by MD5, else e621's IQDB similar-image search |

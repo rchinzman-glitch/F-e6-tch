@@ -92,6 +92,8 @@ interface Settings {
   defaultRatings: Record<Rating, boolean>;
   autoplayVideo: boolean;
   muteVideo: boolean;
+  /** Keep a typed alias instead of switching to the tag it stands for. */
+  keepTypedTags: boolean;
   browse: BrowseConfig;
   sevenZipPath: string;
   jxlDir: string;

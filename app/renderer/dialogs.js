@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, $$, tokenOf, parseToken, Keys, Reader, Tidy, Searches, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText */
+/* global e6, S, h, $, $$, tokenOf, parseToken, Keys, TagCheck, Reader, Tidy, Searches, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText */
 
 const Dialogs = (() => {
   /** @type {(() => void) | null} */
@@ -33,6 +33,20 @@ const Dialogs = (() => {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden') && !$('#dlg').dataset.busy) { e.preventDefault(); close(); } });
 
   const cancelBtn = (label = 'Cancel') => h('button', { onclick: close }, label);
+
+  /**
+   * A yes/no question. True only for the OK button.
+   * @param {string} title @param {string} text @param {string} okLabel
+   * @returns {Promise<boolean>}
+   */
+  function confirmBox(title, text, okLabel) {
+    return new Promise((resolve) => {
+      let answer = false;
+      show(title, [h('div', { class: 'note' }, text)],
+        [h('button', { onclick: close }, 'Cancel'), h('button', { class: 'accent', onclick: () => { answer = true; close(); } }, okLabel)],
+        { onClose: () => resolve(answer) });
+    });
+  }
   /** @param {string} label @param {...Kid} el */
   const row = (label, ...el) => h('div', { class: 'row' }, h('label', {}, label), ...el);
   /** @param {HTMLElement} input @param {() => unknown} fn */
@@ -60,10 +74,10 @@ const Dialogs = (() => {
     const cur = [...S.tagStates].map(([t, s]) => tokenOf(t, s)).join(' ');
     const inp = h('textarea', { placeholder: 'river_otter rating:s -comic order:score', spellcheck: 'false', style: { minHeight: '70px' } });
     inp.value = cur;
-    const go = () => {
+    const go = async () => {
       const toks = inp.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
       close();
-      S.tagStates = new Map(/** @type {Array<[string, TagState]>} */ (toks.map(parseToken).filter(Boolean)));
+      S.tagStates = new Map(await TagCheck.resolveTyped(/** @type {Array<[string, TagState]>} */ (toks.map(parseToken).filter(Boolean))));
       setSource({ type: 'latest' }, { keepTags: true });
     };
     onEnter(inp, go);
@@ -495,6 +509,7 @@ const Dialogs = (() => {
     const sz = h('input', { value: s.sevenZipPath || '', placeholder: 'blank = find 7-Zip automatically', spellcheck: 'false' });
     const autoplay = h('input', { type: 'checkbox', checked: s.autoplayVideo });
     const mute = h('input', { type: 'checkbox', checked: s.muteVideo });
+    const keepTyped = h('input', { type: 'checkbox', checked: !!s.keepTypedTags });
     const rs = { s: h('input', { type: 'checkbox', checked: s.defaultRatings.s }), q: h('input', { type: 'checkbox', checked: s.defaultRatings.q }), e: h('input', { type: 'checkbox', checked: s.defaultRatings.e }) };
     const cacheInfo = h('span', { class: 'small' }, '…');
     /** @type {Partial<AppInfo>} */
@@ -511,7 +526,7 @@ const Dialogs = (() => {
         blacklist: bl.value,
         requestIntervalMs: Number(interval.value), downloadDelayMs: Number(dl.value), mediaConcurrency: Number(conc.value),
         cacheHours: Number(hours.value), cacheMaxMB: Number(maxMb.value), postsPerPage: Number(perPage.value), // the main process clamps it
-        autoplayVideo: autoplay.checked, muteVideo: mute.checked, sevenZipPath: sz.value.trim(),
+        autoplayVideo: autoplay.checked, muteVideo: mute.checked, keepTypedTags: keepTyped.checked, sevenZipPath: sz.value.trim(),
         defaultRatings: { s: rs.s.checked, q: rs.q.checked, e: rs.e.checked },
         followCheckHours: Number(followHours.value),
         savedElsewhere: /** @type {'copy' | 'skip'} */ (elsewhere.value === 'skip' ? 'skip' : 'copy'),
@@ -548,6 +563,9 @@ const Dialogs = (() => {
       h('fieldset', {}, h('legend', {}, 'Following'),
         row('Check every (hours)', followHours, h('span', { class: 'small' }, 'at least 1; also checked 30 seconds after the app starts'))),
       h('fieldset', {}, h('legend', {}, 'Saving'), row('A post already saved in another folder', elsewhere)),
+      h('fieldset', {}, h('legend', {}, 'Typing tags'),
+        h('label', { class: 'row' }, keepTyped, ' Keep the name I type when it\'s an alias (e.g. keep wolfy instead of switching to wolf)'),
+        h('div', { class: 'note' }, 'e621 searches an alias as its tag either way. Tags with no posts get a red underline and suggestions; tags e621 marks as invalid get an orange one.')),
       h('fieldset', {}, h('legend', {}, 'Saved searches'),
         h('div', { class: 'row' }, h('button', { onclick: () => Searches.exportPresets(), title: 'Save every saved search to a JSON file' }, 'Export…'),
           h('button', { onclick: () => Searches.importPresets(), title: 'Add saved searches from a JSON file (same names get a number)' }, 'Import…'),
@@ -595,6 +613,6 @@ const Dialogs = (() => {
   return {
     /** @param {string | undefined} k */
     open: (k) => { if (k && Object.hasOwn(table, k)) table[/** @type {keyof typeof table} */ (k)](); },
-    save, browse, close, welcome, show,
+    save, browse, close, welcome, show, confirm: confirmBox,
   };
 })();

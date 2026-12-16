@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, setSource, toast, prettyTag, catOf, resolveCats, queryString, parseToken, sameSearchKey, errText, Dialogs */
+/* global e6, S, h, $, setSource, toast, prettyTag, catOf, resolveCats, queryString, parseToken, sameSearchKey, errText, Dialogs, TagCheck */
 
 // Following: the star in the toolbar follows the current view (an artist, a search, a
 // pool, a set or someone's favorites); the Following panel lists follows with their new
@@ -110,6 +110,7 @@ const Follows = (() => {
     const existing = existingFor(f);
     try {
       if (existing) { await unfollow(existing); return; }
+      if ((f.kind === 'tag' || f.kind === 'artist') && !await TagCheck.confirmEmpty([...S.tagStates.keys()], 'Follow')) return;
       const { droppedOrder, ...nf } = f;
       const added = await e6.follows.add(nf);
       await refresh();

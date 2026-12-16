@@ -6,6 +6,7 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
 - [Connecting your e621 account](#connecting-your-e621-account)
 - [The main window](#the-main-window)
 - [Tags: on, exclude, any of, off](#tags-on-exclude-any-of-off)
+  - [Typing tags](#typing-tags)
 - [Viewing a post](#viewing-a-post)
 - [Grouping](#grouping)
 - [Saved searches and history](#saved-searches-and-history)
@@ -81,6 +82,18 @@ There's a fourth state, **any of** (blue **~**): posts need at least one of your
 Right-click a tag to exclude it straight away. Tags you've switched on, excluded or put in "any of" are listed under **Active tags**, with **Clear** to reset. Type in **Add a tag…** to add one: suggestions appear after three letters, starting with `-` adds it as excluded and `~` as "any of". The **Tags** lookup takes the same `-` and `~`, and shows your current tags that way.
 
 e621 takes at most 40 tags in a search (`rating:s` doesn't count; other ratings, `order:` and ~ tags do). The sidebar counts once you're close, and past 40 the app says how many to remove instead of sending a search e621 would refuse. **Filter tags in view…** narrows the sidebar list.
+
+### Typing tags
+
+The app checks the tags you type (in **Add a tag…** or the **Tags** lookup):
+
+- **Aliases** switch to the tag they stand for: type `wolfy` and you get `wolf`, with a note saying so for a few seconds. To keep what you typed, tick **Keep the name I type when it's an alias** in Settings → Typing tags (e621 searches it as the same tag either way).
+- **Tags with no posts** get a red wavy underline and "No posts with this tag", usually a typo. Up to five **Did you mean** suggestions appear under it; click one to swap it in.
+- **Invalid tags**, ones e621 marks to be fixed, get an orange underline.
+- **Hovering** an active tag shows how many posts it has on e621 and its type.
+- Saving a search or following one with red tags asks first: "N tags have no posts. Save anyway?"
+
+Metatags such as `order:score` or `score:>100` and wildcards such as `wolf*` aren't checked. The lookups are cached for a day, and offline the tags simply go in as typed.
 
 ## Viewing a post
 

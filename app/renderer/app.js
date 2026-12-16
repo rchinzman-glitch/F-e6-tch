@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, Blacklist, Dialogs, Browse */
+/* global e6, Blacklist, Dialogs, Browse, TagCheck */
 
 // ---------- small helpers ----------
 /** The message of anything thrown. @param {unknown} e */
@@ -552,8 +552,11 @@ function cycleTag(t, to) {
 function tagRow(t, count, extraCls = '') {
   const st = S.tagStates.get(t);
   const cat = catOf(t) || 'general';
+  // Active tags also show what e621 knows of them (renderer/tagcheck.js).
+  const check = st ? TagCheck.cls(t) : '';
+  const about = st ? TagCheck.title(t) : '';
   return h('div', {
-    class: `tag cat-${cat} ${st || ''} ${extraCls}`, title: `${t}${count !== null ? `\n${count} of the loaded posts have this tag` : ''}\nClick: on → exclude → off. Right-click: exclude. Shift+click: any of (posts need at least one of the ~ tags).`,
+    class: `tag cat-${cat} ${st || ''} ${check} ${extraCls}`, title: `${t}${about ? `\n${about}` : ''}${count !== null ? `\n${count} of the loaded posts have this tag` : ''}\nClick: on → exclude → off. Right-click: exclude. Shift+click: any of (posts need at least one of the ~ tags).`,
     onclick: (/** @type {MouseEvent} */ e) => cycleTag(t, e.shiftKey ? 'any' : undefined),
     oncontextmenu: (/** @type {MouseEvent} */ e) => { e.preventDefault(); cycleTag(t, 'ex'); },
   }, h('span', { class: 'mk' }, st === 'on' ? '+' : st === 'ex' ? '−' : st === 'any' ? '~' : ''), h('span', { class: 'nm' }, prettyTag(t)), count !== null ? h('span', { class: 'ct' }, fmtNum(count)) : null);
@@ -567,11 +570,14 @@ function renderSidebar() {
   if (S.tagStates.size) {
     act.append(h('div', { class: 'cat-h' }, 'Active tags', h('span', { class: 'btnpair' }, saveBtn, h('button', { onclick: () => { S.tagStates.clear(); renderSidebar(); if (isClientSource()) { renderGrid(); updateCounts(); } else reload(); } }, 'Clear'))));
     const anyTags = [...S.tagStates].filter(([, v]) => v === 'any').map(([k]) => k);
-    for (const [t, v] of S.tagStates) if (v !== 'any') act.append(tagRow(t, null));
+    /** @param {string} t */
+    const withHint = (t) => { act.append(tagRow(t, null)); const hn = TagCheck.hint(t); if (hn) act.append(hn); };
+    for (const [t, v] of S.tagStates) if (v !== 'any') withHint(t);
     if (anyTags.length) {
       act.append(h('div', { class: 'any-h', title: 'Posts need every + tag, none of the − tags, and at least one ~ tag.' }, anyTags.length === 1 ? 'Any of (add another ~ tag; one on its own works like a normal tag):' : 'Any of:'));
-      for (const t of anyTags) act.append(tagRow(t, null));
+      for (const t of anyTags) withHint(t);
     }
+    TagCheck.ensure([...S.tagStates.keys()]);
     const n = searchTagCount();
     if (n > TAG_LIMIT - 5) act.append(h('div', { class: `limit ${n > TAG_LIMIT ? 'over' : ''}` }, n > TAG_LIMIT ? `${n} tags: e621 takes at most ${TAG_LIMIT}. Remove ${n - TAG_LIMIT} to search.` : `${n} of e621's ${TAG_LIMIT} tags used.`));
   } else if (S.source.type !== 'latest' && S.source.type !== 'browse') {
@@ -610,14 +616,12 @@ function setupTagInput() {
   let hl = -1;
   const close = () => { ac.classList.remove('open'); hl = -1; };
   /** @param {string} text */
-  const add = (text) => {
+  const add = async (text) => {
     const raw = text.trim().toLowerCase();
     if (!raw) return;
-    for (const tok of raw.split(/\s+/)) {
-      const p = parseToken(tok);
-      if (p) S.tagStates.set(p[0], p[1]);
-    }
     input.value = ''; close();
+    const typed = /** @type {Array<[string, TagState]>} */ (raw.split(/\s+/).map(parseToken).filter(Boolean));
+    for (const [t, st] of await TagCheck.resolveTyped(typed)) S.tagStates.set(t, st);
     if (S.source.type === 'post') S.source = { type: 'latest' };
     renderSidebar();
     if (isClientSource()) { renderGrid(); updateCounts(); } else reload();
@@ -630,7 +634,7 @@ function setupTagInput() {
   const lookup = debounce(async () => {
     const q = input.value.trim().replace(/^[-~]/, '').replace(/\s+/g, '_');
     if (q.length < 3 || q.includes(' ')) { items = []; show(); return; }
-    try { items = await e6.tags.autocomplete(q); for (const it of items) S.cats.set(it.name, it.category); } catch { items = []; }
+    try { items = await e6.tags.autocomplete(q); for (const it of items) S.cats.set(it.name, it.category); TagCheck.note(items); } catch { items = []; }
     hl = -1; show();
   }, 300);
   input.addEventListener('input', lookup);

@@ -43,7 +43,8 @@ const bridge = {
     get: (id) => call('posts:get', id),
     byIds: (ids) => call('posts:byIds', ids),
   },
-  tags: { info: (names, prio) => call('tags:info', names, prio), autocomplete: (q) => call('tags:autocomplete', q) },
+  tags: { info: (names, prio) => call('tags:info', names, prio), autocomplete: (q) => call('tags:autocomplete', q),
+    aliases: (names) => call('tags:aliases', names), suggest: (name) => call('tags:suggest', name) },
   pools: { info: (ids) => call('pools:info', ids), find: (t) => call('pool:find', t), posts: (id) => call('pool:posts', id) },
   sets: { find: (t) => call('set:find', t) },
   library: {
