@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'self'; img-src 'self' e6media: blob: data:; media-src 'self' e6media: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' e6media: blob:">
+  <title>e6 desktop</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand" title="Back to the latest posts" id="brand">e6<span>desktop</span></div>
+    <div class="source" id="sourceLabel">Latest posts</div>
+    <nav class="lookups">
+      <button data-open="artist" title="Show an artist's posts">Artist</button>
+      <button data-open="tag" title="Type a full tag search">Tags</button>
+      <button data-open="pool" title="Open a pool in reading order">Pool</button>
+      <button data-open="set" title="Open a post set">Set</button>
+      <button data-open="fav" title="Someone's favorites">Favorites</button>
+      <button data-open="post" title="Start from a post URL or ID">Post</button>
+      <span class="sep"></span>
+      <button data-open="reverse" title="Find a picture or video on e621">Reverse search</button>
+      <button data-open="browse" class="accent" title="Drift browse from a post or starter tags">Browse mode</button>
+      <button data-open="library" title="Posts you have saved offline">Library</button>
+    </nav>
+    <div class="right">
+      <button data-open="compact" title="Zip saved media with a sidecar listing">Compact</button>
+      <button data-open="settings" title="Settings">Settings</button>
+    </div>
+  </header>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="tagadd">
+      <input id="tagInput" placeholder="Add a tag…" autocomplete="off" spellcheck="false">
+      <div class="ac" id="ac"></div>
+    </div>
+    <div class="ratings" id="ratings">
+      <span>Rating</span>
+      <label><input type="checkbox" data-r="s"> Safe</label>
+      <label><input type="checkbox" data-r="q"> Questionable</label>
+      <label><input type="checkbox" data-r="e"> Explicit</label>
+    </div>
+    <div class="hint">Click a tag to cycle <b class="st-on">on</b> → <b class="st-ex">exclude</b> → off.</div>
+    <div id="driftPanel" class="drift hidden"></div>
+    <div class="section" id="activeSection"></div>
+    <input id="tagFilter" class="tagfilter" placeholder="Filter tags in view…" spellcheck="false">
+    <div id="tagList"></div>
+  </aside>
+
+  <main class="main">
+    <div class="toolbar">
+      <div class="query" id="queryText" title="The search sent to e621"></div>
+      <div class="groups" id="groupBtns">
+        <span>Group</span>
+        <button data-g="pool">Pool</button>
+        <button data-g="artist">Artist</button>
+        <button data-g="character">Character</button>
+        <button data-g="copyright">Copyright</button>
+        <button data-g="species">Species</button>
+        <button data-g="rating">Rating</button>
+      </div>
+      <div class="selbar">
+        <label class="small"><input type="checkbox" id="showHidden"> Show blacklisted</label>
+        <input type="range" id="thumbSize" min="110" max="320" value="180" title="Thumbnail size">
+        <button id="selAll">Select all</button>
+        <button id="selNone">Clear</button>
+        <button id="saveSel" class="accent" disabled>Save selected</button>
+      </div>
+    </div>
+    <div class="grid-wrap" id="gridWrap">
+      <div id="grid"></div>
+      <div id="sentinel" class="sentinel"></div>
+      <div id="endNote" class="endnote"></div>
+    </div>
+  </main>
+
+  <footer class="statusbar">
+    <span id="stApi">API idle</span>
+    <span id="stJob"></span>
+    <span id="stCount"></span>
+    <span class="grow"></span>
+    <span id="stLib"></span>
+    <span id="stUser"></span>
+  </footer>
+
+  <div id="viewer" class="viewer hidden">
+    <div class="v-stage" id="vStage"></div>
+    <div class="v-side">
+      <div class="v-actions">
+        <button id="vPrev" title="Previous (←)">‹</button>
+        <button id="vNext" title="Next (→)">›</button>
+        <button id="vSel">Select</button>
+        <button id="vSave" class="accent">Save</button>
+        <button id="vBrowse">Browse from here</button>
+        <button id="vOpen">Open on e621</button>
+        <button id="vClose" title="Close (Esc)">✕</button>
+      </div>
+      <div class="v-info" id="vInfo"></div>
+      <div class="v-tags" id="vTags"></div>
+    </div>
+  </div>
+
+  <div id="modal" class="modal hidden"><div class="dlg" id="dlg"></div></div>
+  <div id="toasts" class="toasts"></div>
+
+  <script src="blacklist.js"></script>
+  <script src="app.js"></script>
+  <script src="dialogs.js"></script>
+  <script src="browse.js"></script>
+</body>
+</html>

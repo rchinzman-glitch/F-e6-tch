@@ -1,0 +1,448 @@
+'use strict';
+/* global e6, S, h, $, $$, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse */
+
+const Dialogs = (() => {
+  let onClose = null;
+
+  function show(title, body, buttons = [], { wide = false } = {}) {
+    const dlg = $('#dlg');
+    dlg.className = 'dlg' + (wide ? ' wide' : '');
+    dlg.replaceChildren(h('h2', {}, title), ...[].concat(body), h('div', { class: 'btns' }, ...buttons));
+    $('#modal').classList.remove('hidden');
+    const first = dlg.querySelector('input:not([type=checkbox]):not([type=radio]), textarea');
+    if (first) setTimeout(() => first.focus(), 30);
+    return close;
+  }
+  function close() {
+    $('#modal').classList.add('hidden');
+    $('#dlg').replaceChildren();
+    if (onClose) { const f = onClose; onClose = null; f(); }
+  }
+  $('#modal').addEventListener('mousedown', (e) => { if (e.target === $('#modal') && !$('#dlg').dataset.busy) close(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden') && !$('#dlg').dataset.busy) close(); });
+
+  const cancelBtn = (label = 'Cancel') => h('button', { onclick: close }, label);
+  const row = (label, ...el) => h('div', { class: 'row' }, h('label', {}, label), ...el);
+  const onEnter = (input, fn) => input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); fn(); } });
+  const toTag = (s) => s.trim().toLowerCase().replace(/\s+/g, '_');
+
+  // ---------- lookups ----------
+  function artist() {
+    const inp = h('input', { placeholder: 'artist name, e.g. srvn', spellcheck: 'false' });
+    const keep = h('input', { type: 'checkbox' });
+    const go = () => {
+      const a = toTag(inp.value); if (!a) return;
+      close();
+      const kept = keep.checked ? new Map(S.tagStates) : new Map();
+      kept.set(a, 'on');
+      S.tagStates = kept;
+      setSource({ type: 'latest' }, { keepTags: true });
+    };
+    onEnter(inp, go);
+    show('Artist', [row('Artist', inp), h('label', { class: 'small' }, keep, ' Keep the current tags as well')], [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Show posts')]);
+  }
+
+  function tagSearch() {
+    const cur = [...S.tagStates].map(([t, s]) => (s === 'ex' ? '-' : '') + t).join(' ');
+    const inp = h('textarea', { placeholder: 'river_otter rating:s -comic order:score', spellcheck: 'false', style: { minHeight: '70px' } });
+    inp.value = cur;
+    const go = () => {
+      const toks = inp.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      close();
+      S.tagStates = new Map(toks.map((t) => t.startsWith('-') ? [t.slice(1), 'ex'] : [t, 'on']));
+      setSource({ type: 'latest' }, { keepTags: true });
+    };
+    onEnter(inp, go);
+    show('Tag search', [h('div', { class: 'note' }, 'Any e621 search works here, including metatags like order:score, score:>100, ~tag (either of). Each word becomes a tag in the sidebar.'), inp],
+      [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Search')]);
+  }
+
+  function pool() {
+    const inp = h('input', { placeholder: 'pool ID, URL, or part of the name' });
+    const list = h('div', { class: 'list hidden' });
+    const go = async () => {
+      if (!inp.value.trim()) return;
+      list.classList.remove('hidden'); list.replaceChildren(h('div', { class: 'it' }, 'Looking up…'));
+      try {
+        const found = await e6.pools.find(inp.value);
+        if (found.length === 1) { close(); setSource({ type: 'pool', id: found[0].id, name: found[0].name }); return; }
+        if (!found.length) { list.replaceChildren(h('div', { class: 'it' }, 'No pools match.')); return; }
+        list.replaceChildren(...found.map((p) => h('div', { class: 'it', onclick: () => { close(); setSource({ type: 'pool', id: p.id, name: p.name }); } },
+          h('b', {}, `#${p.id}`), p.name, h('span', { class: 'small' }, `${p.count} posts`))));
+      } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Error: ' + e.message)); }
+    };
+    onEnter(inp, go);
+    show('Pool', [row('Pool', inp), h('div', { class: 'note' }, 'Pools open in reading order. Sidebar tags then filter within the pool.'), list], [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Open')]);
+  }
+
+  function set() {
+    const inp = h('input', { placeholder: 'set ID, URL or short name' });
+    const go = async () => {
+      if (!inp.value.trim()) return;
+      try {
+        const s = await e6.sets.find(inp.value);
+        if (!s) { toast('No set found with that name or ID.', 'err'); return; }
+        close();
+        setSource({ type: 'set', shortname: s.shortname, name: s.name });
+      } catch (e) { toast('Set lookup failed: ' + e.message, 'err'); }
+    };
+    onEnter(inp, go);
+    show('Post set', [row('Set', inp)], [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Open')]);
+  }
+
+  function fav() {
+    const inp = h('input', { placeholder: 'username' });
+    inp.value = S.settings.username || '';
+    const go = () => { const u = toTag(inp.value); if (!u) return; close(); setSource({ type: 'fav', user: u }); };
+    onEnter(inp, go);
+    show('Favorites', [row('User', inp), h('div', { class: 'note' }, 'Some users hide their favorites; yours need your API key in Settings if they are private.')], [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Show')]);
+  }
+
+  function post() {
+    const inp = h('input', { placeholder: 'https://e621.net/posts/123456 or 123456' });
+    const go = () => {
+      const m = inp.value.match(/posts\/(\d+)/) || inp.value.trim().match(/^#?(\d+)$/);
+      if (!m) { toast('That is not a post URL or ID.', 'err'); return; }
+      close();
+      setSource({ type: 'post', id: Number(m[1]) }, { keepTags: false });
+    };
+    onEnter(inp, go);
+    show('Start from a post', [row('Post', inp), h('div', { class: 'note' }, 'Opens the post and lists posts from that one back in time. Use "Browse from here" in the viewer to drift outward from it.')],
+      [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Go')]);
+  }
+
+  async function library() {
+    const list = h('div', { class: 'list' }, h('div', { class: 'it' }, 'Reading folders…'));
+    show('Offline library', [h('div', { class: 'note' }, 'Browse what you have saved, offline. Tags in the sidebar filter it.'), list],
+      [cancelBtn(), h('button', { class: 'accent', onclick: () => { close(); setSource({ type: 'library' }); } }, 'Everything')]);
+    try {
+      const targets = await e6.library.targets();
+      list.replaceChildren(...(targets.length ? targets.map((t) => h('div', { class: 'it', onclick: () => { close(); setSource({ type: 'library', target: { category: t.category, name: t.name } }); } },
+        h('span', { class: 'small', style: { minWidth: '70px' } }, t.category), t.name)) : [h('div', { class: 'it' }, 'Nothing saved yet.')]));
+    } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Error: ' + e.message)); }
+  }
+
+  // ---------- save ----------
+  function defaultDest() {
+    const s = S.source;
+    const on = [...S.tagStates].filter(([, v]) => v === 'on').map(([k]) => k);
+    const query = [...S.tagStates].map(([t, v]) => (v === 'ex' ? '-' : '') + t).join(' ');
+    if (s.type === 'pool') return { mode: 'folder', category: 'Pool', name: `${s.id} - ${s.name || ''}`.trim(), poolId: s.id };
+    if (s.type === 'set') return { mode: 'folder', category: 'Set', name: s.shortname };
+    if (s.type === 'fav') return { mode: 'folder', category: 'Favorites', name: s.user };
+    if (s.type === 'latest' && on.length === 1 && catOf(on[0]) === 'artist' && S.tagStates.size === 1) return { mode: 'folder', category: 'Artist', name: on[0] };
+    if (s.type === 'latest' && query) return { mode: 'folder', category: 'Tag', name: query };
+    return { mode: 'byArtist' };
+  }
+
+  function save(ids) {
+    if (!ids.length) return;
+    const d = defaultDest();
+    const byArtist = h('input', { type: 'radio', name: 'dm', checked: d.mode === 'byArtist' });
+    const oneFolder = h('input', { type: 'radio', name: 'dm', checked: d.mode === 'folder' });
+    const cat = h('select', {}, ...Object.keys(S.settings.saveRoots).map((c) => h('option', { value: c, selected: c === (d.category || 'Tag') }, c)));
+    const name = h('input', { value: d.name || '' });
+    const where = h('div', { class: 'note' });
+    const upd = () => {
+      const root = S.settings.saveRoots[cat.value];
+      where.textContent = byArtist.checked ? `Each post goes to ${S.settings.saveRoots.Artist}\\<artist>\\` : `${root}\\${name.value || '…'}\\`;
+    };
+    for (const el of [byArtist, oneFolder, cat]) el.addEventListener('change', upd);
+    name.addEventListener('input', () => { oneFolder.checked = true; upd(); });
+    upd();
+    const bar = h('div', { class: 'progress hidden' }, h('div'));
+    const log = h('div', { class: 'log hidden' });
+    const goBtn = h('button', { class: 'accent' }, `Save ${ids.length} post${ids.length > 1 ? 's' : ''}`);
+    const closeBtn = cancelBtn();
+    goBtn.onclick = async () => {
+      const dest = byArtist.checked ? { mode: 'byArtist' } : { mode: 'folder', category: cat.value, name: name.value.trim(), poolId: cat.value === 'Pool' && d.poolId ? d.poolId : undefined };
+      if (dest.mode === 'folder' && !dest.name) { toast('Give the folder a name.', 'err'); return; }
+      goBtn.disabled = true; closeBtn.textContent = 'Run in background';
+      bar.classList.remove('hidden'); log.classList.remove('hidden');
+      const off = e6.library.onProgress((evt) => {
+        if (evt.total) bar.firstChild.style.width = `${(100 * evt.done / evt.total).toFixed(1)}%`;
+        $('#stJob').textContent = evt.total ? `Saving ${evt.done}/${evt.total}` : '';
+        if (evt.state !== 'saved' && evt.state !== 'already') log.append(`#${evt.id}: ${evt.state}${evt.message ? ' (' + evt.message + ')' : ''}\n`);
+        if (evt.state === 'saved' || evt.state === 'already') { S.saved.add(evt.id); }
+      });
+      try {
+        const r = await e6.library.save(ids, dest);
+        log.append(`Done. Saved ${r.saved}, already there ${r.already}${r.noUrl ? `, no file URL ${r.noUrl}` : ''}${r.failed ? `, failed ${r.failed}` : ''}.\n`);
+        for (const f of r.folders) log.append(h('a', { href: '#', onclick: (e) => { e.preventDefault(); e6.shell.openPath(f); } }, f), '\n');
+        toast(`Saved ${r.saved} post${r.saved === 1 ? '' : 's'}${r.already ? ` (${r.already} already there)` : ''}${r.failed ? `, ${r.failed} failed` : ''}.`, r.failed ? 'err' : 'ok');
+        S.selected.clear();
+        refreshLibraryCount();
+      } catch (e) {
+        log.append('Error: ' + e.message + '\n');
+        toast('Save failed: ' + e.message, 'err', 8000);
+      } finally {
+        off(); $('#stJob').textContent = ''; closeBtn.textContent = 'Close'; repaint();
+      }
+    };
+    show(`Save ${ids.length} post${ids.length > 1 ? 's' : ''} offline`, [
+      h('label', { class: 'row' }, oneFolder, ' Into one folder'),
+      row('Category', cat), row('Folder name', name),
+      h('label', { class: 'row' }, byArtist, ' Sort into artist folders (Artist\\<artist>)'),
+      where,
+      h('div', { class: 'note' }, 'Files are saved as <postid>.<ext> (pools as 001_<postid>.<ext>), checked against their MD5, with tags and post info merged into the folder\'s _posts.json.'),
+      bar, log,
+    ], [closeBtn, goBtn]);
+  }
+
+  // ---------- reverse search ----------
+  function reverse() {
+    const drop = h('div', { class: 'drop' }, 'Drop a picture or video here, or ', h('button', { onclick: () => pick() }, 'choose a file'));
+    const url = h('input', { placeholder: 'or paste an image URL' });
+    const status = h('div', { class: 'note' });
+    const results = h('div', { class: 'results' });
+    const preview = h('div', { style: { textAlign: 'center', marginTop: '8px' } });
+
+    async function pick() {
+      try { const f = await e6.reverse.pick(); if (f) run(f.bytes, f.name); } catch (e) { status.textContent = 'Error: ' + e.message; }
+    }
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', async (e) => {
+      e.preventDefault(); drop.classList.remove('over');
+      const f = e.dataTransfer.files[0];
+      if (f) run(new Uint8Array(await f.arrayBuffer()), f.name);
+    });
+    onEnter(url, async () => {
+      if (!url.value.trim()) return;
+      status.textContent = 'Asking e621\'s IQDB…'; results.replaceChildren();
+      try { showHits(await e6.reverse.iqdb({ url: url.value.trim() })); } catch (e) { status.textContent = 'IQDB error: ' + e.message; }
+    });
+
+    function showHits(hits) {
+      if (!hits.length) { status.textContent = 'No matches on e621.'; return; }
+      status.textContent = `${hits.length} possible match${hits.length > 1 ? 'es' : ''}. Click one to open it.`;
+      const posts = hits.map((x) => x.post);
+      results.replaceChildren(...hits.map((x) => h('div', { class: 'result', onclick: () => { close(); openFound(x.post, posts); } },
+        h('img', { src: thumbOf(x.post) || '' }), h('div', {}, h('span', {}, `#${x.post.id}`), h('b', {}, `${Math.round(x.score)}%`)))));
+    }
+
+    async function run(bytes, name) {
+      results.replaceChildren(); preview.replaceChildren();
+      const isVid = /\.(webm|mp4|mov|mkv)$/i.test(name);
+      status.textContent = 'Checking for an exact copy (MD5)…';
+      try {
+        const r = await e6.reverse.md5(bytes);
+        if (r.post) { status.textContent = `Exact match: post #${r.post.id}${r.local ? ' (already in your library)' : ''}.`; showExact(r.post); return; }
+      } catch (e) { status.textContent = 'MD5 lookup failed: ' + e.message; }
+      status.textContent = isVid ? 'No exact copy. Grabbing a frame for IQDB…' : 'No exact copy. Asking e621\'s IQDB for similar images…';
+      try {
+        const jpg = await toJpeg(bytes, name, isVid);
+        preview.append(h('img', { src: URL.createObjectURL(new Blob([jpg], { type: 'image/jpeg' })), style: { maxHeight: '120px', borderRadius: '6px' } }));
+        showHits(await e6.reverse.iqdb({ bytes: jpg }));
+      } catch (e) { status.textContent = 'IQDB lookup failed: ' + e.message; }
+    }
+
+    function showExact(p) {
+      results.replaceChildren(h('div', { class: 'result', onclick: () => { close(); openFound(p, [p]); } },
+        h('img', { src: thumbOf(p) || '' }), h('div', {}, h('span', {}, `#${p.id}`), h('b', {}, 'exact'))));
+      status.append(' ', h('button', { onclick: () => e6.shell.open(`https://e621.net/posts/${p.id}`) }, 'Open on e621'));
+    }
+
+    show('Reverse search', [h('div', { class: 'note' }, 'Exact copies are found by MD5. Otherwise the picture (or a frame of the video) is sent to e621\'s IQDB similarity search.'),
+      drop, h('div', { class: 'row' }, url), status, preview, results], [cancelBtn('Close')], { wide: true });
+  }
+
+  function openFound(post, list) {
+    // Show the found post in context: the grid starts at it, and the viewer opens on it.
+    setSource({ type: 'post', id: post.id });
+    setTimeout(() => openViewer(post.id, list), 50);
+  }
+
+  // Decode any picture or a video frame in the page, re-encode as JPEG (max 1024 px) for IQDB.
+  async function toJpeg(bytes, name, isVid) {
+    const url = URL.createObjectURL(new Blob([bytes]));
+    try {
+      let src, w, hgt;
+      if (isVid) {
+        const v = document.createElement('video');
+        v.muted = true; v.src = url;
+        await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('cannot read this video')); });
+        v.currentTime = Math.min(1, (v.duration || 2) / 3);
+        await new Promise((res) => { v.onseeked = res; });
+        src = v; w = v.videoWidth; hgt = v.videoHeight;
+      } else {
+        const img = new Image();
+        img.src = url;
+        await img.decode().catch(() => { throw new Error('cannot read this image'); });
+        src = img; w = img.naturalWidth; hgt = img.naturalHeight;
+      }
+      const k = Math.min(1, 1024 / Math.max(w, hgt));
+      const c = document.createElement('canvas');
+      c.width = Math.round(w * k); c.height = Math.round(hgt * k);
+      c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+      const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.9));
+      return new Uint8Array(await blob.arrayBuffer());
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  // ---------- browse mode ----------
+  async function browse(fromPost) {
+    const cfg = S.settings.browse;
+    const every = h('input', { type: 'number', min: 1, max: 500, value: cfg.every, style: { width: '90px' } });
+    const drift = h('input', { type: 'range', min: 0, max: 100, value: cfg.drift, style: { flex: 1 } });
+    const driftV = h('span', { style: { width: '40px' } }, `${cfg.drift}%`);
+    drift.oninput = () => { driftV.textContent = drift.value + '%'; };
+    const order = h('select', {}, ...[['random', 'Random'], ['new', 'Newest'], ['score', 'Top score']].map(([v, l]) => h('option', { value: v, selected: v === cfg.order }, l)));
+    const maxTags = h('input', { type: 'number', min: 2, max: 30, value: cfg.maxTags, style: { width: '90px' } });
+    const body = [];
+    let pickBox = null, textInp = null;
+    if (fromPost) {
+      pickBox = h('div', { class: 'tagpick' }, 'Loading tags…');
+      body.push(h('div', { class: 'note' }, `Starter tags from post #${fromPost.id}. Ticked tags are the starting pool.`), pickBox);
+      e6.tags.info(fromPost.tags, 0).catch(() => ({})).then((info) => {
+        for (const [n, i] of Object.entries(info)) S.cats.set(n, i.category);
+        const order = ['species', 'character', 'copyright', 'artist', 'general'];
+        const cat = (t) => catOf(t, fromPost) || 'general';
+        const count = (t) => info[t]?.count ?? 0;
+        const tags = fromPost.tags.filter((t) => order.includes(cat(t)))
+          .sort((a, b) => order.indexOf(cat(a)) - order.indexOf(cat(b)) || count(a) - count(b));
+        // Pre-tick the specific tags: characters, the narrower species, a couple of mid-size general tags.
+        const pre = new Set(tags.filter((t) => cat(t) === 'character').slice(0, 2));
+        for (const t of tags.filter((t) => cat(t) === 'species' && count(t) < 400000).slice(0, 2)) pre.add(t);
+        for (const t of tags.filter((t) => cat(t) === 'general' && count(t) > 500 && count(t) < 150000).slice(0, 2)) pre.add(t);
+        if (!pre.size) for (const t of tags.slice(0, 2)) pre.add(t);
+        pickBox.replaceChildren(...tags.map((t) => h('label', { class: `cat-${cat(t)}`, title: `${fmtNum(count(t))} posts` }, h('input', { type: 'checkbox', value: t, checked: pre.has(t) }), ' ', prettyTag(t))));
+      });
+    } else {
+      textInp = h('input', { placeholder: 'otter river swimming', spellcheck: 'false' });
+      textInp.value = [...S.tagStates].filter(([, v]) => v === 'on').map(([k]) => k).join(' ');
+      body.push(row('Starter tags', textInp));
+    }
+    body.push(
+      row('Add a tag every', every, h('span', {}, 'posts')),
+      row('Drift', drift, driftV),
+      h('div', { class: 'note' }, 'Low drift adds tags that often appear with the current ones. High drift reaches for loosely related tags, and above 65% hops twice, so the pool wanders further.'),
+      row('Order', order),
+      row('Keep at most', maxTags, h('span', {}, 'tags in the pool (oldest drop out)')),
+      h('div', { class: 'note' }, 'Sidebar exclusions, ratings and your blacklist still apply.'),
+    );
+    const go = () => {
+      const starters = fromPost ? $$('input:checked', pickBox).map((c) => c.value) : textInp.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      if (!starters.length) { toast('Pick at least one starter tag.', 'err'); return; }
+      const c = { every: Math.max(1, Number(every.value) || 20), drift: Number(drift.value), order: order.value, maxTags: Math.max(2, Number(maxTags.value) || 8) };
+      e6.settings.set({ browse: c }).then(applySettings).catch(() => { });
+      close();
+      closeViewer();
+      Browse.start(starters, c);
+    };
+    if (textInp) onEnter(textInp, go);
+    show('Browse mode', body, [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Start browsing')]);
+  }
+
+  // ---------- compact ----------
+  async function compact() {
+    const list = h('div', { class: 'list' }, h('div', { class: 'it' }, 'Reading folders…'));
+    const log = h('div', { class: 'log hidden' });
+    const goBtn = h('button', { class: 'danger', disabled: true }, 'Compact selected');
+    const closeBtn = cancelBtn();
+    show('Compact saved media', [
+      h('div', { class: 'note' }, 'Packs each folder\'s media into archive-NNN.zip and writes _archive.json beside it, listing every file in the zip with its tags and post info. Each file is checked inside the zip against its MD5 before the loose copy is deleted. _posts.json stays. Saved posts stay viewable in Library.'),
+      list, log], [closeBtn, goBtn], { wide: true });
+    let plan = [];
+    try { plan = await e6.compact.plan(); } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Error: ' + e.message)); return; }
+    const withFiles = plan.filter((t) => t.files > 0);
+    if (!withFiles.length) { list.replaceChildren(h('div', { class: 'it' }, 'No loose media to compact.')); return; }
+    const boxes = [];
+    list.replaceChildren(...withFiles.map((t) => {
+      const cb = h('input', { type: 'checkbox', checked: true, value: t.folder });
+      boxes.push(cb);
+      return h('label', { class: 'it' }, cb, h('span', { class: 'small', style: { minWidth: '70px' } }, t.category), h('span', { style: { flex: 1 } }, t.name),
+        h('span', { class: 'small' }, `${t.files} files · ${fmtBytes(t.bytes)}${t.archived ? ` · ${t.archived} already zipped` : ''}`));
+    }));
+    goBtn.disabled = false;
+    goBtn.onclick = async () => {
+      const folders = boxes.filter((b) => b.checked).map((b) => b.value);
+      if (!folders.length) return;
+      if (!confirm(`Compact ${folders.length} folder(s)? Loose files are deleted once their zip verifies.`)) return;
+      goBtn.disabled = true; $('#dlg').dataset.busy = '1'; closeBtn.disabled = true;
+      log.classList.remove('hidden');
+      const off = e6.compact.onProgress((evt) => { log.append(`${evt.folder}: ${evt.message}\n`); log.scrollTop = log.scrollHeight; $('#stJob').textContent = `Compacting ${evt.folder}…`; });
+      try {
+        const res = await e6.compact.run(folders);
+        const ok = res.filter((r) => !r.error).reduce((a, r) => a + (r.packed || 0), 0);
+        const bad = res.filter((r) => r.error);
+        log.append(`\nDone: ${ok} files packed${bad.length ? `, ${bad.length} folder(s) failed` : ''}.\n`);
+        toast(`Compacted ${ok} files.`, bad.length ? 'err' : 'ok');
+        refreshLibraryCount();
+      } catch (e) { log.append('Error: ' + e.message + '\n'); }
+      finally { off(); delete $('#dlg').dataset.busy; closeBtn.disabled = false; closeBtn.textContent = 'Close'; $('#stJob').textContent = ''; }
+    };
+  }
+
+  // ---------- settings ----------
+  async function settings() {
+    const s = S.settings;
+    const user = h('input', { value: s.username, spellcheck: 'false' });
+    const key = h('input', { type: 'password', value: s.apiKey });
+    const roots = {};
+    const rootRows = Object.entries(s.saveRoots).map(([c, p]) => {
+      const inp = h('input', { value: p, spellcheck: 'false' });
+      roots[c] = inp;
+      return row(c, inp, h('button', { onclick: async () => { const f = await e6.shell.pickFolder(inp.value); if (f) inp.value = f; } }, 'Browse…'), h('button', { onclick: () => e6.shell.openPath(inp.value) }, 'Open'));
+    });
+    const bl = h('textarea', { placeholder: 'One rule per line, e621 syntax. Examples:\ngore\nscat\nrating:e young\n-rating:s some_tag', spellcheck: 'false' });
+    bl.value = s.blacklist;
+    const num = (v, min, max) => h('input', { type: 'number', value: v, min, max, style: { width: '110px', flex: '0 0 auto' } });
+    const interval = num(s.requestIntervalMs, 500, 10000);
+    const dl = num(s.downloadDelayMs, 0, 10000);
+    const conc = num(s.mediaConcurrency, 1, 6);
+    const hours = num(s.cacheHours, 1, 24);
+    const maxMb = num(s.cacheMaxMB, 100, 100000);
+    const perPage = num(s.postsPerPage, 20, 320);
+    const autoplay = h('input', { type: 'checkbox', checked: s.autoplayVideo });
+    const mute = h('input', { type: 'checkbox', checked: s.muteVideo });
+    const rs = { s: h('input', { type: 'checkbox', checked: s.defaultRatings.s }), q: h('input', { type: 'checkbox', checked: s.defaultRatings.q }), e: h('input', { type: 'checkbox', checked: s.defaultRatings.e }) };
+    const cacheInfo = h('span', { class: 'small' }, '…');
+    const info = await e6.app.info().catch(() => ({}));
+    e6.cache.stats().then((c) => { cacheInfo.textContent = `${c.files} files, ${fmtBytes(c.bytes)}`; }).catch(() => { });
+
+    const saveBtn = h('button', { class: 'accent' }, 'Save settings');
+    saveBtn.onclick = async () => {
+      const patch = {
+        username: user.value.trim(), apiKey: key.value.trim(),
+        saveRoots: Object.fromEntries(Object.entries(roots).map(([c, i]) => [c, i.value.trim()])),
+        blacklist: bl.value,
+        requestIntervalMs: Number(interval.value), downloadDelayMs: Number(dl.value), mediaConcurrency: Number(conc.value),
+        cacheHours: Number(hours.value), cacheMaxMB: Number(maxMb.value), postsPerPage: Math.min(320, Math.max(20, Number(perPage.value) || 75)),
+        autoplayVideo: autoplay.checked, muteVideo: mute.checked,
+        defaultRatings: { s: rs.s.checked, q: rs.q.checked, e: rs.e.checked },
+      };
+      try {
+        const before = S.settings;
+        applySettings(await e6.settings.set(patch));
+        close();
+        toast('Settings saved.', 'ok');
+        if (before.username !== S.settings.username || before.apiKey !== S.settings.apiKey || before.postsPerPage !== S.settings.postsPerPage) reload();
+        else { renderGrid(); renderSidebar(); updateCounts(); }
+        refreshLibraryCount();
+      } catch (e) { toast('Could not save settings: ' + e.message, 'err'); }
+    };
+    show('Settings', [
+      h('fieldset', {}, h('legend', {}, 'e621 account (optional)'),
+        row('Username', user), row('API key', key),
+        h('div', { class: 'note' }, 'Needed for posts hidden from guests and private favorites. Get a key under Account → Manage API Access on e621. Stored encrypted with Windows DPAPI. Falls back to E621_USERNAME / E621_API_KEY.')),
+      h('fieldset', {}, h('legend', {}, 'Offline save folders'), ...rootRows),
+      h('fieldset', {}, h('legend', {}, 'Blacklist (starts empty)'), bl,
+        h('div', { class: 'note' }, 'A post is hidden when it has every term on any one line. Supports -tag, ~tag, rating:, score:<N, type:webm.')),
+      h('fieldset', {}, h('legend', {}, 'Default ratings'), h('div', { class: 'row' }, h('label', {}, rs.s, ' Safe'), h('label', {}, rs.q, ' Questionable'), h('label', {}, rs.e, ' Explicit'))),
+      h('fieldset', {}, h('legend', {}, 'Network and cache'),
+        row('API spacing (ms)', interval, h('span', { class: 'small' }, 'at least 500; 1000 = one request a second')),
+        row('Download pause (ms)', dl, h('span', { class: 'small' }, 'between files when saving')),
+        row('Image fetches', conc, h('span', { class: 'small' }, 'at once, from the file server')),
+        row('Cache lifetime (h)', hours, h('span', { class: 'small' }, 'max 24')),
+        row('Cache size (MB)', maxMb),
+        row('Posts per page', perPage),
+        row('Cache', cacheInfo, h('button', { onclick: async () => { await e6.cache.clear(); cacheInfo.textContent = 'cleared'; } }, 'Clear cache')),
+        h('div', { class: 'note' }, `User-Agent: ${info.userAgent || ''}`)),
+      h('fieldset', {}, h('legend', {}, 'Video'), h('div', { class: 'row' }, h('label', {}, autoplay, ' Autoplay'), h('label', {}, mute, ' Start muted'))),
+    ], [cancelBtn(), saveBtn], { wide: true });
+  }
+
+  const table = { artist, tag: tagSearch, pool, set, fav, post, reverse, browse: () => browse(null), library, compact, settings };
+  return { open: (k) => table[k] && table[k](), save, browse, close };
+})();
