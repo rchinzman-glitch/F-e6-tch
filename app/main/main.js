@@ -132,7 +132,11 @@ function createWindow() {
   // Chromium keeps zoom per page origin; set it again once the page is in.
   win.webContents.on('did-finish-load', applyAppearance);
   // A big text size gives way in a narrow window (see zoomFor).
-  win.on('resize', () => { if (win && !win.isDestroyed()) win.webContents.setZoomFactor(zoomFor(settings.get().textScale)); });
+  win.on('resize', () => {
+    if (!win || win.isDestroyed()) return;
+    const z = zoomFor(settings.get().textScale);
+    if (Math.abs(win.webContents.getZoomFactor() - z) > 0.001) win.webContents.setZoomFactor(z);
+  });
   win.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' }; });
   // The window is a single page: it never navigates. Web links go to the browser.
   win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); openExternal(url); });
