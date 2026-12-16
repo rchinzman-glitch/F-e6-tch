@@ -13,9 +13,10 @@ const crypto = require('crypto');
 const api = require('./api');
 const library = require('./library');
 const zlib = require('zlib');
+const { pipeline } = require('stream/promises');
 const sevenzip = require('./sevenzip');
 const jxl = require('./jxl');
-const { readJson, writeJsonAtomic, exists, withLock } = require('./util');
+const { readJson, writeJsonAtomic, exists, withLock, parseMediaName, folderLockKey, errorMessage } = require('./util');
 
 // MD5 and CRC32 of a file in one read.
 const CRC_TABLE = (() => { const t = new Int32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
@@ -35,7 +36,6 @@ function hashFile(file) {
   });
 }
 
-const FILE_RE = /^(?:\d+_)?(\d+)\.([a-z0-9]+)$/i;
 const MEDIA_EXT = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp', 'webm', 'mp4', 'mov', 'mkv', 'swf']);
 const PRECOMPRESSED = new Set(['jxl', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'webm', 'mp4', 'mov', 'mkv']);
 const PART_LIMIT = 2 * 1024 ** 3; // start a new zip after ~2 GB
@@ -47,9 +47,9 @@ async function plan() {
     try { names = await fsp.readdir(t.folder); } catch { continue; }
     let files = 0, bytes = 0;
     for (const n of names) {
-      const m = n.match(FILE_RE);
-      if (!m || !MEDIA_EXT.has(m[2].toLowerCase())) continue;
-      try { const st = await fsp.stat(path.join(t.folder, n)); files++; bytes += st.size; } catch { }
+      const m = parseMediaName(n);
+      if (!m || !MEDIA_EXT.has(m.ext)) continue;
+      try { const st = await fsp.stat(path.join(t.folder, n)); files++; bytes += st.size; } catch { /* removed meanwhile */ }
     }
     const arch = await readJson(path.join(t.folder, '_archive.json'), null);
     const archived = arch?.parts?.reduce((a, p) => a + (p.entries?.length || 0), 0) || 0;
@@ -63,15 +63,16 @@ function zipEntriesMd5(zipFile) {
     yauzl.open(zipFile, { lazyEntries: true, validateEntrySizes: true }, (err, zf) => {
       if (err) return reject(err);
       const sums = new Map();
+      const fail = (/** @type {Error} */ e) => { zf.close(); reject(e); };
       zf.on('error', reject);
       zf.on('end', () => resolve(sums));
       zf.on('entry', (entry) => {
         if (/\/$/.test(entry.fileName)) return zf.readEntry();
         zf.openReadStream(entry, (e2, rs) => {
-          if (e2) return reject(e2);
+          if (e2) return fail(e2);
           const h = crypto.createHash('md5');
           rs.on('data', (d) => h.update(d));
-          rs.on('error', reject);
+          rs.on('error', fail);
           rs.on('end', () => { sums.set(entry.fileName, { md5: h.digest('hex'), size: entry.uncompressedSize, compressed: entry.compressedSize }); zf.readEntry(); });
         });
       });
@@ -83,22 +84,34 @@ function zipEntriesMd5(zipFile) {
 function writeZip(zipFile, files) {
   return new Promise((resolve, reject) => {
     const zip = new yazl.ZipFile();
-    // JPEG/PNG/GIF/WebP and video are already compressed; deflating them only costs time
-    // (and can make them slightly bigger), so they are stored. Other formats are deflated.
-    for (const f of files) zip.addFile(f.path, f.name, { compress: !PRECOMPRESSED.has(f.ext), mtime: f.mtime });
-    zip.end();
     const tmp = zipFile + '.part';
     const out = fs.createWriteStream(tmp);
-    zip.outputStream.pipe(out).on('error', reject);
-    out.on('error', reject);
-    out.on('close', () => fsp.rename(tmp, zipFile).then(resolve, reject));
+    let failed = false;
+    // A file deleted or locked mid-run makes yazl fail: stop writing and remove the .part.
+    const fail = (/** @type {Error} */ e) => {
+      if (failed) return;
+      failed = true;
+      out.destroy();
+      fsp.rm(tmp, { force: true }).finally(() => reject(e));
+    };
+    zip.on('error', fail);
+    zip.outputStream.on('error', fail);
+    out.on('error', fail);
+    // JPEG/PNG/GIF/WebP and video are already compressed; deflating them only costs time
+    // (and can make them slightly bigger), so they are stored. Other formats are deflated.
+    try {
+      for (const f of files) zip.addFile(f.path, f.name, { compress: !PRECOMPRESSED.has(f.ext), mtime: f.mtime });
+      zip.end();
+    } catch (e) { return fail(/** @type {Error} */ (e)); }
+    zip.outputStream.pipe(out);
+    out.on('close', () => { if (!failed) fsp.rename(tmp, zipFile).then(resolve, reject); });
   });
 }
 
 async function compactFolder(t, progress, format, useJxl) {
   const names = (await fsp.readdir(t.folder)).filter((n) => {
-    const m = n.match(FILE_RE);
-    return m && MEDIA_EXT.has(m[2].toLowerCase());
+    const m = parseMediaName(n);
+    return m && MEDIA_EXT.has(m.ext);
   }).sort();
   if (!names.length) return { folder: t.folder, packed: 0, skipped: true };
 
@@ -121,7 +134,7 @@ async function compactFolder(t, progress, format, useJxl) {
   for (const n of names) {
     const p = path.join(t.folder, n);
     const st = await fsp.stat(p);
-    files.push({ name: n, path: p, size: st.size, mtime: st.mtime, id: Number(n.match(FILE_RE)[1]), ext: n.match(FILE_RE)[2].toLowerCase() });
+    files.push({ name: n, path: p, size: st.size, mtime: st.mtime, ...(/** @type {{ id: number, ext: string }} */ (parseMediaName(n))) });
   }
   const parts = [];
   let cur = [], curBytes = 0;
@@ -238,42 +251,56 @@ async function compactFolder(t, progress, format, useJxl) {
   return { folder: t.folder, packed, saved };
 }
 
-const lockKey = (folder) => 'folder:' + path.resolve(folder).toLowerCase();
+const FORMATS = new Set(['7z', 'zip']);
 
-async function compact(folders, progress = () => { }, format, useJxl) {
-  if (!format) format = sevenzip.find() ? '7z' : 'zip';
-  if (useJxl === undefined) useJxl = !!jxl.find();
+/**
+ * Compacts the given library folders, one after another.
+ * @param {string[]} folders
+ * @param {{ format?: string, useJxl?: boolean }} [opts]  format '7z' or 'zip' (default:
+ *   7z when 7-Zip is found); useJxl defaults to on when the JPEG XL tools are found
+ * @param {(evt: object) => void} [progress]
+ */
+async function compact(folders, opts = {}, progress = () => { }) {
+  const format = opts.format === undefined ? (sevenzip.find() ? '7z' : 'zip') : String(opts.format);
+  if (!FORMATS.has(format)) throw new Error(`Unknown archive format: ${format}`);
+  const useJxl = opts.useJxl === undefined ? !!jxl.find() : opts.useJxl === true;
   if (useJxl && !jxl.find()) throw new Error('JPEG XL tools (cjxl/djxl) were not found.');
   if (format === '7z' && !sevenzip.find()) throw new Error('7-Zip was not found. Install it (Linux: sudo apt install 7zip) or set its path in Settings.');
-  const targets = (await library.listTargets()).filter((t) => folders.includes(t.folder));
+  const wanted = new Set((Array.isArray(folders) ? folders : []).map(String));
+  const targets = (await library.listTargets()).filter((t) => wanted.has(t.folder));
   const results = [];
   for (const t of targets) {
     // Saving into the same folder waits for this (and the other way round).
-    try { results.push(await withLock(lockKey(t.folder), () => compactFolder(t, progress, format, useJxl))); }
-    catch (e) { results.push({ folder: t.folder, error: e.message }); progress({ folder: t.name, stage: 'error', message: e.message }); }
+    try { results.push(await withLock(folderLockKey(t.folder), () => compactFolder(t, progress, format, useJxl))); }
+    catch (e) { results.push({ folder: t.folder, error: errorMessage(e) }); progress({ folder: t.name, stage: 'error', message: errorMessage(e) }); }
     // Re-index after each folder so its posts open from the archive straight away.
     await library.scan();
   }
   return results;
 }
 
-// Read one entry out of a compacted archive (for viewing archived posts).
-function readZipEntry(zipFile, entryName) {
-  if (/\.7z$/i.test(zipFile)) return sevenzip.readEntry(zipFile, entryName);
+/**
+ * Extracts one entry of a compacted archive into dest, streamed (never held in memory).
+ * @param {string} archive
+ * @param {string} entryName
+ * @param {string} dest
+ */
+function extractEntry(archive, entryName, dest) {
+  if (/\.7z$/i.test(archive)) return sevenzip.extractTo(archive, entryName, dest);
   return new Promise((resolve, reject) => {
-    yauzl.open(zipFile, { lazyEntries: true }, (err, zf) => {
+    yauzl.open(archive, { lazyEntries: true }, (err, zf) => {
       if (err) return reject(err);
       let found = false;
+      const fail = (/** @type {Error} */ e) => { zf.close(); reject(e); };
       zf.on('entry', (entry) => {
         if (entry.fileName !== entryName) return zf.readEntry();
         found = true;
         zf.openReadStream(entry, (e2, rs) => {
-          if (e2) { zf.close(); return reject(e2); }
-          const chunks = [];
-          rs.on('data', (d) => chunks.push(d)).on('error', reject).on('end', () => { zf.close(); resolve(Buffer.concat(chunks)); });
+          if (e2) return fail(e2);
+          pipeline(rs, fs.createWriteStream(dest)).then(() => { zf.close(); resolve(undefined); }, fail);
         });
       });
-      // autoClose (yauzl's default) closes the file on 'end' and on errors.
+      // autoClose (yauzl's default) closes the file on 'end' and on its own errors.
       zf.on('end', () => { if (!found) reject(new Error('entry not found')); });
       zf.on('error', reject);
       zf.readEntry();
@@ -291,4 +318,4 @@ function tools() {
 // rebuilds the original JPEGs from .jxl entries (djxl), checks each against its md5
 // from _archive.json, restores the loose files and removes the archives + sidecar.
 
-module.exports = { plan, compact, readZipEntry, tools, lockKey };
+module.exports = { plan, compact, extractEntry, tools };

@@ -41,7 +41,7 @@ const Browse = (() => {
   }
 
   function onBatch(batch) {
-    if (B.cfg.order === 'new' && batch.length) B.cursor = Math.min(...batch.map((p) => p.id));
+    if (B.cfg.order === 'new' && batch.length) B.cursor = batch.reduce((m, p) => Math.min(m, p.id), Infinity);
     if (B.cfg.order === 'score') B.pageNo++;
   }
 

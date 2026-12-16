@@ -7,17 +7,20 @@
 const settings = require('./settings');
 const cache = require('./cache');
 const pkg = require('../package.json');
+const { HttpError, sleep, withRetry: retry, errorMessage } = require('./util');
 
 const BASE = 'https://e621.net';
-const RETRYABLE = new Set([429, 500, 502, 503, 504, 520, 521, 522, 524]);
 
+/** @type {Record<number, TagCategory>} */
 const TAG_CATEGORIES = { 0: 'general', 1: 'artist', 2: 'contributor', 3: 'copyright', 4: 'character', 5: 'species', 6: 'invalid', 7: 'meta', 8: 'lore' };
 
 function userAgent() {
-  const u = settings.get().username;
+  // Header values must be Latin-1; the username is validated, but strip anything else anyway.
+  const u = settings.get().username.replace(/[^\x20-\x7e]/g, '');
   return `e6-desktop/${pkg.version} (${u ? `by ${u} on e621` : 'anonymous desktop client'})`;
 }
 
+/** @returns {string | null} */
 function authHeader() {
   const { username, apiKey } = settings.get();
   if (username && apiKey) return 'Basic ' + Buffer.from(`${username}:${apiKey}`).toString('base64');
@@ -26,19 +29,32 @@ function authHeader() {
 
 // ---------- the request queue ----------
 
-const queue = [];            // { prio, run, resolve, reject }
+/** @typedef {{ prio: number, t: number, run: () => Promise<any>, resolve: (v: any) => void, reject: (e: unknown) => void }} Job */
+
+/** @type {Job[]} */
+const queue = [];
 let busy = false;
 let lastCall = 0;
 let pausedUntil = 0;
-let listeners = [];
-const inflight = new Map();  // url -> promise, so identical calls share one request
+/** @type {Array<(s: ApiStatus) => void>} */
+const listeners = [];
+/** @type {Map<string, Promise<any>>} cache key -> promise, so identical calls share one request */
+const inflight = new Map();
 
 function emitStatus() {
   const s = { queued: queue.length, busy, pausedUntil };
-  for (const l of listeners) { try { l(s); } catch { } }
+  for (const l of listeners) { try { l(s); } catch { /* a listener's problem, not the queue's */ } }
 }
+/** @param {(s: ApiStatus) => void} fn */
 function onStatus(fn) { listeners.push(fn); }
 
+/**
+ * Runs a job in the queue; lower prio runs first.
+ * @template T
+ * @param {number} prio
+ * @param {() => Promise<T>} run
+ * @returns {Promise<T>}
+ */
 function enqueue(prio, run) {
   return new Promise((resolve, reject) => {
     queue.push({ prio, run, resolve, reject, t: Date.now() });
@@ -48,8 +64,6 @@ function enqueue(prio, run) {
   });
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
 async function pump() {
   if (busy) return;
   busy = true;
@@ -57,7 +71,7 @@ async function pump() {
     while (queue.length) {
       const wait = Math.max(lastCall + settings.get().requestIntervalMs, pausedUntil) - Date.now();
       if (wait > 0) await sleep(wait);
-      const job = queue.shift();
+      const job = /** @type {Job} */ (queue.shift());
       emitStatus();
       lastCall = Date.now();
       try { job.resolve(await job.run()); } catch (e) { job.reject(e); }
@@ -69,32 +83,67 @@ async function pump() {
   }
 }
 
-class ApiError extends Error {
-  constructor(msg, status, body) { super(msg); this.status = status; this.body = body; }
+/**
+ * util.withRetry, where a 429 also pauses the whole queue for the wait.
+ * @template T
+ * @param {() => Promise<T>} fn
+ * @param {number} maxTries
+ * @param {(attempt: number) => number} backoffMs
+ * @returns {Promise<T>}
+ */
+function withRetry(fn, maxTries, backoffMs) {
+  return retry(fn, maxTries, backoffMs, (e, wait) => { if (e.status === 429) pausedUntil = Date.now() + wait; });
 }
 
+/**
+ * @param {string} url
+ * @param {RequestInit} [init]
+ */
 async function rawFetch(url, init = {}) {
-  const headers = { 'User-Agent': userAgent(), Accept: 'application/json', ...(init.headers || {}) };
+  /** @type {Record<string, string>} */
+  const headers = { 'User-Agent': userAgent(), Accept: 'application/json', ...(/** @type {Record<string, string>} */ (init.headers) || {}) };
   const auth = authHeader();
   if (auth) headers.Authorization = auth;
   return fetch(url, { ...init, headers });
 }
 
-// One attempt inside the queue; retries go back through the queue so spacing holds.
+/**
+ * One attempt inside the queue; retries go back through the queue so spacing holds.
+ * @param {string} url
+ * @param {RequestInit} init
+ * @returns {Promise<any>}
+ */
 async function callOnce(url, init) {
   let res;
   try { res = await rawFetch(url, init); }
-  catch (e) { throw new ApiError(`Network error: ${e.message}`, 0); }
+  catch (e) { throw new HttpError(`Network error: ${errorMessage(e)}`, 0); }
   const text = await res.text();
   let body;
   try { body = text ? JSON.parse(text) : null; } catch { body = text; }
   if (!res.ok) {
     const msg = (body && (body.message || body.reason)) || `HTTP ${res.status}`;
-    throw new ApiError(msg, res.status, body);
+    throw new HttpError(msg, res.status, body);
   }
   return body;
 }
 
+/**
+ * @typedef {object} RequestOptions
+ * @property {Record<string, string | number | undefined | null>} [query]
+ * @property {number} [prio]     queue priority; lower runs first
+ * @property {number} [ttlMs]    how old a cached response may be
+ * @property {string} [method]
+ * @property {RequestInit['body']} [body]
+ * @property {boolean} [noCache]
+ * @property {number} [maxTries]
+ */
+
+/**
+ * A JSON API call through the cache and the request queue.
+ * @param {string} path
+ * @param {RequestOptions} [opts]
+ * @returns {Promise<any>}
+ */
 async function request(path, { query = {}, prio = 1, ttlMs = 5 * 60e3, method = 'GET', body, noCache = false, maxTries = 4 } = {}) {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null && v !== '') qs.append(k, String(v));
@@ -110,19 +159,9 @@ async function request(path, { query = {}, prio = 1, ttlMs = 5 * 60e3, method = 
   }
 
   const p = (async () => {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        const out = await enqueue(prio, () => callOnce(url, { method, body }));
-        if (cacheable) await cache.putApi(cacheKey, out);
-        return out;
-      } catch (e) {
-        const retry = (e.status === 0 || RETRYABLE.has(e.status)) && attempt < maxTries;
-        if (!retry) throw e;
-        const backoff = 2000 * 2 ** (attempt - 1);
-        if (e.status === 429) pausedUntil = Date.now() + backoff;
-        await sleep(backoff);
-      }
-    }
+    const out = await withRetry(() => enqueue(prio, () => callOnce(url, { method, body })), maxTries, (attempt) => 2000 * 2 ** (attempt - 1));
+    if (cacheable) await cache.putApi(cacheKey, out);
+    return out;
   })();
   if (cacheable) {
     inflight.set(cacheKey, p);
@@ -133,19 +172,37 @@ async function request(path, { query = {}, prio = 1, ttlMs = 5 * 60e3, method = 
 
 // ---------- post normalisation (handles both the current and older post formats) ----------
 
-const rawPosts = new Map(); // id -> raw post, kept so saves write the same JSON the API gave
+/** @type {Map<number, RawPost>} id -> raw post, kept so saves write the same JSON the API gave */
+const rawPosts = new Map();
+/** @param {RawPost} raw */
 function remember(raw) {
   rawPosts.set(raw.id, raw);
-  if (rawPosts.size > 20000) rawPosts.delete(rawPosts.keys().next().value);
+  if (rawPosts.size > 20000) rawPosts.delete(/** @type {number} */ (rawPosts.keys().next().value));
 }
 
-// remember: keep the raw post so a later save writes exactly what the API returned.
-// Posts read back from local _posts.json files pass remember: false so they never
-// push live API posts out of that map.
+/**
+ * Converts a post from either API format into the app's Post shape.
+ * remember: keep the raw post so a later save writes exactly what the API returned.
+ * Posts read back from local _posts.json files pass remember: false so they never
+ * push live API posts out of that map.
+ * @param {RawPost | null | undefined} p
+ * @param {{ remember?: boolean }} [opts]
+ * @returns {Post | null}
+ */
 function normalizePost(p, { remember: keep = true } = {}) {
   if (!p || typeof p !== 'object' || p.id === undefined) return null;
   if (keep) remember(p);
-  let md5, ext, size, width, height, duration, fileUrl, previewUrl, sampleUrl, sampleW, sampleH;
+  /** @type {string | undefined} */ let md5;
+  /** @type {string | undefined} */ let ext;
+  /** @type {number | undefined} */ let size;
+  /** @type {number | undefined} */ let width;
+  /** @type {number | undefined} */ let height;
+  /** @type {number | null | undefined} */ let duration;
+  /** @type {string | null | undefined} */ let fileUrl;
+  /** @type {string | null | undefined} */ let previewUrl;
+  /** @type {string | null | undefined} */ let sampleUrl;
+  /** @type {number | undefined} */ let sampleW;
+  /** @type {number | undefined} */ let sampleH;
   if (p.files) {
     const f = p.files;
     md5 = f.meta?.md5; ext = f.meta?.ext; size = f.meta?.size; duration = f.meta?.duration;
@@ -159,17 +216,22 @@ function normalizePost(p, { remember: keep = true } = {}) {
     previewUrl = p.preview?.url; sampleUrl = p.sample?.url;
   }
   // Older format: tags grouped by category. Current format: one flat list.
-  let tags, tagsByCat = null;
+  /** @type {string[]} */
+  let tags;
+  /** @type {Record<string, string[]> | null} */
+  let tagsByCat = null;
   if (Array.isArray(p.tags)) tags = p.tags.slice();
   else if (p.tags && typeof p.tags === 'object') {
     tagsByCat = p.tags;
     tags = Object.values(p.tags).flat();
   } else tags = [];
-  const score = typeof p.stats?.score === 'object' ? p.stats.score.total : (p.score?.total ?? p.stats?.score ?? 0);
+  const statsScore = p.stats?.score;
+  // null-safe: either field may be missing or null in older or partial posts
+  const score = (statsScore && typeof statsScore === 'object' ? statsScore.total : undefined) ?? (p.score && typeof p.score === 'object' ? p.score.total : undefined) ?? (typeof statsScore === 'number' ? statsScore : 0) ?? 0;
   return {
     id: p.id, md5, ext, size, width, height, duration,
     fileUrl, previewUrl, sampleUrl, sampleW, sampleH,
-    rating: p.rating, score,
+    rating: /** @type {Rating} */ (p.rating), score,
     favs: p.stats?.fav_count ?? p.fav_count ?? 0,
     comments: p.stats?.comment_count ?? p.comment_count ?? 0,
     tags, tagsByCat,
@@ -185,47 +247,95 @@ function normalizePost(p, { remember: keep = true } = {}) {
   };
 }
 
+/**
+ * The list in a response that is either a bare array or { [key]: array }.
+ * @param {any} r
+ * @param {string} key
+ * @returns {any[]}
+ */
 const asList = (r, key) => Array.isArray(r) ? r : (r && Array.isArray(r[key]) ? r[key] : []);
+
+/**
+ * @template T
+ * @param {T | null | undefined} x
+ * @returns {x is T}
+ */
+const isPresent = (x) => x !== null && x !== undefined;
 
 // ---------- endpoints ----------
 
+/**
+ * @param {SearchOptions} [opts]
+ * @returns {Promise<Post[]>}
+ */
 async function searchPosts({ tags = '', page, limit = 75, prio = 0, ttlMs = 3 * 60e3 } = {}) {
   const r = await request('posts.json', { query: { tags: tags.trim(), page, limit }, prio, ttlMs });
-  if (!Array.isArray(r) && !Array.isArray(r?.posts)) throw new ApiError('e621 did not return a post list', 0, r);
-  return asList(r, 'posts').map((p) => normalizePost(p)).filter(Boolean);
+  if (!Array.isArray(r) && !Array.isArray(r?.posts)) throw new HttpError('e621 did not return a post list', 0, r);
+  return asList(r, 'posts').map((p) => normalizePost(p)).filter(isPresent);
 }
 
+/**
+ * @param {number} id
+ * @returns {Promise<Post | null>}
+ */
 async function getPost(id) {
   const posts = await searchPosts({ tags: `id:${id}`, limit: 1, ttlMs: 30 * 60e3 });
   return posts[0] || null;
 }
 
+/**
+ * Posts by id, in the order given; ids e621 doesn't return are left out.
+ * @param {number[]} ids
+ * @param {number} [prio]
+ * @returns {Promise<Post[]>}
+ */
 async function getPostsByIds(ids, prio = 1) {
+  /** @type {Post[]} */
   const out = [];
   for (let i = 0; i < ids.length; i += 100) {
     const chunk = ids.slice(i, i + 100);
     out.push(...await searchPosts({ tags: `id:${chunk.join(',')} status:any`, limit: 100, prio, ttlMs: 30 * 60e3 }));
   }
   const byId = new Map(out.map((p) => [p.id, p]));
-  return ids.map((id) => byId.get(id)).filter(Boolean);
+  return ids.map((id) => byId.get(id)).filter(isPresent);
 }
 
+/** @param {number} id */
 function getRawPost(id) { return rawPosts.get(id) || null; }
 
-// Tag info (category, count, related tags) with a per-tag cache.
+/** @type {Map<string, TagInfo>} */
 const tagMem = new Map();
+const TAG_MEM_MAX = 20000;
+/** @param {string} n @param {TagInfo} info */
+function rememberTag(n, info) {
+  tagMem.delete(n);
+  tagMem.set(n, info);
+  if (tagMem.size > TAG_MEM_MAX) tagMem.delete(/** @type {string} */ (tagMem.keys().next().value)); // oldest first
+}
+/**
+ * Tag info (category, count, related tags) with a per-tag cache.
+ * @param {string[]} names
+ * @param {number} [prio]
+ * @returns {Promise<Record<string, TagInfo>>}
+ */
 async function tagInfo(names, prio = 2) {
   const want = [...new Set(names.filter(Boolean))];
+  /** @type {Record<string, TagInfo>} */
   const out = {};
+  /** @type {string[]} */
   const missing = [];
   for (const n of want) {
-    if (tagMem.has(n)) { out[n] = tagMem.get(n); continue; }
+    const known = tagMem.get(n);
+    if (known) { out[n] = known; continue; }
     const hit = await cache.getApi('tag:' + n, 24 * 3600e3);
-    if (hit !== undefined) { tagMem.set(n, hit); out[n] = hit; } else missing.push(n);
+    if (hit !== undefined) { rememberTag(n, hit); out[n] = hit; } else missing.push(n);
   }
   // Chunk by encoded length as well as count, to keep each URL well under server limits.
+  /** @type {string[][]} */
   const chunks = [];
-  let cur = [], len = 0;
+  /** @type {string[]} */
+  let cur = [];
+  let len = 0;
   for (const n of missing) {
     const l = encodeURIComponent(n).length + 3;
     if (cur.length && (cur.length >= 250 || len + l > 3500)) { chunks.push(cur); cur = []; len = 0; }
@@ -236,13 +346,15 @@ async function tagInfo(names, prio = 2) {
     const r = await request('tags.json', {
       query: { 'search[name]': chunk.join(','), limit: 320 }, prio, noCache: true,
     });
+    /** @type {Map<string, any>} */
     const got = new Map(asList(r, 'tags').map((t) => [t.name, t]));
     for (const n of chunk) {
       const t = got.get(n);
+      /** @type {TagInfo} */
       const info = t
         ? { name: n, category: TAG_CATEGORIES[t.category] || 'general', count: t.post_count, related: parseRelated(t.related_tags) }
         : { name: n, category: 'general', count: 0, related: [] };
-      tagMem.set(n, info);
+      rememberTag(n, info);
       out[n] = info;
       await cache.putApi('tag:' + n, info);
     }
@@ -250,25 +362,40 @@ async function tagInfo(names, prio = 2) {
   return out;
 }
 
+/**
+ * e621 gives related tags as "name weight name weight ...".
+ * @param {unknown} s
+ * @returns {RelatedTag[]}
+ */
 function parseRelated(s) {
   if (!s || typeof s !== 'string') return [];
   const parts = s.trim().split(/\s+/);
+  /** @type {RelatedTag[]} */
   const out = [];
   for (let i = 0; i + 1 < parts.length; i += 2) out.push({ name: parts[i], weight: Number(parts[i + 1]) || 0 });
   return out;
 }
 
+/**
+ * @param {string} q
+ * @returns {Promise<AutocompleteItem[]>}
+ */
 async function autocomplete(q) {
   if (!q || q.length < 3) return [];
   const r = await request('tags/autocomplete.json', {
     query: { 'search[name_matches]': q, expiry: 7, limit: 12 }, prio: 0, ttlMs: 24 * 3600e3,
   });
-  return asList(r, 'tags').map((t) => ({
+  return asList(r, 'tags').map((t) => /** @type {AutocompleteItem} */ ({
     name: t.name, count: t.post_count, category: TAG_CATEGORIES[t.category] || 'general', alias: t.antecedent_name || null,
   }));
 }
 
+/**
+ * @param {number[]} ids
+ * @returns {Promise<Record<number, PoolInfo>>}
+ */
 async function pools(ids) {
+  /** @type {Record<number, PoolInfo>} */
   const out = {};
   const want = [...new Set(ids)];
   for (let i = 0; i < want.length; i += 75) {
@@ -279,13 +406,22 @@ async function pools(ids) {
   return out;
 }
 
+/**
+ * @param {any} p a pool as the API returns it
+ * @returns {PoolInfo}
+ */
 function poolInfo(p) {
   const order = (p.post_ids || (Array.isArray(p.posts) && typeof p.posts[0] === 'number' ? p.posts : [])) || [];
   return { id: p.id, name: String(p.name || '').replace(/_/g, ' '), count: p.post_count ?? order.length, order, category: p.category };
 }
 
-async function findPool(text) {
-  text = String(text).trim();
+/**
+ * Pools by id, pool URL, or part of the name.
+ * @param {string} input
+ * @returns {Promise<PoolInfo[]>}
+ */
+async function findPool(input) {
+  let text = String(input).trim();
   const m = text.match(/\/pools\/(\d+)/);
   if (m) text = m[1];
   if (/^\d+$/.test(text)) {
@@ -296,16 +432,25 @@ async function findPool(text) {
   return asList(r, 'pools').map(poolInfo);
 }
 
-// All posts of a pool, in pool order.
+/**
+ * All posts of a pool, in pool order.
+ * @param {number} poolId
+ * @returns {Promise<PoolPosts>}
+ */
 async function poolPosts(poolId) {
   const [info] = await findPool(String(poolId));
-  if (!info) throw new ApiError(`Pool ${poolId} not found`, 404);
+  if (!info) throw new HttpError(`Pool ${poolId} not found`, 404);
   const posts = await getPostsByIds(info.order, 0);
   return { pool: info, posts };
 }
 
-async function findSet(text) {
-  text = String(text).trim();
+/**
+ * A post set by id, URL, or short name.
+ * @param {string} input
+ * @returns {Promise<PostSetInfo | null>}
+ */
+async function findSet(input) {
+  let text = String(input).trim();
   const m = text.match(/\/post_sets\/(\d+)/);
   if (m) text = m[1];
   const key = /^\d+$/.test(text) ? 'search[id]' : 'search[shortname]';
@@ -314,6 +459,10 @@ async function findSet(text) {
   return s ? { id: s.id, name: s.name, shortname: s.shortname, count: s.post_count } : null;
 }
 
+/**
+ * @param {string} md5
+ * @returns {Promise<Post | null>}
+ */
 async function md5Lookup(md5) {
   const posts = await searchPosts({ tags: `md5:${md5} status:any`, limit: 1, ttlMs: 10 * 60e3 });
   return posts[0] || null;
@@ -333,27 +482,36 @@ function iqdbSlot() {
   return slot;
 }
 
+/**
+ * @typedef {object} IqdbQuery
+ * @property {string} [url]          a web image to look up, or
+ * @property {Buffer} [buffer]       the image itself
+ * @property {string} [filename]
+ * @property {string} [mime]
+ */
+
+/**
+ * IQDB reverse image search: similar posts, best match first.
+ * @param {IqdbQuery} q
+ * @returns {Promise<IqdbHit[]>}
+ */
 async function iqdb({ buffer, filename = 'upload.jpg', mime = 'image/jpeg', url }) {
   await iqdbSlot();
   let r;
   if (url) {
     r = await request('iqdb_queries.json', { query: { url }, prio: 0, noCache: true, maxTries: 3 });
   } else {
-    const run = async () => {
+    if (!buffer) throw new Error('No image given');
+    const upload = () => {
       const fd = new FormData();
-      fd.append('file', new Blob([buffer], { type: mime }), filename);
+      fd.append('file', new Blob([new Uint8Array(buffer)], { type: mime }), filename);
       return callOnce(`${BASE}/iqdb_queries.json`, { method: 'POST', body: fd });
     };
-    for (let attempt = 1; ; attempt++) {
-      try { r = await enqueue(0, run); break; } catch (e) {
-        if (!(e.status === 0 || RETRYABLE.has(e.status)) || attempt >= 3) throw e;
-        const backoff = 5000 * attempt;
-        if (e.status === 429) pausedUntil = Date.now() + backoff;
-        await sleep(backoff);
-      }
-    }
+    r = await withRetry(() => enqueue(0, upload), 3, (attempt) => 5000 * attempt);
   }
-  const list = Array.isArray(r) ? r : (r && Array.isArray(r.posts) ? r.posts : []);
+  /** @type {any[]} */
+  const list = asList(r, 'posts');
+  /** @type {Array<{ postId: number, score: number, post: Post | null }>} */
   const hits = [];
   for (const h of list) {
     const rawPost = h.post?.posts || h.post || null;
@@ -366,7 +524,7 @@ async function iqdb({ buffer, filename = 'upload.jpg', mime = 'image/jpeg', url 
     const map = new Map(got.map((p) => [p.id, p]));
     for (const h of hits) if (!h.post) h.post = map.get(h.postId) || null;
   }
-  return hits.filter((h) => h.post).sort((a, b) => b.score - a.score);
+  return hits.filter(/** @returns {h is IqdbHit} */ (h) => h.post !== null).sort((a, b) => b.score - a.score);
 }
 
 module.exports = {

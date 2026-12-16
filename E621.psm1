@@ -23,13 +23,18 @@
     Credentials: pass -Username/-ApiKey, or set E621_USERNAME and E621_API_KEY.
 #>
 
+Set-StrictMode -Version Latest
+
 $script:ModuleRoot = $PSScriptRoot
 
 $script:Retryable = 429, 500, 502, 503, 504, 520, 521, 522, 524
 $script:BadNameChars = [char[]]'<>:"/\|?*' + [IO.Path]::GetInvalidFileNameChars()
+# Windows device names, reserved even with an extension (con.txt); same rule as the app.
+$script:DeviceName = '^(?i)(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$'
 
 function New-E621Session {
     [CmdletBinding()]
+    [OutputType('E621.Session')]
     param(
         [string]$Username,
         [string]$ApiKey,
@@ -49,6 +54,7 @@ function New-E621Session {
 
     $who = if ($Username) { $Username } else { 'anonymous' }
     [pscustomobject]@{
+        PSTypeName = 'E621.Session'
         Username   = $Username
         LoggedIn   = [bool]$headers.Count
         Headers    = $headers
@@ -59,17 +65,22 @@ function New-E621Session {
 }
 
 function ConvertTo-E621SafeName {
+    [CmdletBinding()]
+    [OutputType([string])]
     param([Parameter(Mandatory)][string]$Name, [int]$MaxLength = 120)
     $clean = -join ($Name.ToCharArray() | ForEach-Object { if ($_ -in $script:BadNameChars) { '_' } else { $_ } })
     $clean = $clean.Trim().TrimEnd('.', ' ')
     if ($clean.Length -gt $MaxLength) { $clean = $clean.Substring(0, $MaxLength).TrimEnd('.', ' ') }
+    # Underscore right after the device part: con -> con_, con.txt -> con_.txt
+    $clean = $clean -replace $script:DeviceName, '$1_$2'
     if (-not $clean) { $clean = '_' }
     $clean
 }
 
 function Invoke-E621Retry {
+    [CmdletBinding()]
     param(
-        [Parameter(Mandatory)]$Session,
+        [Parameter(Mandatory)][PSTypeName('E621.Session')]$Session,
         [Parameter(Mandatory)][string]$What,
         [Parameter(Mandatory)][scriptblock]$Action
     )
@@ -93,8 +104,9 @@ function Invoke-E621Retry {
 
 function Invoke-E621Api {
     <# Calls an e621 JSON endpoint, holding to 1 request per second. #>
+    [CmdletBinding()]
     param(
-        [Parameter(Mandatory)]$Session,
+        [Parameter(Mandatory)][PSTypeName('E621.Session')]$Session,
         [Parameter(Mandatory)][string]$Path,
         [hashtable]$Query = @{}
     )
@@ -118,6 +130,8 @@ function Invoke-E621Api {
 
 function ConvertTo-E621List {
     <# Normalises a list response: bare [ ... ] (current API) or { "<key>": [ ... ] } (older API). #>
+    [CmdletBinding()]
+    [OutputType([object[]])]
     param($Response, [Parameter(Mandatory)][string]$Key)
     if ($null -eq $Response) { return , @() }
     if ($Response -is [pscustomobject] -and $Response.PSObject.Properties[$Key]) { return , @($Response.$Key) }
@@ -125,11 +139,13 @@ function ConvertTo-E621List {
 }
 
 function Get-E621Post {
-    <# Returns every post matching a tag query, newest first, paging by ID. #>
+    <# Returns every post matching a tag query, newest first, paging by ID. MaxPosts 0 = no limit. #>
     [CmdletBinding()]
+    [OutputType([object[]])]
     param(
-        [Parameter(Mandatory)]$Session,
-        [Parameter(Mandatory)][string]$Tags
+        [Parameter(Mandatory)][PSTypeName('E621.Session')]$Session,
+        [Parameter(Mandatory)][string]$Tags,
+        [ValidateRange(0, [int]::MaxValue)][int]$MaxPosts = 0
     )
     Write-Host "Searching e621 for '$Tags'..." -ForegroundColor Cyan
     $posts = [System.Collections.Generic.List[object]]::new()
@@ -151,6 +167,10 @@ function Get-E621Post {
             $posts.AddRange([object[]]$batch)
             $beforeId = ($batch.id | Measure-Object -Minimum).Minimum
             Write-Host "  found $($posts.Count) posts so far"
+            if ($MaxPosts -and $posts.Count -ge $MaxPosts) {
+                Write-Warning "Stopped at $MaxPosts posts (-MaxPosts). Narrow the search, or raise -MaxPosts (0 = no limit)."
+                return , $posts.GetRange(0, $MaxPosts).ToArray()
+            }
         }
     } while ($batch.Count -gt 0)
 
@@ -159,6 +179,8 @@ function Get-E621Post {
 
 function Get-E621FileInfo {
     <# Pulls ext / md5 / url out of a post in either API format. #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
     param([Parameter(Mandatory)]$Post)
     if ($Post.PSObject.Properties['files']) {
         [pscustomobject]@{ Ext = $Post.files.meta.ext; Md5 = $Post.files.meta.md5; Url = $Post.files.original.url }
@@ -177,7 +199,7 @@ function Save-E621Post {
     #>
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)]$Session,
+        [Parameter(Mandatory)][PSTypeName('E621.Session')]$Session,
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Posts,
         [Parameter(Mandatory)][string]$Folder,
         [string]$Label = 'e621',
@@ -191,7 +213,7 @@ function Save-E621Post {
     }
 
     $null = New-Item -ItemType Directory -Path $Folder -Force
-    $Posts | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $Folder '_posts.json') -Encoding utf8
+    Save-E621PostsJson -Folder $Folder -Posts $Posts
 
     $downloaded = 0; $skipped = 0
     $noUrl = [System.Collections.Generic.List[long]]::new()
@@ -201,6 +223,12 @@ function Save-E621Post {
         $post = $Posts[$i]
         $info = Get-E621FileInfo -Post $post
         $base = & $FileName $post $i
+        # The extension comes from the API and ends up in a path: only plain ones are used.
+        if ("$($info.Ext)" -notmatch '^[a-z0-9]{1,8}$') {
+            $failed.Add($post.id)
+            Write-Warning "Post $($post.id) skipped: unexpected file type '$($info.Ext)'"
+            continue
+        }
         $dest = Join-Path $Folder "$base.$($info.Ext)"
 
         Write-Progress -Activity "Downloading $Label" -Status "$($i + 1) / $($Posts.Count)  (post $($post.id))" `
@@ -246,20 +274,58 @@ function Save-E621Post {
     }
 }
 
+function Save-E621PostsJson {
+    <#
+        Merges posts into the folder's _posts.json (new copies replace old ones, posts only in
+        the old file are kept, as the app does) and writes it through a temp file, so an
+        interrupted run never leaves it truncated.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][object[]]$Posts)
+    $file = Join-Path $Folder '_posts.json'
+    $seen = [System.Collections.Generic.HashSet[long]]::new()
+    $list = [System.Collections.Generic.List[object]]::new()
+    foreach ($p in $Posts) { if ($seen.Add([long]$p.id)) { $list.Add($p) } }
+    if (Test-Path -LiteralPath $file) {
+        try {
+            $old = @(Get-Content -LiteralPath $file -Raw -Encoding utf8 | ConvertFrom-Json -Depth 64)
+            $extra = @($old | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties['id'] -and -not $seen.Contains([long]$_.id) } |
+                Sort-Object { [long]$_.id } -Descending)
+            if ($extra.Count) { $list.AddRange([object[]]$extra) }
+        }
+        catch {
+            Write-Warning "Existing _posts.json in $Folder could not be read; it will be replaced. ($($_.Exception.Message))"
+        }
+    }
+    $tmp = "$file.$PID.tmp"
+    try {
+        ConvertTo-Json -InputObject $list.ToArray() -Depth 12 | Set-Content -LiteralPath $tmp -Encoding utf8
+        Move-Item -LiteralPath $tmp -Destination $file -Force
+    }
+    finally {
+        Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue
+    }
+}
+
 function Join-E621Tags {
     <# Joins a base query with optional extra filter tags. #>
+    [CmdletBinding()]
+    [OutputType([string])]
     param([Parameter(Mandatory)][string]$Base, [string[]]$Extra)
     (@($Base) + @($Extra | Where-Object { $_ })) -join ' '
 }
 
 function ConvertTo-E621Tag {
     <# "Some Artist" -> some_artist #>
+    [CmdletBinding()]
+    [OutputType([string])]
     param([Parameter(Mandatory)][string]$Text)
     ($Text.Trim() -replace '\s+', '_').ToLowerInvariant()
 }
 
 function Save-E6Pool {
-    param($Session, [string]$Pool, [string[]]$ExtraTags, [string]$Root, [int]$DownloadDelayMs)
+    [CmdletBinding()]
+    param([PSTypeName('E621.Session')]$Session, [string]$Pool, [string[]]$ExtraTags, [string]$Root, [int]$DownloadDelayMs)
 
     $Pool = $Pool.Trim()
     if ($Pool -match '/pools/(\d+)') { $Pool = $Matches[1] }
@@ -314,7 +380,8 @@ function Save-E6Pool {
 }
 
 function Save-E6Set {
-    param($Session, [string]$Set, [string[]]$ExtraTags, [string]$Root, [int]$DownloadDelayMs)
+    [CmdletBinding()]
+    param([PSTypeName('E621.Session')]$Session, [string]$Set, [string[]]$ExtraTags, [string]$Root, [int]$DownloadDelayMs)
 
     $Set = $Set.Trim()
     if ($Set -match '/post_sets/(\d+)') { $Set = $Matches[1] }
@@ -409,7 +476,11 @@ function Get-E6 {
         [string]$Username,
         [string]$ApiKey,
 
-        [ValidateRange(0, 10000)][int]$DownloadDelayMs = 250
+        [ValidateRange(0, 10000)][int]$DownloadDelayMs = 250,
+
+        # -Tag only: stop after this many posts (0 = no limit), so a broad search can't run away.
+        [Parameter(ParameterSetName = 'Tag')]
+        [ValidateRange(0, [int]::MaxValue)][int]$MaxPosts = 5000
     )
 
     $ErrorActionPreference = 'Stop'
@@ -444,7 +515,7 @@ function Get-E6 {
                 }
                 'Tag' {
                     $folderName = if ($Name) { $Name } else { $target }
-                    $posts = Get-E621Post -Session $session -Tags $target
+                    $posts = Get-E621Post -Session $session -Tags $target -MaxPosts $MaxPosts
                     Save-E621Post -Session $session -Posts $posts -Label $target -DownloadDelayMs $DownloadDelayMs `
                         -Folder (Join-Path $root (ConvertTo-E621SafeName $folderName))
                 }

@@ -32,7 +32,7 @@ contextBridge.exposeInMainWorld('e6', {
     onProgress: on('save:progress'),
     onChanged: on('library:changed'),
   },
-  compact: { plan: () => call('compact:plan'), tools: () => call('compact:tools'), run: (folders, format, useJxl) => call('compact:run', folders, format, useJxl), onProgress: on('compact:progress') },
+  compact: { plan: () => call('compact:plan'), tools: () => call('compact:tools'), run: (folders, opts) => call('compact:run', folders, opts), onProgress: on('compact:progress') },
   reverse: {
     // Both give { token, name, size }; the file itself stays in the main process and is
     // read through e6media://pick/<token>.

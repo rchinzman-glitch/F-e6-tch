@@ -8,17 +8,28 @@ const path = require('path');
 const { spawn } = require('child_process');
 const settings = require('./settings');
 
-const CANDIDATES = [
+/** @type {string[]} */
+const CANDIDATES = /** @type {string[]} */ ([
   // Bundled with the installed app, then a staged copy in a dev checkout.
   process.platform === 'win32' && process.resourcesPath && path.join(process.resourcesPath, 'tools', '7zip', '7z.exe'),
   process.platform === 'win32' && path.join(__dirname, '..', 'tools', '7zip', '7z.exe'),
   process.env.ProgramFiles && path.join(process.env.ProgramFiles, '7-Zip', '7z.exe'),
   process.env['ProgramFiles(x86)'] && path.join(process.env['ProgramFiles(x86)'], '7-Zip', '7z.exe'),
   process.env.ProgramW6432 && path.join(process.env.ProgramW6432, '7-Zip', '7z.exe'),
-].filter(Boolean);
+].filter(Boolean));
+
+/**
+ * A configured 7-Zip must be an absolute path to a program named 7z, 7za or 7zz.
+ * @param {string} p
+ */
+function isSevenZipPath(p) {
+  return path.isAbsolute(p) && /^7z[az]?(\.exe)?$/i.test(path.basename(p));
+}
 
 // Kept until the sevenZipPath setting changes or the program disappears.
+/** @type {{ key: string, exe: string | null } | null} */
 let found = null;
+/** @returns {string | null} the 7-Zip program, or null when there is none */
 function find() {
   const key = settings.get().sevenZipPath || '';
   if (found && found.key === key && (found.exe === null || fs.existsSync(found.exe))) return found.exe;
@@ -26,9 +37,10 @@ function find() {
   return found.exe;
 }
 
+/** @returns {string | null} */
 function search() {
   const set = settings.get().sevenZipPath;
-  if (set && fs.existsSync(set)) return set;
+  if (set && isSevenZipPath(set) && fs.existsSync(set)) return set;
   for (const c of CANDIDATES) if (fs.existsSync(c)) return c;
   for (const dir of String(process.env.PATH || '').split(path.delimiter)) {
     // Linux: the 7zip package gives 7zz (and on newer releases 7z); p7zip-full gives 7z.
@@ -40,24 +52,79 @@ function search() {
   return null;
 }
 
-function run(args, { cwd, collect = false } = {}) {
+const NOT_FOUND = '7-Zip was not found. Install it (Linux: sudo apt install 7zip) or set its path in Settings.';
+
+/**
+ * Runs 7-Zip and returns its output: raw bytes with collect, otherwise text.
+ * @overload
+ * @param {string[]} args
+ * @param {{ cwd?: string, collect: true }} opts
+ * @returns {Promise<Buffer>}
+ */
+/**
+ * @overload
+ * @param {string[]} args
+ * @param {{ cwd?: string, collect?: false }} [opts]
+ * @returns {Promise<string>}
+ */
+/**
+ * @param {string[]} args
+ * @param {{ cwd?: string, collect?: boolean }} [opts]
+ * @returns {Promise<Buffer | string>}
+ */
+// Running 7-Zip processes, so they can be stopped when the app quits.
+/** @type {Set<import('child_process').ChildProcess>} */
+const children = new Set();
+function killAll() { for (const c of children) c.kill(); }
+
+/**
+ * Runs 7-Zip. With toFile, stdout is streamed into that file instead of collected.
+ * @param {string[]} args
+ * @param {{ cwd?: string, collect?: boolean, toFile?: string, timeoutMs?: number }} [opts]
+ * @returns {Promise<any>}
+ */
+function run(args, { cwd, collect = false, toFile, timeoutMs = 6 * 3600e3 } = {}) {
   const exe = find();
-  if (!exe) return Promise.reject(new Error('7-Zip was not found. Install it (Linux: sudo apt install 7zip) or set its path in Settings.'));
+  if (!exe) return Promise.reject(new Error(NOT_FOUND));
   return new Promise((resolve, reject) => {
     const p = spawn(exe, args, { cwd, windowsHide: true });
-    const out = [], err = [];
-    p.stdout.on('data', (d) => out.push(d));
-    p.stderr.on('data', (d) => err.push(d));
-    p.on('error', reject);
-    p.on('close', (code) => {
-      const stdout = Buffer.concat(out);
-      if (code !== 0) return reject(new Error(`7-Zip exited with code ${code}: ${Buffer.concat(err).toString().trim() || stdout.toString().trim().slice(-400)}`));
-      resolve(collect ? stdout : stdout.toString('utf8'));
+    children.add(p);
+    const timer = setTimeout(() => p.kill(), timeoutMs);
+    /** @type {Buffer[]} */
+    const out = [];
+    /** @type {Buffer[]} */
+    const err = [];
+    let written = 0;
+    /** @type {fs.WriteStream | null} */
+    const sink = toFile ? fs.createWriteStream(toFile) : null;
+    let sinkError = /** @type {Error | null} */ (null);
+    if (sink) {
+      sink.on('error', (e) => { sinkError = e; p.kill(); });
+      p.stdout.on('data', (d) => { written += d.length; });
+      p.stdout.pipe(sink);
+    } else p.stdout.on('data', (d) => out.push(d));
+    p.stderr.on('data', (d) => { if (err.length < 64) err.push(d); });
+    p.on('error', (e) => { clearTimeout(timer); children.delete(p); reject(e); });
+    p.on('close', (code, signal) => {
+      clearTimeout(timer);
+      children.delete(p);
+      const finish = () => {
+        const stdout = Buffer.concat(out);
+        if (sinkError) return reject(sinkError);
+        if (code !== 0) return reject(new Error(`7-Zip ${signal ? 'was stopped' : `exited with code ${code}`}: ${Buffer.concat(err).toString().trim() || stdout.toString().trim().slice(-400)}`));
+        resolve(sink ? written : collect ? stdout : stdout.toString('utf8'));
+      };
+      if (sink && !sink.closed) sink.end(finish); else finish();
     });
   });
 }
 
-// files: bare names inside cwd.
+/**
+ * Packs files into a new archive, written to <archive>.part and renamed when complete.
+ * @param {string} archive
+ * @param {string} cwd    the folder the files are in
+ * @param {string[]} names bare file names inside cwd
+ */
 async function create(archive, cwd, names) {
   const list = archive + '.list';
   await fsp.writeFile(list, names.join('\r\n'), 'utf8');
@@ -72,12 +139,20 @@ async function create(archive, cwd, names) {
   }
 }
 
-// Runs 7-Zip's own test (decompresses everything, checks stored CRCs), then lists entries.
+/** @typedef {{ size: number, packed: number | null, crc: string }} ArchiveEntry */
+
+/**
+ * Runs 7-Zip's own test (decompresses everything, checks stored CRCs), then lists entries.
+ * @param {string} archive
+ * @returns {Promise<Map<string, ArchiveEntry>>}
+ */
 async function testAndList(archive) {
   await run(['t', '-bd', archive]);
   const txt = await run(['l', '-slt', '-ba', '-sccUTF-8', archive]);
+  /** @type {Map<string, ArchiveEntry>} */
   const entries = new Map();
   for (const block of txt.split(/\r?\n\r?\n/)) {
+    /** @type {Record<string, string>} */
     const f = {};
     for (const line of block.split(/\r?\n/)) { const i = line.indexOf(' = '); if (i > 0) f[line.slice(0, i)] = line.slice(i + 3); }
     if (f.Path && f.Attributes?.includes('D') !== true) {
@@ -87,11 +162,21 @@ async function testAndList(archive) {
   return entries;
 }
 
-async function readEntry(archive, name) {
-  const buf = await run(['e', '-so', '-bd', '-sccUTF-8', archive, '--', name], { collect: true });
+/**
+ * @param {string} archive
+ * @param {string} name
+ * @returns {Promise<Buffer>}
+ */
+/**
+ * Extracts one entry into dest (streamed, never held in memory).
+ * @param {string} archive
+ * @param {string} name
+ * @param {string} dest
+ */
+async function extractTo(archive, name, dest) {
+  const bytes = await run(['e', '-so', '-bd', '-sccUTF-8', archive, '--', name], { toFile: dest, timeoutMs: 10 * 60e3 });
   // 7-Zip exits 0 with no output when the name matches nothing.
-  if (!buf.length) throw new Error(`${name} not found in ${path.basename(archive)}`);
-  return buf;
+  if (!bytes) throw new Error(`${name} not found in ${path.basename(archive)}`);
 }
 
-module.exports = { find, create, testAndList, readEntry };
+module.exports = { find, create, testAndList, extractTo, killAll, isSevenZipPath };

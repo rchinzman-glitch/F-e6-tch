@@ -10,14 +10,24 @@ const path = require('path');
 const settings = require('./settings');
 const api = require('./api');
 const cache = require('./cache');
-const { safeName, md5File, readJson, writeJsonAtomic, exists, withLock } = require('./util');
+const { Readable, Transform } = require('stream');
+const { pipeline } = require('stream/promises');
+const {
+  safeName, md5File, readJson, writeJsonAtomic, exists, withLock, parseMediaName, folderLockKey,
+  HttpError, withRetry, errorMessage,
+} = require('./util');
 
-const FILE_RE = /^(?:\d+_)?(\d+)\.([a-z0-9]+)$/i;
+// _archive.json comes from disk and may have been edited: archive and entry names must be
+// bare file names (no folders, no "..", no 7-Zip wildcards) to be used at all.
+const BARE_NAME_RE = /^[^\\/:*?"<>|\x00-\x1f]+$/;
+/** @param {unknown} n */
+const isBareName = (n) => typeof n === 'string' && BARE_NAME_RE.test(n) && n !== '.' && n !== '..' && path.basename(n) === n;
 
 // id -> { id, md5, category, folder, file?, zip?, entry?, post? }
 let byId = new Map();
 let byMd5 = new Map();
 let scanning = null;
+let rescan = null;
 
 async function listTargets() {
   const roots = settings.get().saveRoots;
@@ -43,34 +53,46 @@ async function scanFolder(t, idMap, md5Map, withPosts) {
     if (md5) md5Map.set(md5, full);
   };
   let names = [];
-  try { names = await fsp.readdir(t.folder); } catch { }
+  try { names = await fsp.readdir(t.folder); } catch { /* folder removed meanwhile */ }
   for (const f of names) {
-    const m = f.match(FILE_RE);
-    if (m && !f.endsWith('.json')) add(Number(m[1]), { file: path.join(t.folder, f), ext: m[2] });
+    const m = parseMediaName(f);
+    if (m) add(m.id, { file: path.join(t.folder, f), ext: m.ext });
   }
   const arch = await readJson(path.join(t.folder, '_archive.json'), null);
   if (arch && Array.isArray(arch.parts)) {
     for (const part of arch.parts) {
-      const zip = path.join(t.folder, part.archive || part.zip || '');
-      if (!(part.archive || part.zip) || !await exists(zip)) continue; // archive moved or deleted
-      for (const e of part.entries || []) {
-        if (e.post_id) add(Number(e.post_id), { zip, entry: e.name, md5: e.md5, ext: e.ext });
+      const name = part?.archive || part?.zip;
+      if (!isBareName(name)) continue;
+      const zip = path.join(t.folder, name);
+      if (!await exists(zip)) continue; // archive moved or deleted
+      for (const e of Array.isArray(part.entries) ? part.entries : []) {
+        const id = Number(e?.post_id);
+        if (!Number.isSafeInteger(id) || id <= 0 || !isBareName(e.name)) continue;
+        const ext = typeof e.ext === 'string' && /^[a-z0-9]{1,8}$/i.test(e.ext) ? e.ext.toLowerCase() : undefined;
+        add(id, { zip, entry: e.name, md5: typeof e.md5 === 'string' ? e.md5 : undefined, ext });
       }
     }
   }
   return postById;
 }
 
-async function scan() {
-  if (scanning) return scanning;
+/**
+ * Re-indexes the library. A scan asked for while one runs gets a fresh scan after it
+ * (one, however many ask), so callers never get results from before their change.
+ */
+function scan() {
+  if (scanning) {
+    if (!rescan) rescan = scanning.catch(() => { /* reported to its own callers */ }).then(() => { rescan = null; return scan(); });
+    return rescan;
+  }
   scanning = (async () => {
     const idMap = new Map();
     const md5Map = new Map();
     for (const t of await listTargets()) await scanFolder(t, idMap, md5Map, false);
     byId = idMap; byMd5 = md5Map;
     return { count: byId.size };
-  })();
-  try { return await scanning; } finally { scanning = null; }
+  })().finally(() => { scanning = null; });
+  return scanning;
 }
 
 function lookupId(id) { return byId.get(Number(id)) || null; }
@@ -139,9 +161,10 @@ async function savePosts(ids, dest, progress = () => { }) {
       category = 'Artist';
       name = (await firstArtist(api.normalizePost(raw))) || '_unknown_artist';
     } else {
-      category = dest.category;
-      name = dest.name;
+      category = String(dest.category);
+      name = String(dest.name || '');
     }
+    if (!Object.hasOwn(s.saveRoots, category)) throw new Error(`Unknown save category: ${category}`);
     const root = s.saveRoots[category];
     if (!root) throw new Error(`No save folder set for ${category}`);
     const folder = path.join(root, safeName(name));
@@ -155,7 +178,7 @@ async function savePosts(ids, dest, progress = () => { }) {
 
   for (const g of groups.values()) {
     // Compact on the same folder waits for this group (and the other way round).
-    await withLock('folder:' + path.resolve(g.folder).toLowerCase(), () => saveGroup(g));
+    await withLock(folderLockKey(g.folder), () => saveGroup(g));
   }
   return summary;
 
@@ -184,10 +207,13 @@ async function savePosts(ids, dest, progress = () => { }) {
       const n = api.normalizePost(raw);
       const evt = { id: n.id, done: ++done, total, folder: g.label };
       try {
+        // Both end up in a file name: refuse anything that isn't a plain id and extension.
+        if (!Number.isSafeInteger(n.id) || n.id <= 0) throw new Error('bad post id');
+        if (!/^[a-z0-9]{1,8}$/i.test(String(n.ext))) throw new Error(`unexpected file type "${n.ext}"`);
         const base = pool && rank.has(n.id) ? `${String(rank.get(n.id) + 1).padStart(width, '0')}_${n.id}` : String(n.id);
-        const dest = path.join(g.folder, `${base}.${n.ext}`);
+        const destFile = path.join(g.folder, `${base}.${n.ext}`);
         const known = byId.get(n.id);
-        if (await exists(dest) || (known && known.folder === g.folder)) {
+        if (await exists(destFile) || (known && known.folder === g.folder)) {
           summary.already++; progress({ ...evt, state: 'already' }); continue;
         }
         if (!n.fileUrl) {
@@ -195,47 +221,67 @@ async function savePosts(ids, dest, progress = () => { }) {
           progress({ ...evt, state: 'nourl', message: s.apiKey ? 'hidden or deleted' : 'hidden from anonymous users; add your API key in Settings' });
           continue;
         }
-        const tmp = dest + '.part';
+        const tmp = destFile + '.part';
         const cached = await cache.freshMedia(n.fileUrl);
         const elsewhere = known?.file && await exists(known.file) ? known.file : null;
         if (cached) await fsp.copyFile(cached.file, tmp);
         else if (elsewhere) await fsp.copyFile(elsewhere, tmp);
         else {
-          await download(n.fileUrl, tmp);
+          await download(n.fileUrl, tmp, n.size);
           if (s.downloadDelayMs) await new Promise((r) => setTimeout(r, s.downloadDelayMs));
         }
         const got = await md5File(tmp);
         if (n.md5 && got !== n.md5.toLowerCase()) { await fsp.unlink(tmp).catch(() => { }); throw new Error(`MD5 mismatch (expected ${n.md5}, got ${got})`); }
-        await fsp.rename(tmp, dest);
-        const rec = { id: n.id, md5: n.md5, category: g.label.split('/')[0], target: path.basename(g.folder), folder: g.folder, file: dest, ext: n.ext };
+        await fsp.rename(tmp, destFile);
+        const rec = { id: n.id, md5: n.md5, category: g.label.split('/')[0], target: path.basename(g.folder), folder: g.folder, file: destFile, ext: n.ext };
         byId.set(n.id, rec); if (n.md5) byMd5.set(n.md5, rec);
         summary.saved++;
         progress({ ...evt, state: 'saved' });
       } catch (e) {
         summary.failed++;
-        progress({ ...evt, state: 'failed', message: e.message });
+        progress({ ...evt, state: 'failed', message: errorMessage(e) });
       }
     }
   }
 }
 
-async function download(url, file) {
-  for (let attempt = 1; ; attempt++) {
+/**
+ * Downloads url into file, retrying network errors and transient statuses. When the
+ * post's size is known, a response that runs well past it is cut off.
+ * @param {string} url
+ * @param {string} file
+ * @param {number} [expectSize]
+ */
+async function download(url, file, expectSize) {
+  const limit = expectSize && expectSize > 0 ? expectSize + 1024 * 1024 : Infinity;
+  await withRetry(async () => {
     try {
-      const res = await fetch(url, { headers: { 'User-Agent': api.userAgent() } });
-      if (!res.ok) { const e = new Error(`HTTP ${res.status}`); e.status = res.status; throw e; }
-      const out = fs.createWriteStream(file);
-      const { Readable } = require('stream');
-      const { pipeline } = require('stream/promises');
-      await pipeline(Readable.fromWeb(res.body), out);
-      return;
+      let res;
+      try { res = await fetch(url, { headers: { 'User-Agent': api.userAgent() } }); }
+      catch (e) { throw new HttpError(`Network error: ${errorMessage(e)}`, 0); }
+      if (!res.ok || !res.body) {
+        await res.body?.cancel().catch(() => { /* already closed */ }); // free the connection before retrying
+        throw new HttpError(`HTTP ${res.status}`, res.status);
+      }
+      let got = 0;
+      const cap = new Transform({
+        transform(chunk, _enc, cb) {
+          got += chunk.length;
+          cb(got > limit ? new Error(`download is larger than the post's ${expectSize} bytes`) : null, chunk);
+        },
+      });
+      try { await pipeline(Readable.fromWeb(/** @type {any} */ (res.body)), cap, fs.createWriteStream(file)); }
+      catch (e) {
+        // A dropped connection is worth retrying; a disk error (ENOSPC...) or the size cap is not.
+        const code = /** @type {{ code?: unknown }} */ (e).code;
+        const local = typeof code === 'string' && /^E[A-Z]+$/.test(code);
+        throw local || /larger than/.test(errorMessage(e)) ? e : new HttpError(`Network error: ${errorMessage(e)}`, 0);
+      }
     } catch (e) {
-      await fsp.unlink(file).catch(() => { });
-      const retryable = !e.status || [429, 500, 502, 503, 504, 520, 521, 522, 524].includes(e.status);
-      if (!retryable || attempt >= 4) throw e;
-      await new Promise((r) => setTimeout(r, 2000 * 2 ** (attempt - 1)));
+      await fsp.unlink(file).catch(() => { /* nothing written */ });
+      throw e;
     }
-  }
+  }, 4, (attempt) => 2000 * 2 ** (attempt - 1));
 }
 
 module.exports = { scan, listTargets, lookupId, lookupMd5, savedIds, savePosts, libraryPosts, scanFolder };

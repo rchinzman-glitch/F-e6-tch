@@ -8,26 +8,42 @@
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
+const crypto = require('crypto');
 const { Readable } = require('stream');
 const { protocol } = require('electron');
 const cache = require('./cache');
 const settings = require('./settings');
 const library = require('./library');
 const api = require('./api');
-const { mimeOf, isVideoExt, Semaphore } = require('./util');
+const jxl = require('./jxl');
+const { extractEntry } = require('./compact');
+const { Readable: NodeReadable } = require('stream');
+const { pipeline } = require('stream/promises');
+const { HttpError, isRetryable, sleep, errorMessage, mimeOf, isVideoExt, Semaphore } = require('./util');
 
 const CDN = 'https://static1.e621.net';
 const gate = new Semaphore(3);
-const pending = new Map(); // url -> Promise<file>
+// Archived posts are unpacked by 7-Zip / djxl processes: at most two at a time, and
+// one unpack per entry however many requests ask for it.
+const unpackGate = new Semaphore(2);
+/** @type {Map<string, Promise<string>>} */
+const unpacking = new Map();
+/** @type {Map<string, Promise<string>>} url -> the cached file it is being fetched into */
+const pending = new Map();
 
-// Files picked for reverse search: token -> path. Only the last few are kept.
+/** @type {Map<string, string>} Files picked for reverse search: token -> path. Only the last few are kept. */
 const picks = new Map();
+/**
+ * @param {string} file
+ * @returns {string} the token the window reads the file by
+ */
 function registerPick(file) {
-  const token = require('crypto').randomBytes(12).toString('hex');
+  const token = crypto.randomBytes(12).toString('hex');
   picks.set(token, file);
-  while (picks.size > 8) picks.delete(picks.keys().next().value);
+  while (picks.size > 8) picks.delete(/** @type {string} */ (picks.keys().next().value));
   return token;
 }
+/** @param {unknown} token */
 function pickedFile(token) { return picks.get(String(token)) || null; }
 
 function registerScheme() {
@@ -37,8 +53,20 @@ function registerScheme() {
   }]);
 }
 
+/**
+ * Serves a file, honouring a Range header so video can seek.
+ * @param {string} file
+ * @param {Request} req
+ * @param {string | null} [type]   Content-Type; guessed from the extension when not given
+ * @param {Record<string, string>} [extra]  more response headers
+ * @returns {Promise<Response>}
+ */
 async function serveFile(file, req, type, extra = {}) {
-  const st = await fsp.stat(file);
+  // Open first, then stat and read through the same handle, so the file can't be
+  // swapped between the size check and the read.
+  const fh = await fsp.open(file, 'r');
+  let st;
+  try { st = await fh.stat(); } catch (e) { await fh.close(); throw e; }
   const range = req.headers.get('range');
   const headers = { 'Content-Type': type || mimeOf(path.extname(file)), 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', ...extra };
   const m = range && range.match(/bytes=(\d*)-(\d*)/);
@@ -46,16 +74,22 @@ async function serveFile(file, req, type, extra = {}) {
     let start = m[1] ? Number(m[1]) : st.size - Number(m[2]);
     let end = m[1] && m[2] ? Number(m[2]) : st.size - 1;
     start = Math.max(0, start); end = Math.min(end, st.size - 1);
-    if (start > end) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${st.size}` } });
-    return new Response(Readable.toWeb(fs.createReadStream(file, { start, end })), {
+    if (start > end) { await fh.close(); return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${st.size}` } }); }
+    return new Response(/** @type {ReadableStream} */ (Readable.toWeb(fh.createReadStream({ start, end }))), {
       status: 206, headers: { ...headers, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': String(end - start + 1) },
     });
   }
-  return new Response(Readable.toWeb(fs.createReadStream(file)), { status: 200, headers: { ...headers, 'Content-Length': String(st.size) } });
+  return new Response(/** @type {ReadableStream} */ (Readable.toWeb(fh.createReadStream())), { status: 200, headers: { ...headers, 'Content-Length': String(st.size) } });
 }
 
+/**
+ * Downloads a CDN file into the media cache (once, however many ask at the same time).
+ * @param {string} url
+ * @returns {Promise<string>} the cached file
+ */
 async function fetchToCache(url) {
-  if (pending.has(url)) return pending.get(url);
+  const running = pending.get(url);
+  if (running) return running;
   const p = (async () => {
     const hit = await cache.freshMedia(url);
     if (hit) return hit.file;
@@ -63,10 +97,22 @@ async function fetchToCache(url) {
     await gate.acquire();
     try {
       for (let attempt = 1; ; attempt++) {
-        const res = await fetch(url, { headers: { 'User-Agent': api.userAgent() } });
-        if (res.ok) return await cache.putMedia(url, Buffer.from(await res.arrayBuffer()));
-        if (![429, 500, 502, 503, 504].includes(res.status) || attempt >= 3) throw new Error(`HTTP ${res.status}`);
-        await new Promise((r) => setTimeout(r, 1500 * attempt));
+        try {
+          let res;
+          try { res = await fetch(url, { headers: { 'User-Agent': api.userAgent() } }); }
+          catch (e) { throw new HttpError(`Network error: ${errorMessage(e)}`, 0); }
+          if (!res.ok) {
+            await res.body?.cancel().catch(() => { /* already closed */ }); // free the connection before retrying
+            throw new HttpError(`HTTP ${res.status}`, res.status);
+          }
+          const body = res.body;
+          if (!body) throw new HttpError('Empty response', 0);
+          // Streamed to disk, so large originals never sit in memory.
+          return await cache.writeMedia(url, (tmp) => pipeline(NodeReadable.fromWeb(/** @type {any} */ (body)), fs.createWriteStream(tmp)));
+        } catch (e) {
+          if (!isRetryable(e) || attempt >= 3) throw e;
+          await sleep(1500 * attempt);
+        }
       }
     } finally { gate.release(); }
   })();
@@ -74,31 +120,71 @@ async function fetchToCache(url) {
   try { return await p; } finally { pending.delete(url); }
 }
 
+/**
+ * Unpacks an archived post into the media cache (streamed to disk; .jxl entries are
+ * rebuilt into the original JPEG file to file).
+ * @param {string} zip
+ * @param {string} entry
+ * @returns {Promise<string>} the cached file
+ */
+async function unpack(zip, entry) {
+  const key = `archive:${zip}|${entry}`;
+  const hit = await cache.freshMedia(key);
+  if (hit) return hit.file;
+  const running = unpacking.get(key);
+  if (running) return running;
+  const p = (async () => {
+    await unpackGate.acquire();
+    try {
+      return await cache.writeMedia(key, async (tmp) => {
+        if (!/\.jxl$/i.test(entry)) return extractEntry(zip, entry, tmp);
+        // djxl picks its output format from the extension, so decode to .jpg, then move.
+        const jxlTmp = tmp + '.jxl', jpgTmp = tmp + '.jpg';
+        try {
+          await extractEntry(zip, entry, jxlTmp);
+          await jxl.decodeFile(jxlTmp, jpgTmp); // stored as lossless JPEG XL
+          await fsp.rename(jpgTmp, tmp);
+        } finally {
+          await fsp.rm(jxlTmp, { force: true });
+          await fsp.rm(jpgTmp, { force: true });
+        }
+      });
+    } finally { unpackGate.release(); }
+  })();
+  unpacking.set(key, p);
+  try { return await p; } finally { unpacking.delete(key); }
+}
+
+/** @param {string} p */
 function md5FromCdnPath(p) {
   const m = p.match(/([0-9a-f]{32})\.[a-z0-9]+$/i);
   return m ? m[1].toLowerCase() : null;
 }
 
+/**
+ * Serves a post from the offline library, or null when its file is gone.
+ * @param {LibraryRecord} rec
+ * @param {Request} req
+ * @returns {Promise<Response | null>}
+ */
 async function serveSaved(rec, req) {
   if (rec.file) {
     try { return await serveFile(rec.file, req); } catch { /* moved or removed */ }
   }
-  if (rec.zip) {
+  if (rec.zip && rec.entry) {
     // Unpacked once into the media cache (24 h like everything else there), then served
     // from that file, so video seeking (Range) works and repeat requests cost nothing.
-    const key = `archive:${rec.zip}|${rec.entry}`;
-    let file = (await cache.freshMedia(key))?.file;
-    if (!file) {
-      const { readZipEntry } = require('./compact');
-      let buf = await readZipEntry(rec.zip, rec.entry);
-      if (/\.jxl$/i.test(rec.entry)) buf = await require('./jxl').decode(buf); // stored as lossless JPEG XL
-      file = await cache.putMedia(key, buf);
-    }
+    const file = await unpack(rec.zip, rec.entry);
     return serveFile(file, req, mimeOf(rec.ext));
   }
   return null;
 }
 
+/**
+ * The e6media:// protocol handler.
+ * @param {Request} req
+ * @returns {Promise<Response>}
+ */
 async function handle(req) {
   try {
     const u = new URL(req.url);
@@ -128,6 +214,7 @@ async function handle(req) {
 
     // Video streams straight through (with Range) so playback can start at once.
     if (isVideoExt(path.extname(u.pathname))) {
+      /** @type {Record<string, string>} */
       const headers = { 'User-Agent': api.userAgent() };
       const range = req.headers.get('range');
       if (range) headers.Range = range;
@@ -142,7 +229,7 @@ async function handle(req) {
     const file = await fetchToCache(remote);
     return serveFile(file, req);
   } catch (e) {
-    return new Response(String(e.message || e), { status: 502 });
+    return new Response(errorMessage(e), { status: 502 });
   }
 }
 

@@ -233,7 +233,9 @@ const Dialogs = (() => {
       status.textContent = isVid ? 'No exact copy. Grabbing a frame for IQDB…' : 'No exact copy. Asking e621\'s IQDB for similar images…';
       try {
         const jpg = await toJpeg(`e6media://pick/${token}`, isVid);
-        preview.append(h('img', { src: URL.createObjectURL(new Blob([jpg], { type: 'image/jpeg' })), style: { maxHeight: '120px', borderRadius: '6px' } }));
+        const objUrl = URL.createObjectURL(new Blob([jpg], { type: 'image/jpeg' }));
+        // Revoked once shown: the picture stays on screen, the blob doesn't stay in memory.
+        preview.append(h('img', { src: objUrl, onload: () => URL.revokeObjectURL(objUrl), onerror: () => URL.revokeObjectURL(objUrl), style: { maxHeight: '120px', borderRadius: '6px' } }));
         showHits(await e6.reverse.iqdb({ bytes: jpg }));
       } catch (e) { status.textContent = 'IQDB lookup failed: ' + e.message; }
     }
@@ -262,7 +264,10 @@ const Dialogs = (() => {
       v.muted = true; v.crossOrigin = 'anonymous'; v.src = url;
       await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('cannot read this video')); });
       v.currentTime = Math.min(1, (v.duration || 2) / 3);
-      await new Promise((res) => { v.onseeked = res; });
+      await new Promise((res, rej) => {
+        const t = setTimeout(() => rej(new Error('this video could not be read (seeking timed out)')), 15000);
+        v.onseeked = () => { clearTimeout(t); res(undefined); };
+      });
       src = v; w = v.videoWidth; hgt = v.videoHeight;
     } else {
       const img = new Image();
@@ -276,6 +281,7 @@ const Dialogs = (() => {
     c.width = Math.round(w * k); c.height = Math.round(hgt * k);
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
     const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.9));
+    if (!blob) throw new Error('this picture could not be converted');
     return new Uint8Array(await blob.arrayBuffer());
   }
 
@@ -370,7 +376,7 @@ const Dialogs = (() => {
       log.classList.remove('hidden');
       const off = e6.compact.onProgress((evt) => { log.append(`${evt.folder}: ${evt.message}\n`); log.scrollTop = log.scrollHeight; $('#stJob').textContent = `Compacting ${evt.folder}…`; });
       try {
-        const res = await e6.compact.run(folders, fmt.value, jxlBox.checked);
+        const res = await e6.compact.run(folders, { format: fmt.value, useJxl: jxlBox.checked });
         const ok = res.filter((r) => !r.error).reduce((a, r) => a + (r.packed || 0), 0);
         const savedBytes = res.reduce((a, r) => a + (r.saved || 0), 0);
         const bad = res.filter((r) => r.error);

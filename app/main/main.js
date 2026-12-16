@@ -1,7 +1,8 @@
 'use strict';
 const path = require('path');
 const fsp = require('fs').promises;
-const { md5File } = require('./util');
+const { pathToFileURL } = require('url');
+const { md5File, errorMessage } = require('./util');
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session } = require('electron');
 
 const settings = require('./settings');
@@ -10,6 +11,7 @@ const api = require('./api');
 const media = require('./media');
 const library = require('./library');
 const compact = require('./compact');
+const sevenzip = require('./sevenzip');
 
 // A separate profile (settings + cache) can be used for testing: E6_DESKTOP_PROFILE=<folder>
 // Otherwise always %APPDATA%\e6-desktop, whatever the product name, so the dev build and
@@ -49,14 +51,25 @@ function openExternal(url) {
   try {
     const u = new URL(url);
     if (u.protocol === 'https:' || u.protocol === 'http:') shell.openExternal(u.toString());
-  } catch { }
+  } catch { /* not a URL: ignored */ }
+}
+
+const PAGE_URL = pathToFileURL(path.join(__dirname, '..', 'renderer', 'index.html')).href;
+/**
+ * Only the app's own page, in its main frame, may call into this process.
+ * @param {Electron.IpcMainInvokeEvent} e
+ */
+function trustedSender(e) {
+  const f = e.senderFrame;
+  return !!win && !win.isDestroyed() && e.sender === win.webContents && !!f && f === win.webContents.mainFrame && f.url.split('#')[0] === PAGE_URL;
 }
 
 // Errors cross IPC as plain objects so the UI can show the message.
 function handle(channel, fn) {
-  ipcMain.handle(channel, async (_e, ...args) => {
+  ipcMain.handle(channel, async (e, ...args) => {
+    if (!trustedSender(e)) return { ok: false, error: 'Refused: not the app window' };
     try { return { ok: true, value: await fn(...args) }; }
-    catch (e) { return { ok: false, error: e.message || String(e), status: e.status }; }
+    catch (err) { return { ok: false, error: errorMessage(err), status: /** @type {{ status?: number }} */ (err).status }; }
   });
 }
 
@@ -64,7 +77,11 @@ function handle(channel, fn) {
 // the OS would run or open) and never a network path.
 async function openFolder(p) {
   if (typeof p !== 'string' || !p.trim()) throw new Error('No folder given');
-  const full = path.resolve(p);
+  const given = path.resolve(p);
+  if (/^[\\/]{2}/.test(given)) throw new Error('Network paths are not opened');
+  // Resolve links and junctions first: one may point at a network share.
+  const full = await fsp.realpath(given).catch(() => null);
+  if (!full) throw new Error(`Not a folder: ${given}`);
   if (/^[\\/]{2}/.test(full)) throw new Error('Network paths are not opened');
   const st = await fsp.stat(full).catch(() => null);
   if (!st || !st.isDirectory()) throw new Error(`Not a folder: ${full}`);
@@ -113,7 +130,7 @@ function registerIpc() {
   handle('save:run', (ids, dest) => library.savePosts(ids, dest, (evt) => send('save:progress', evt)));
 
   handle('compact:plan', () => compact.plan());
-  handle('compact:run', (folders, format, useJxl) => compact.compact(folders, (evt) => send('compact:progress', evt), format, useJxl));
+  handle('compact:run', (folders, opts) => compact.compact(folders, opts || {}, (evt) => send('compact:progress', evt)));
   handle('compact:tools', () => compact.tools());
 
   handle('reverse:pick', async () => {
@@ -174,3 +191,5 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => app.quit());
+// Don't leave 7-Zip running (and holding archives open) after the app is gone.
+app.on('will-quit', () => sevenzip.killAll());

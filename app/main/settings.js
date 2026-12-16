@@ -8,6 +8,7 @@ const { app, safeStorage } = require('electron');
 
 const CATEGORIES = ['Artist', 'Tag', 'Pool', 'Favorites', 'Set'];
 
+/** @param {string} category */
 function defaultSaveRoot(category) {
   // When the app sits inside an E6_fetch checkout (app\ next to Artist\, Pool\ ...),
   // default to those folders so saves land beside the PowerShell downloader's output.
@@ -17,7 +18,9 @@ function defaultSaveRoot(category) {
   return path.join(app.getPath('documents'), 'e6-desktop', category);
 }
 
+/** @returns {Settings} */
 function defaults() {
+  /** @type {Record<string, string>} */
   const saveRoots = {};
   for (const c of CATEGORIES) saveRoots[c] = defaultSaveRoot(c);
   return {
@@ -40,12 +43,65 @@ function defaults() {
   };
 }
 
-let file = null;
+// e621 names are printable ASCII without spaces; ':' would also break Basic auth.
+const USERNAME_RE = /^[\x21-\x39\x3b-\x7e]{1,64}$/;
+// API keys are printable ASCII without spaces.
+const APIKEY_RE = /^[\x21-\x7e]{1,128}$/;
+const ORDERS = new Set(['random', 'new', 'score']);
+
+/** @param {unknown} v */
+const validUsername = (v) => v === '' || (typeof v === 'string' && USERNAME_RE.test(v));
+/** @param {unknown} v */
+const validApiKey = (v) => v === '' || (typeof v === 'string' && APIKEY_RE.test(v));
+
+/** @type {string} */
+let file = '';
+/** @type {Settings | null} */
 let current = null;
 
+/**
+ * Keeps numbers in their allowed ranges.
+ * @param {Settings} s
+ * @returns {Settings}
+ */
+function normalize(s) {
+  /** @type {(v: unknown, lo: number, hi: number, d: number) => number} */
+  const clamp = (v, lo, hi, d) => Math.min(hi, Math.max(lo, Number.isFinite(Number(v)) ? Number(v) : d));
+  const base = defaults();
+  /** @type {Record<string, string>} */
+  const saveRoots = {};
+  for (const c of CATEGORIES) {
+    const v = s.saveRoots?.[c];
+    saveRoots[c] = typeof v === 'string' && path.isAbsolute(v) ? v : base.saveRoots[c];
+  }
+  const b = s.browse || base.browse;
+  return {
+    ...s,
+    // Values that can't be valid (hand-edited file, old version) fall back to "not set".
+    username: validUsername(s.username) ? s.username : '',
+    apiKey: validApiKey(s.apiKey) ? s.apiKey : '',
+    saveRoots,
+    browse: {
+      every: Math.round(clamp(b.every, 1, 500, 20)),
+      drift: clamp(b.drift, 0, 100, 35),
+      order: ORDERS.has(b.order) ? b.order : 'random',
+      maxTags: Math.round(clamp(b.maxTags, 1, 30, 8)),
+    },
+    cacheHours: Math.min(24, Math.max(1, Number(s.cacheHours) || 24)),
+    // An upper bound too: setTimeout treats delays past 2^31 ms as 1 ms.
+    requestIntervalMs: clamp(s.requestIntervalMs, 500, 60000, 1000),
+    downloadDelayMs: clamp(s.downloadDelayMs, 0, 60000, 250),
+    mediaConcurrency: clamp(s.mediaConcurrency, 1, 6, 3),
+    cacheMaxMB: clamp(s.cacheMaxMB, 100, 1e6, 2048),
+    postsPerPage: clamp(s.postsPerPage, 20, 320, 75),
+  };
+}
+
+/** @returns {Settings} */
 function load() {
   file = path.join(app.getPath('userData'), 'settings.json');
   const base = defaults();
+  /** @type {Partial<Settings> & { apiKeyEnc?: string }} */
   let saved = {};
   const firstRun = !fs.existsSync(file);
   try { saved = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* first run */ }
@@ -55,17 +111,16 @@ function load() {
     } catch { saved.apiKey = ''; }
     delete saved.apiKeyEnc;
   }
-  current = {
+  // E621_USERNAME / E621_API_KEY (in defaults) only fill in values the settings file has
+  // never had; a name or key the user cleared in the app stays cleared.
+  const loaded = normalize({
     ...base,
     ...saved,
     saveRoots: { ...base.saveRoots, ...(saved.saveRoots || {}) },
     defaultRatings: { ...base.defaultRatings, ...(saved.defaultRatings || {}) },
     browse: { ...base.browse, ...(saved.browse || {}) },
-  };
-  // E621_USERNAME / E621_API_KEY (in defaults) only fill in values the settings file has
-  // never had; a name or key the user cleared in the app stays cleared.
-  current.cacheHours = Math.min(24, Math.max(1, Number(current.cacheHours) || 24));
-  current.requestIntervalMs = Math.max(500, Number(current.requestIntervalMs) || 1000);
+  });
+  current = loaded;
 
   // Credentials typed into the installer: take them once, store encrypted, delete the file.
   const pending = path.join(path.dirname(file), 'pending-credentials.json');
@@ -73,18 +128,21 @@ function load() {
   if (fs.existsSync(pending)) {
     try {
       const c = JSON.parse(fs.readFileSync(pending, 'utf8'));
-      if (c.username && c.apiKey) { current.username = String(c.username).trim(); current.apiKey = String(c.apiKey).trim(); imported = true; }
-    } catch { }
-    try { fs.unlinkSync(pending); } catch { }
+      const u = String(c.username || '').trim(), k = String(c.apiKey || '').trim();
+      if (u && k && validUsername(u) && validApiKey(k)) { loaded.username = u; loaded.apiKey = k; imported = true; }
+    } catch { /* unreadable: dropped below */ }
+    try { fs.unlinkSync(pending); } catch { /* already gone */ }
   }
   // Pin the first-run defaults (save folders etc.) so later moves of the app don't change them.
-  if (firstRun || imported) save();
-  current.firstRun = firstRun && !imported;
-  return current;
+  if (firstRun || imported) save(loaded);
+  loaded.firstRun = firstRun && !imported;
+  return loaded;
 }
 
-function save() {
-  const out = { ...current };
+/** @param {Settings} s */
+function save(s) {
+  /** @type {Partial<Settings> & { apiKeyEnc?: string }} */
+  const out = { ...s };
   delete out.firstRun;
   if (out.apiKey && safeStorage.isEncryptionAvailable()) {
     out.apiKeyEnc = safeStorage.encryptString(out.apiKey).toString('base64');
@@ -95,11 +153,11 @@ function save() {
   // Owner-only on Linux/macOS: without a desktop keyring the key may be stored unencrypted.
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(out, null, 2), { mode: 0o600 });
-  if (process.platform !== 'win32') { try { fs.chmodSync(tmp, 0o600); } catch {} }
+  if (process.platform !== 'win32') { try { fs.chmodSync(tmp, 0o600); } catch { /* best effort */ } }
   fs.renameSync(tmp, file);
 }
 
-// How the API key is protected on this machine, for the Settings dialog.
+/** How the API key is protected on this machine, for the Settings dialog. */
 function keyStorage() {
   if (process.platform === 'win32') return 'Windows DPAPI';
   if (!safeStorage.isEncryptionAvailable()) return 'none';
@@ -107,52 +165,72 @@ function keyStorage() {
   return b === 'basic_text' ? 'none' : b;
 }
 
+/** @returns {Settings} */
 function get() { return current || load(); }
 
-// Only known settings, each with the type its default has, are accepted from the UI.
+/**
+ * Only known settings, each with the type its default has, are accepted from the UI.
+ * @param {unknown} patch
+ * @returns {SettingsPatch}
+ */
 function clean(patch) {
+  /** @type {Record<string, any>} */
   const base = defaults();
+  /** @type {Record<string, any>} */
   const out = {};
   for (const [k, v] of Object.entries(patch || {})) {
-    if (!(k in base) || v === undefined) continue;
+    if (!Object.hasOwn(base, k) || v === undefined) continue;
     const want = base[k];
     if (typeof want === 'object' && want !== null) {
       if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
+      /** @type {Record<string, unknown>} */
       const sub = {};
       for (const [k2, v2] of Object.entries(v)) {
-        if (k === 'saveRoots' ? typeof v2 === 'string' && v2.trim() : k2 in want && typeof v2 === typeof want[k2]) sub[k2] = typeof v2 === 'string' ? v2.trim() : v2;
+        const ok = k === 'saveRoots'
+          ? CATEGORIES.includes(k2) && typeof v2 === 'string' && path.isAbsolute(v2.trim())
+          : Object.hasOwn(want, k2) && typeof v2 === typeof want[k2];
+        if (ok) sub[k2] = typeof v2 === 'string' ? v2.trim() : v2;
       }
       out[k] = sub;
     } else if (typeof want === 'number') {
       const n = Number(v);
       if (Number.isFinite(n)) out[k] = n;
-    } else if (typeof v === typeof want) out[k] = v;
+    } else if (typeof v === typeof want) out[k] = typeof v === 'string' && (k === 'username' || k === 'apiKey') ? v.trim() : v;
   }
+  if (out.username !== undefined && !validUsername(out.username)) throw new Error('The username can only use letters, numbers and symbols: no spaces, colons or accented letters.');
+  if (out.apiKey !== undefined && !validApiKey(out.apiKey)) throw new Error('That API key has characters an e621 key never has (spaces or non-ASCII). Copy it again from your e621 account page.');
   return out;
 }
 
-// The settings as the window sees them: the API key never leaves this process.
+/**
+ * The settings as the window sees them: the API key never leaves this process.
+ * @param {Settings} [s]
+ * @returns {UiSettings}
+ */
 function forUi(s = get()) {
-  const { apiKey, apiKeyEnc, ...rest } = s;
+  const { apiKey, ...rest } = s;
   return { ...rest, apiKey: '', hasApiKey: !!apiKey };
 }
 
-function update(patch) {
-  patch = clean(patch);
-  const next = { ...get(), ...patch, firstRun: false };
-  if (patch.saveRoots) next.saveRoots = { ...current.saveRoots, ...patch.saveRoots };
-  if (patch.browse) next.browse = { ...current.browse, ...patch.browse };
-  if (patch.defaultRatings) next.defaultRatings = { ...current.defaultRatings, ...patch.defaultRatings };
-  next.cacheHours = Math.min(24, Math.max(1, Number(next.cacheHours) || 24));
-  next.requestIntervalMs = Math.max(500, Number(next.requestIntervalMs) || 1000);
-  const clamp = (v, lo, hi, d) => Math.min(hi, Math.max(lo, Number.isFinite(Number(v)) ? Number(v) : d));
-  next.downloadDelayMs = clamp(next.downloadDelayMs, 0, 60000, 250);
-  next.mediaConcurrency = clamp(next.mediaConcurrency, 1, 6, 3);
-  next.cacheMaxMB = clamp(next.cacheMaxMB, 100, 1e6, 2048);
-  next.postsPerPage = clamp(next.postsPerPage, 20, 320, 75);
+/**
+ * Applies a change from the window and saves it.
+ * @param {unknown} rawPatch
+ * @returns {Settings}
+ */
+function update(rawPatch) {
+  const patch = clean(rawPatch);
+  const prev = get();
+  const next = normalize({
+    ...prev,
+    ...patch,
+    saveRoots: { ...prev.saveRoots, ...patch.saveRoots },
+    browse: { ...prev.browse, ...patch.browse },
+    defaultRatings: { ...prev.defaultRatings, ...patch.defaultRatings },
+    firstRun: false,
+  });
   current = next;
-  save();
-  return current;
+  save(next);
+  return next;
 }
 
 module.exports = { load, get, update, forUi, keyStorage, CATEGORIES, defaults };

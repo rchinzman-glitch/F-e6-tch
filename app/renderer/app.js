@@ -155,7 +155,7 @@ async function loadMore() {
       const limit = s.type === 'browse' ? Browse.pageSize(S.settings.postsPerPage) : S.settings.postsPerPage;
       let page;
       if (s.type === 'browse') page = Browse.pageParam();
-      else if (S.posts.length) page = 'b' + Math.min(...S.posts.map((p) => p.id));
+      else if (S.posts.length) page = 'b' + S.posts.reduce((m, p) => Math.min(m, p.id), Infinity); // no spread: lists can be huge
       else if (s.type === 'post') page = 'b' + (s.id + 1);
       // Random order: a fresh random page each time, so skip the response cache.
       const q = queryString();
