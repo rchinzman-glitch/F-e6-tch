@@ -41,6 +41,7 @@ function defaults() {
     browse: { every: 20, drift: 35, order: 'random', maxTags: 8 },
     sevenZipPath: '',          // blank = find 7z.exe automatically (bundled copy first)
     jxlDir: '',                // blank = find cjxl/djxl automatically (bundled copy first)
+    keyReentrySkipped: false,  // Skip on "Sign in again"
   };
 }
 
@@ -59,6 +60,10 @@ const validApiKey = (v) => v === '' || (typeof v === 'string' && APIKEY_RE.test(
 let file = '';
 /** @type {Settings | null} */
 let current = null;
+// A saved key that couldn't be decrypted this time. Kept and written back on save, since a
+// keyring that's only locked right now must not cost a good key. Dropped once the user
+// enters a new key or removes it.
+let unreadableKeyEnc = '';
 
 /**
  * Keeps numbers in their allowed ranges.
@@ -95,6 +100,7 @@ function normalize(s) {
     mediaConcurrency: clamp(s.mediaConcurrency, 1, 6, 3),
     cacheMaxMB: clamp(s.cacheMaxMB, 100, 1e6, 2048),
     postsPerPage: clamp(s.postsPerPage, 20, 320, 75),
+    keyReentrySkipped: s.keyReentrySkipped === true,
   };
 }
 
@@ -114,6 +120,7 @@ function load() {
       // Can't be read any more (a new keyring entry after the rename on Linux, or a
       // changed Windows account): ask for the key again on start.
       saved.apiKey = '';
+      unreadableKeyEnc = saved.apiKeyEnc;
       keyLost = true;
     }
     delete saved.apiKeyEnc;
@@ -143,7 +150,8 @@ function load() {
   // Pin the first-run defaults (save folders etc.) so later moves of the app don't change them.
   if (firstRun || imported) save(loaded);
   loaded.firstRun = firstRun && !imported;
-  loaded.keyReentry = keyLost && !imported && !loaded.apiKey;
+  if (imported) unreadableKeyEnc = '';
+  loaded.keyReentry = keyLost && !imported && !loaded.apiKey && !loaded.keyReentrySkipped;
   return loaded;
 }
 
@@ -155,6 +163,9 @@ function save(s) {
   delete out.keyReentry;
   if (out.apiKey && safeStorage.isEncryptionAvailable()) {
     out.apiKeyEnc = safeStorage.encryptString(out.apiKey).toString('base64');
+    delete out.apiKey;
+  } else if (!out.apiKey && unreadableKeyEnc) {
+    out.apiKeyEnc = unreadableKeyEnc;
     delete out.apiKey;
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -229,6 +240,11 @@ function forUi(s = get()) {
 function update(rawPatch) {
   const patch = clean(rawPatch);
   const prev = get();
+  // A new key, or the key removed: the unreadable one is no longer wanted.
+  if (patch.apiKey !== undefined) {
+    unreadableKeyEnc = '';
+    if (patch.apiKey) patch.keyReentrySkipped = false;
+  }
   const next = normalize({
     ...prev,
     ...patch,

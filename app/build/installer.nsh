@@ -180,7 +180,9 @@ FunctionEnd
   Push $0
   Push $1
   e6OldAppCheck:
-  nsExec::ExecToStack '"$SYSDIR\cmd.exe" /c "$SYSDIR\tasklist.exe" /FI "IMAGENAME eq e6 desktop.exe" /NH | "$SYSDIR\find.exe" /I "e6 desktop.exe"'
+  ; The command after /c must not start with a quote, or cmd strips the outer pair of quotes
+  ; and the pipe stops working. $SYSDIR has no spaces, so the tools need none.
+  nsExec::ExecToStack '"$SYSDIR\cmd.exe" /c $SYSDIR\tasklist.exe /FI "IMAGENAME eq e6 desktop.exe" /NH | $SYSDIR\find.exe /I "e6 desktop.exe"'
   Pop $0
   Pop $1
   ${If} $0 == 0

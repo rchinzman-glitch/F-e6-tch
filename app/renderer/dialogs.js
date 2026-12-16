@@ -398,10 +398,10 @@ const Dialogs = (() => {
     const sep = (tools.jxl || '').includes('\\') ? '\\' : '/';
     const djxl = tools.jxl ? `"${tools.jxl}${sep}djxl${sep === '\\' ? '.exe' : ''}"` : 'djxl';
     const help = h('div', { class: 'hidden', style: { marginTop: '6px' } },
-      h('div', {}, '1. Open the archive (archive-001.7z or .zip) with 7-Zip and extract it.'),
+      h('div', {}, '1. Open the archive (archive-001.7z or .zip) with 7-Zip (Windows) or your file manager\'s Extract option (Linux), and extract it.'),
       h('div', {}, '2. For each .jpg.jxl file, rebuild the original JPEG, byte for byte:'),
       h('code', { style: { display: 'block', userSelect: 'text', margin: '4px 0' } }, `${djxl} 123456.jpg.jxl 123456.jpg`),
-      h('div', {}, '_archive.json lists every file with its MD5, so you can check what you rebuilt.'));
+      h('div', {}, 'Replace 123456 with each file\'s name. _archive.json lists every file with its MD5, so you can check what you rebuilt.'));
     show('Compact saved media', [
       h('div', { class: 'warn' }, 'After compacting, your saved files live inside archives. This app still shows them in Library, but other programs (Explorer, Photos, image viewers) can\'t open them until you extract them. A one-click Decompress is coming. ',
         h('button', { onclick: () => help.classList.toggle('hidden') }, 'How to get files back'), help),
@@ -534,10 +534,15 @@ const Dialogs = (() => {
     };
     onEnter(key, go);
     const again = !!S.settings.keyReentry;
+    const skip = () => {
+      close();
+      // Remembered, so "Sign in again" doesn't come back on every start.
+      if (again) e6.settings.set({ keyReentrySkipped: true }).then(applySettings).catch(() => { /* asked again next start */ });
+    };
     if (again) user.value = S.settings.username || '';
     show(again ? 'Sign in again' : 'Welcome to F-e6-tch', [
       again
-        ? h('div', { class: 'note' }, 'Your saved API key couldn\'t be read after the update (the app was renamed F-e6-tch, and your system keyring stores keys by app name). Paste it again to stay signed in, or skip to browse as a guest.')
+        ? h('div', { class: 'note' }, 'Your saved API key couldn\'t be read after the update (the app was renamed F-e6-tch, and your system keyring stores keys by app name). Paste it again to stay signed in, or skip to browse as a guest. If you skip, you won\'t be asked again; add the key any time in Settings.')
         : h('div', { class: 'note' }, 'Optional: connect your e621 account. An API key lets the app show posts hidden from guests and your private favorites. You can do this later in Settings.'),
       h('ol', {},
         h('li', {}, 'Open your e621 account page and sign in: ', h('button', { onclick: () => e6.shell.open('https://e621.net/users/home') }, 'Open e621')),
@@ -546,7 +551,7 @@ const Dialogs = (() => {
         h('li', {}, 'Enter your username and paste the key here.')),
       row('Username', user), row('API key', key),
       h('div', { class: 'note' }, 'The key is stored encrypted for your account only.'),
-    ], [h('button', { onclick: close }, 'Skip for now'), h('button', { class: 'accent', onclick: go }, 'Save and connect')]);
+    ], [h('button', { onclick: skip }, 'Skip for now'), h('button', { class: 'accent', onclick: go }, 'Save and connect')]);
   }
 
   const table = { artist, tag: tagSearch, pool, set, fav, post, reverse, browse: () => browse(null), library, compact, settings };

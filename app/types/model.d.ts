@@ -99,6 +99,8 @@ interface Settings {
   firstRun?: boolean;
   /** The saved key couldn't be decrypted (after the rename, on Linux): ask for it again. */
   keyReentry?: boolean;
+  /** The user chose Skip on "Sign in again": don't ask on every start. */
+  keyReentrySkipped: boolean;
 }
 
 /** Settings as the window sees them: the API key never leaves the main process. */

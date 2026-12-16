@@ -45,7 +45,7 @@ function userDataDir(appData) {
       const to = path.join(dir, name);
       if (!fs.existsSync(to)) fs.renameSync(from, to);
       else if (name === PENDING) fs.unlinkSync(from); // the installer's newer copy wins
-      else if (fs.statSync(to).isFile() && fs.statSync(to).isFile() && fs.statSync(from).isFile()) {
+      else if (fs.statSync(to).isFile() && fs.statSync(from).isFile()) {
         fs.unlinkSync(to);
         fs.renameSync(from, to);
       }
