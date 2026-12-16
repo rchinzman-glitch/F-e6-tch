@@ -11,9 +11,37 @@ Both use the same folder layout, so posts saved from either one sit side by side
 
 ## e6 desktop
 
-### Install
+### Install on Windows
 
 Run `app\dist\e6-desktop-setup-<version>.exe` (or build it, see below). It installs for your Windows account only, with no administrator prompt, adds a desktop shortcut, and brings everything it needs with it, including 7-Zip and the JPEG XL tools. A page in the installer walks you through getting an e621 API key. That's optional, but without one some posts are hidden.
+
+### Install on Linux (Debian, Ubuntu and similar)
+
+There are two packages: `e6-desktop_<version>_amd64.deb` for most PCs and `e6-desktop_<version>_arm64.deb` for ARM machines. Install the one that matches yours with apt, which also pulls in 7-Zip and the JPEG XL tools:
+
+```bash
+sudo apt install ./e6-desktop_0.1.0_amd64.deb
+```
+
+Then start **e6 desktop** from your app menu, or run `e6-desktop`. The app asks for your API key on first start. If your desktop has a keyring (GNOME Keyring or KWallet), the key is stored encrypted there. Otherwise it's kept in `~/.config/e6-desktop/settings.json`, which only your user can read. Settings tells you which. Saves default to `~/Documents/e6-desktop/<Category>`.
+
+On older releases without a `7zip` package, `p7zip-full` works instead. If `libjxl-tools` isn't available, Compact still works but leaves JPEGs as they are.
+
+### Install on a Chromebook
+
+1. Turn on Linux: **Settings → About ChromeOS → Developers → Linux development environment → Set up**.
+2. Check which package you need. In the Terminal app, run `dpkg --print-architecture`: `amd64` means Intel or AMD, `arm64` means ARM.
+3. Copy that `.deb` into **Linux files** in the Files app.
+4. In the Terminal app, run:
+
+   ```bash
+   sudo apt update
+   sudo apt install ./e6-desktop_0.1.0_arm64.deb
+   ```
+
+5. Start **e6 desktop** from the launcher, under **Linux apps**.
+
+To save posts somewhere outside Linux, such as your Downloads folder, right-click it in the Files app and choose **Share with Linux**. Then pick it in Settings; shared folders appear under `/mnt/chromeos/MyFiles/`.
 
 The full walkthrough, with screenshots, is in the **[user guide](docs/USER_GUIDE.md)**.
 
@@ -51,6 +79,8 @@ Or double-click `app\Start e6 desktop.cmd`, which installs dependencies on first
 cd app
 npm run dist
 ```
+
+Linux packages are built on Linux (WSL works) with `npm run dist:linux`, which makes `app/dist/e6-desktop_<version>_amd64.deb` and `_arm64.deb`. They don't bundle 7-Zip or libjxl; the packages depend on the distribution's own.
 
 `npm run dist` runs `scripts\stage-tools.ps1` first. That copies 7-Zip and libjxl (`cjxl`/`djxl`) into `app\tools` (installing them with winget if they're missing), then builds `app\dist\e6-desktop-setup-<version>.exe` with electron-builder.
 

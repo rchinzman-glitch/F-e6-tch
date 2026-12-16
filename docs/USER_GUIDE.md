@@ -30,6 +30,8 @@ Run `e6-desktop-setup-<version>.exe`. The installer:
 
 To remove it, use **Settings → Apps → Installed apps → e6 desktop → Uninstall**. Your settings and your saved posts are left alone.
 
+On Linux or a Chromebook, install the `.deb` package instead. The steps are in the [README](../README.md#install-on-linux-debian-ubuntu-and-similar). Everything below works the same there.
+
 The installer isn't code-signed, so Windows SmartScreen may say it "protected your PC". Choose **More info → Run anyway**.
 
 ## Connecting your e621 account

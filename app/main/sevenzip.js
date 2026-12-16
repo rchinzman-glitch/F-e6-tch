@@ -10,8 +10,8 @@ const settings = require('./settings');
 
 const CANDIDATES = [
   // Bundled with the installed app, then a staged copy in a dev checkout.
-  process.resourcesPath && path.join(process.resourcesPath, 'tools', '7zip', '7z.exe'),
-  path.join(__dirname, '..', 'tools', '7zip', '7z.exe'),
+  process.platform === 'win32' && process.resourcesPath && path.join(process.resourcesPath, 'tools', '7zip', '7z.exe'),
+  process.platform === 'win32' && path.join(__dirname, '..', 'tools', '7zip', '7z.exe'),
   process.env.ProgramFiles && path.join(process.env.ProgramFiles, '7-Zip', '7z.exe'),
   process.env['ProgramFiles(x86)'] && path.join(process.env['ProgramFiles(x86)'], '7-Zip', '7z.exe'),
   process.env.ProgramW6432 && path.join(process.env.ProgramW6432, '7-Zip', '7z.exe'),
@@ -22,7 +22,8 @@ function find() {
   if (set && fs.existsSync(set)) return set;
   for (const c of CANDIDATES) if (fs.existsSync(c)) return c;
   for (const dir of String(process.env.PATH || '').split(path.delimiter)) {
-    for (const exe of ['7z.exe', '7za.exe', '7zz.exe']) {
+    // Linux: the 7zip package gives 7zz (and on newer releases 7z); p7zip-full gives 7z.
+    for (const exe of process.platform === 'win32' ? ['7z.exe', '7za.exe', '7zz.exe'] : ['7zz', '7z', '7za']) {
       const p = path.join(dir, exe);
       if (dir && fs.existsSync(p)) return p;
     }
@@ -32,7 +33,7 @@ function find() {
 
 function run(args, { cwd, collect = false } = {}) {
   const exe = find();
-  if (!exe) return Promise.reject(new Error('7-Zip (7z.exe) was not found. Install it or set its path in Settings.'));
+  if (!exe) return Promise.reject(new Error('7-Zip was not found. Install it (Linux: sudo apt install 7zip) or set its path in Settings.'));
   return new Promise((resolve, reject) => {
     const p = spawn(exe, args, { cwd, windowsHide: true });
     const out = [], err = [];

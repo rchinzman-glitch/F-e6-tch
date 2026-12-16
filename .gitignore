@@ -34,3 +34,4 @@ desktop.ini
 
 # Documentation screenshots are kept
 !docs/images/*.png
+!app/build/*.png

@@ -1,6 +1,6 @@
 'use strict';
 // User settings, kept as JSON in the app's userData folder.
-// The API key is encrypted with Electron safeStorage (Windows DPAPI) when available.
+// The API key is encrypted with Electron safeStorage (Windows DPAPI, or the desktop keyring on Linux) when available.
 
 const fs = require('fs');
 const path = require('path');
@@ -92,7 +92,17 @@ function save() {
     delete out.apiKey;
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(out, null, 2));
+  // Owner-only on Linux/macOS: without a desktop keyring the key may be stored unencrypted.
+  fs.writeFileSync(file, JSON.stringify(out, null, 2), { mode: 0o600 });
+  if (process.platform !== 'win32') { try { fs.chmodSync(file, 0o600); } catch {} }
+}
+
+// How the API key is protected on this machine, for the Settings dialog.
+function keyStorage() {
+  if (process.platform === 'win32') return 'Windows DPAPI';
+  if (!safeStorage.isEncryptionAvailable()) return 'none';
+  const b = safeStorage.getSelectedStorageBackend ? safeStorage.getSelectedStorageBackend() : 'unknown';
+  return b === 'basic_text' ? 'none' : b;
 }
 
 function get() { return current || load(); }
@@ -109,4 +119,4 @@ function update(patch) {
   return current;
 }
 
-module.exports = { load, get, update, CATEGORIES, defaults };
+module.exports = { load, get, update, keyStorage, CATEGORIES, defaults };

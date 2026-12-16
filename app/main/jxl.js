@@ -34,7 +34,8 @@ function candidatesDirs() {
 
 function find() {
   for (const d of candidatesDirs()) {
-    const c = path.join(d, 'cjxl.exe'), dj = path.join(d, 'djxl.exe');
+    const ext = process.platform === 'win32' ? '.exe' : '';
+    const c = path.join(d, 'cjxl' + ext), dj = path.join(d, 'djxl' + ext);
     if (fs.existsSync(c) && fs.existsSync(dj)) return { cjxl: c, djxl: dj, dir: d };
   }
   return null;

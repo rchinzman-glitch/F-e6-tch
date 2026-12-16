@@ -403,7 +403,7 @@ const Dialogs = (() => {
     const hours = num(s.cacheHours, 1, 24);
     const maxMb = num(s.cacheMaxMB, 100, 100000);
     const perPage = num(s.postsPerPage, 20, 320);
-    const sz = h('input', { value: s.sevenZipPath || '', placeholder: 'blank = find 7z.exe automatically', spellcheck: 'false' });
+    const sz = h('input', { value: s.sevenZipPath || '', placeholder: 'blank = find 7-Zip automatically', spellcheck: 'false' });
     const autoplay = h('input', { type: 'checkbox', checked: s.autoplayVideo });
     const mute = h('input', { type: 'checkbox', checked: s.muteVideo });
     const rs = { s: h('input', { type: 'checkbox', checked: s.defaultRatings.s }), q: h('input', { type: 'checkbox', checked: s.defaultRatings.q }), e: h('input', { type: 'checkbox', checked: s.defaultRatings.e }) };
@@ -435,7 +435,7 @@ const Dialogs = (() => {
     show('Settings', [
       h('fieldset', {}, h('legend', {}, 'e621 account (optional)'),
         row('Username', user), row('API key', key),
-        h('div', { class: 'note' }, 'Needed for posts hidden from guests and private favorites. Get a key under Account → Manage API Access on e621. Stored encrypted with Windows DPAPI. Falls back to E621_USERNAME / E621_API_KEY.')),
+        h('div', { class: 'note' }, 'Needed for posts hidden from guests and private favorites. Get a key under Account → Manage API Access on e621. ' + (info.keyStorage === 'none' ? 'No keyring was found, so the key is kept in your settings file, readable only by your user account.' : 'Stored encrypted for your account (' + (info.keyStorage || 'system keyring') + ').') + ' Falls back to E621_USERNAME / E621_API_KEY.')),
       h('fieldset', {}, h('legend', {}, 'Offline save folders'), ...rootRows),
       h('fieldset', {}, h('legend', {}, 'Blacklist (starts empty)'), bl,
         h('div', { class: 'note' }, 'A post is hidden when it has every term on any one line. Supports -tag, ~tag, rating:, score:<N, type:webm.')),
@@ -449,7 +449,7 @@ const Dialogs = (() => {
         row('Posts per page', perPage),
         row('Cache', cacheInfo, h('button', { onclick: async () => { await e6.cache.clear(); cacheInfo.textContent = 'cleared'; } }, 'Clear cache')),
         h('div', { class: 'note' }, `User-Agent: ${info.userAgent || ''}`)),
-      h('fieldset', {}, h('legend', {}, 'Compact'), row('7-Zip (7z.exe)', sz)),
+      h('fieldset', {}, h('legend', {}, 'Compact'), row('7-Zip program', sz)),
       h('fieldset', {}, h('legend', {}, 'Video'), h('div', { class: 'row' }, h('label', {}, autoplay, ' Autoplay'), h('label', {}, mute, ' Start muted'))),
     ], [cancelBtn(), saveBtn], { wide: true });
   }
@@ -472,7 +472,7 @@ const Dialogs = (() => {
         h('li', {}, 'Click "Create" if you have no key yet, then copy the key.'),
         h('li', {}, 'Enter your username and paste the key here.')),
       row('Username', user), row('API key', key),
-      h('div', { class: 'note' }, 'The key is stored encrypted for your Windows account only.'),
+      h('div', { class: 'note' }, 'The key is stored encrypted for your account only.'),
     ], [h('button', { onclick: close }, 'Skip'), h('button', { class: 'accent', onclick: go }, 'Save and connect')]);
   }
 

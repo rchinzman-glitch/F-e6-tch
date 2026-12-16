@@ -226,7 +226,7 @@ async function compact(folders, progress = () => { }, format, useJxl) {
   if (!format) format = sevenzip.find() ? '7z' : 'zip';
   if (useJxl === undefined) useJxl = !!jxl.find();
   if (useJxl && !jxl.find()) throw new Error('JPEG XL tools (cjxl/djxl) were not found.');
-  if (format === '7z' && !sevenzip.find()) throw new Error('7-Zip (7z.exe) was not found. Install it or set its path in Settings.');
+  if (format === '7z' && !sevenzip.find()) throw new Error('7-Zip was not found. Install it (Linux: sudo apt install 7zip) or set its path in Settings.');
   const targets = (await library.listTargets()).filter((t) => folders.includes(t.folder));
   const results = [];
   for (const t of targets) {
