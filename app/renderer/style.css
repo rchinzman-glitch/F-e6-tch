@@ -248,3 +248,26 @@ button.mini { padding: 0 6px; font-size: 11px; margin-left: 6px; }
 .tidy-better figure img, .tidy-better .ph { width: 150px; height: 150px; object-fit: contain; background: var(--panel2); border-radius: 4px; }
 .tidy-better figcaption { font-size: 12px; color: var(--muted); }
 .tidy-better .acts { display: flex; gap: 6px; }
+
+/* Saved searches and history */
+.cat-h .btnpair { display: flex; gap: 4px; }
+.cat-h .linkish { background: none; border: 0; padding: 0; color: var(--muted); font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
+.cat-h .linkish:hover { color: var(--text); }
+.presets { display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow-y: auto; margin-bottom: 6px; }
+.preset { display: flex; align-items: center; gap: 4px; border-radius: 6px; border: 1px solid transparent; }
+.preset:hover { background: var(--panel2); }
+.preset.on .nm { color: var(--accent); }
+.preset.drop { border-color: var(--accent); }
+.preset.dragging { opacity: .5; }
+.preset .nm { flex: 1; text-align: left; background: none; border: 0; padding: 3px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.preset .acts { display: none; gap: 2px; }
+.preset:hover .acts, .preset:focus-within .acts { display: flex; }
+.preset .acts button { padding: 0 6px; font-size: 12px; background: none; border-color: transparent; color: var(--muted); }
+.preset .acts button:hover { color: var(--text); border-color: var(--line); }
+.popover { position: fixed; z-index: 60; min-width: 300px; max-width: 520px; max-height: 60vh; overflow-y: auto; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); display: flex; flex-direction: column; gap: 1px; }
+.popover .hist { display: flex; gap: 12px; align-items: baseline; text-align: left; background: none; border: 0; padding: 6px 8px; }
+.popover .hist:hover, .popover .hist:focus { background: var(--panel); outline: none; }
+.popover .hist .grow { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.popover .hist .small { color: var(--muted); white-space: nowrap; }
+.popover .clear { align-self: flex-end; margin: 4px; }
+.popover .note { padding: 8px; color: var(--muted); }

@@ -33,7 +33,8 @@ const Reader = (() => {
   let saveTimer;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let settleTimer;
-  let lastWanted = '';  // the pages last told to main (readerWanted)
+  let lastWanted = '';
+  let wantedGen = 0;  // numbers each list sent to main; page requests carry it (?r=)  // the pages last told to main (readerWanted)
   /** Counts opens, so an open that finishes after another began (or after Close) gives up. */
   let openGen = 0;
   // Pages near the current one start loading only once it has stayed current this long,
@@ -65,7 +66,7 @@ const Reader = (() => {
   function tellWanted() {
     const local = wanted().map((i) => pageAt(i)).filter((p) => p && p.local).map((p) => /** @type {Post} */ (p).id);
     const key = local.join();
-    if (key !== lastWanted) { lastWanted = key; e6.media.readerWanted(local).catch(() => { /* only an optimisation */ }); }
+    if (key !== lastWanted) { lastWanted = key; wantedGen++; e6.media.readerWanted(local, wantedGen).catch(() => { /* only an optimisation */ }); }
   }
 
   function pump() {
@@ -110,7 +111,7 @@ const Reader = (() => {
     st.loads.set(i, L);
     // ?r=1: asked for by the Reader, so main can drop it once the Reader moves on.
     if (p.local) tellWanted();
-    img.src = /** @type {string} */ (fullOf(p)) + (p.local ? '?r=1' : '');
+    img.src = /** @type {string} */ (fullOf(p)) + (p.local ? `?r=${wantedGen}` : '');
     place(i);
   }
 
@@ -434,7 +435,8 @@ const Reader = (() => {
     }
     R = null;
     lastWanted = '';
-    e6.media.readerWanted(null).catch(() => { /* only an optimisation */ });
+    wantedGen++;
+    e6.media.readerWanted(null, wantedGen).catch(() => { /* only an optimisation */ });
   }
 
   /** @param {ReaderFit} [fit] */

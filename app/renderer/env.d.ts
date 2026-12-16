@@ -11,7 +11,8 @@ type Source =
   | { type: 'library'; target?: { category: string; name: string } | null }
   | { type: 'browse' };
 
-type TagState = 'on' | 'ex';
+/** on: must have; ex: must not have; any: at least one of the "any" tags. */
+type TagState = 'on' | 'ex' | 'any';
 
 /** Anything h() accepts as a child: nodes, text, or nothing. */
 type Kid = Node | string | number | null | undefined | false;

@@ -9,7 +9,7 @@ const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
 const { app } = require('electron');
-const { writeJsonAtomic } = require('./util');
+const { errorMessage } = require('./util');
 
 const MAX_REMOVED = 200000;
 const MAX_IGNORED = 50000;
@@ -19,8 +19,13 @@ const WRITE_DELAY_MS = 2000;
 let rec = { saved: {}, removed: {}, ignored: new Map() };
 /** Set once the file has been read: nothing is written before that. */
 let file = '';
-/** A message for the window when the file couldn't be read. @type {string | null} */
+/** For the window when the file couldn't be read. @type {{ message: string, folder: string } | null} */
 let problem = null;
+/** Set when the file couldn't be read and wasn't moved aside: it's left alone this session. */
+let readOnly = false;
+/** Bumped on every change; written: the newest version on disk. */
+let version = 0;
+let written = 0;
 let savedKey = '';
 /** @type {ReturnType<typeof setTimeout> | null} */
 let timer = null;
@@ -69,22 +74,41 @@ function capRemoved(r) {
 }
 
 /**
- * Reads the file. One that can't be read is kept as record.json.bad (never overwritten
- * by the next scan), and the window is told.
+ * Reads the file. One that isn't valid JSON is kept as record.json.bad-<time> and the
+ * window is told. Any other problem reading it (another program has it open, no
+ * permission), or a bad file that can't be moved aside: it's left alone, nothing is
+ * written this session, and the window is told.
  */
 async function load() {
   const f = path.join(app.getPath('userData'), 'record.json');
+  const folder = path.dirname(f);
   /** @type {unknown} */
   let raw = {};
-  try {
-    let text = await fsp.readFile(f, 'utf8');
-    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-    raw = JSON.parse(text);
-  } catch (e) {
-    if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'ENOENT') {
-      const bad = path.join(path.dirname(f), `record.json.bad-${new Date().toISOString().replace(/[:.]/g, '-')}`);
-      await fsp.rename(f, bad).catch(() => { /* left in place; still not read */ });
-      problem = `Your list of removed posts couldn't be read, so it starts empty. The old file was kept as ${path.basename(bad)} in the app's data folder.`;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      let text = await fsp.readFile(f, 'utf8');
+      if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+      raw = JSON.parse(text);
+      break;
+    } catch (e) {
+      const code = /** @type {NodeJS.ErrnoException} */ (e).code;
+      if (code === 'ENOENT') break;
+      if (e instanceof SyntaxError) {
+        const bad = path.join(folder, `record.json.bad-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+        try {
+          await fsp.rename(f, bad);
+          problem = { message: `Your list of removed posts couldn't be read, so it starts empty. The old file was kept as ${path.basename(bad)}.`, folder };
+        } catch {
+          readOnly = true;
+          problem = { message: 'Your list of removed posts couldn\'t be read, and the file couldn\'t be moved aside, so it\'s left as it is: nothing you remove this session is remembered after you quit.', folder };
+        }
+        break;
+      }
+      // Busy (antivirus, a sync client): try a few times before giving up for this session.
+      if ((code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') && attempt < 3) { await new Promise((r) => setTimeout(r, 300 * (attempt + 1))); continue; }
+      readOnly = true;
+      problem = { message: `Your list of removed posts couldn't be opened (${errorMessage(e)}). It's left as it is: nothing you remove this session is remembered after you quit. Restart the app to try again.`, folder };
+      break;
     }
   }
   const r = normalize(raw);
@@ -93,30 +117,41 @@ async function load() {
   file = f;
 }
 
-/** The problem reading the file at start, once. @returns {string | null} */
+/** The problem reading the file at start, once. @returns {{ message: string, folder: string } | null} */
 function takeProblem() { const p = problem; problem = null; return p; }
 
 function schedule() {
+  version++;
   if (!timer) timer = setTimeout(() => { timer = null; flush(); }, WRITE_DELAY_MS);
 }
 
 /** Writes pending changes now. @returns {Promise<void>} */
 function flush() {
   if (timer) { clearTimeout(timer); timer = null; }
-  if (!file) return writing;
-  const snapshot = serial();
-  writing = writing.then(() => writeJsonAtomic(file, snapshot, false)).catch(() => { /* next change writes again */ });
+  if (!file || readOnly || version === written) return writing;
+  const v = version;
+  const text = JSON.stringify(serial());
+  writing = writing.then(async () => {
+    if (v <= written) return; // something newer is on disk already
+    const tmp = `${file}.${process.pid}.${v}.tmp`;
+    try {
+      await fsp.writeFile(tmp, text);
+      // Renamed synchronously, so flushSync (on quit) can't slip in between the check and it.
+      if (v > written) { fs.renameSync(tmp, file); written = v; } else await fsp.rm(tmp, { force: true });
+    } catch { await fsp.rm(tmp, { force: true }).catch(() => { /* nothing to clean */ }); }
+  });
   return writing;
 }
 
-const serial = () => JSON.parse(JSON.stringify({ saved: rec.saved, removed: rec.removed, ignored: [...rec.ignored] }));
+const serial = () => ({ saved: rec.saved, removed: rec.removed, ignored: [...rec.ignored] });
 
-/** On quit: written before the process ends (temp file, then rename). */
+/** On quit: anything not on disk yet is written before the process ends. */
 function flushSync() {
-  if (!timer || !file) return;
-  clearTimeout(timer); timer = null;
-  const tmp = `${file}.${process.pid}.tmp`;
-  try { fs.writeFileSync(tmp, JSON.stringify(serial())); fs.renameSync(tmp, file); }
+  if (timer) { clearTimeout(timer); timer = null; }
+  if (!file || readOnly || version <= written) return;
+  const v = version;
+  const tmp = `${file}.${process.pid}.sync.tmp`;
+  try { fs.writeFileSync(tmp, JSON.stringify(serial())); fs.renameSync(tmp, file); written = v; }
   catch { try { fs.rmSync(tmp, { force: true }); } catch { /* nothing to clean */ } }
 }
 

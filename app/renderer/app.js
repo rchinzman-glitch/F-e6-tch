@@ -116,7 +116,7 @@ const S = {
 function tagTokens() {
   /** @type {string[]} */
   const out = [];
-  for (const [t, st] of S.tagStates) out.push(st === 'on' ? t : '-' + t);
+  for (const [t, st] of S.tagStates) out.push(st === 'on' ? t : st === 'ex' ? '-' + t : '~' + t);
   const r = Object.entries(S.ratings).filter(([, v]) => v).map(([k]) => k);
   if (r.length === 1) out.push('rating:' + r[0]);
   else if (r.length === 2) out.push('-rating:' + /** @type {Rating[]} */ (['s', 'q', 'e']).find((x) => !S.ratings[x]));
@@ -521,10 +521,15 @@ function renderSidebar() {
   for (const cb of $$('#ratings input').map((x) => /** @type {HTMLInputElement} */ (x))) cb.checked = !!S.ratings[/** @type {Rating} */ (cb.dataset.r)];
   const act = $('#activeSection');
   act.replaceChildren();
+  const saveBtn = h('button', { title: 'Save this search (where it starts, tags, ratings and grouping) to the Saved searches list', onclick: () => Searches.saveCurrent() }, 'Save search');
   if (S.tagStates.size) {
-    act.append(h('div', { class: 'cat-h' }, 'Active tags', h('button', { onclick: () => { S.tagStates.clear(); renderSidebar(); if (isClientSource()) { renderGrid(); updateCounts(); } else reload(); } }, 'Clear')));
+    act.append(h('div', { class: 'cat-h' }, 'Active tags', h('span', { class: 'btnpair' }, saveBtn, h('button', { onclick: () => { S.tagStates.clear(); renderSidebar(); if (isClientSource()) { renderGrid(); updateCounts(); } else reload(); } }, 'Clear'))));
     for (const t of S.tagStates.keys()) act.append(tagRow(t, null));
+  } else if (S.source.type !== 'latest' && S.source.type !== 'browse') {
+    act.append(h('div', { class: 'cat-h' }, 'This search', saveBtn));
   }
+  Searches.noticed();
+  Searches.renderPresets();
   const counts = tagCounts();
   const filter = /** @type {HTMLInputElement} */ ($('#tagFilter')).value.trim().toLowerCase().replace(/\s+/g, '_');
   let list = [...counts.entries()].filter(([t]) => !S.tagStates.has(t) && (!filter || t.includes(filter)));
@@ -535,7 +540,7 @@ function renderSidebar() {
   for (const [t, n] of list) { const c = catOf(t) || 'general'; let l = byCat.get(c); if (!l) { l = []; byCat.set(c, l); } l.push([t, n]); }
   const box = $('#tagList');
   box.replaceChildren();
-  if (!list.length) { box.append(h('div', { class: 'small' }, S.posts.length ? 'No tags match.' : '')); return; }
+  if (!list.length) { box.append(h('div', { class: 'small' }, S.posts.length ? 'No tags match.' : '')); Follows.refreshStar(); return; }
   for (const c of CAT_ORDER) {
     const items = byCat.get(c);
     if (!items) continue;
@@ -842,7 +847,9 @@ function setupStatus() {
 }
 /** Once: the removed list couldn't be read at start. */
 function recordProblem() {
-  e6.record.problem().then((m) => { if (m) toast(m, 'err', 15000); }).catch(() => { /* nothing to show */ });
+  e6.record.problem().then((p) => {
+    if (p) toast(h('span', {}, p.message + ' ', h('button', { class: 'mini', onclick: () => e6.shell.openPath(p.folder).catch(() => { /* shown in the folder dialog */ }) }, 'Open folder')), 'err', 20000);
+  }).catch(() => { /* nothing to show */ });
 }
 /** @param {{ count: number }} [known]  the count main just sent; otherwise scanned */
 async function refreshLibraryCount(known) {
@@ -875,6 +882,7 @@ async function init() {
   Follows.setup();
   Jobs.setup();
   Reader.setup();
+  Searches.setup();
   $('#readBtn').addEventListener('click', readCurrent);
 
   $('#grid').addEventListener('click', onGridClick);
@@ -884,6 +892,7 @@ async function init() {
     const rt = /** @type {Rating} */ (cb.dataset.r);
     S.ratings[rt] = cb.checked;
     if (!Object.values(S.ratings).some(Boolean)) { S.ratings[rt] = true; cb.checked = true; toast('At least one rating has to stay on.'); return; }
+    Searches.noticed();
     if (isClientSource()) { renderGrid(); renderSidebar(); updateCounts(); } else reloadSoon();
   });
   for (const b of $$('#groupBtns button')) b.addEventListener('click', () => {
@@ -891,6 +900,7 @@ async function init() {
     for (const x of $$('#groupBtns button')) x.classList.toggle('on', x.dataset.g === S.groupBy);
     renderGrid();
     resolveSidebarCats();
+    Searches.noticed();
   });
   /** @type {HTMLInputElement} */
   const showHidden = $('#showHidden');

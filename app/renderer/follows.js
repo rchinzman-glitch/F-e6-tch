@@ -116,6 +116,15 @@ const Follows = (() => {
     } catch (e) { toast(errText(e), 'err'); }
   }
 
+  /** Follows the search on screen, unless it's followed already (saved searches' ☆). */
+  async function followCurrent() {
+    const f = forView();
+    if (!f) { toast('This search can\'t be followed (Library, Browse mode and single posts can\'t).', 'err'); return; }
+    const had = existingFor(f);
+    if (had) { toast(`Already following ${had.label}.`); return; }
+    await toggleStar();
+  }
+
   async function refresh() {
     try { follows = await e6.follows.list(); } catch { /* kept as it was */ }
     refreshStar();
@@ -268,5 +277,5 @@ const Follows = (() => {
     refresh();
   }
 
-  return { setup, refreshStar, panel, leaving };
+  return { setup, refreshStar, panel, leaving, followCurrent };
 })();

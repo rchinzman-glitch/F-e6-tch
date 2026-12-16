@@ -42,6 +42,7 @@
       <label><input type="checkbox" data-r="e"> Explicit</label>
     </div>
     <div class="hint">Click a tag to cycle <b class="st-on">on</b> → <b class="st-ex">exclude</b> → off. Right-click excludes. Numbers count the posts loaded here, not all of e621.</div>
+    <div class="section" id="presetSection"></div>
     <div id="driftPanel" class="drift hidden"></div>
     <div class="section" id="activeSection"></div>
     <input id="tagFilter" class="tagfilter" placeholder="Filter tags in view…" title="Narrow the list below. It doesn't change the search." spellcheck="false">
@@ -52,6 +53,7 @@
     <div class="toolbar">
       <button id="followBtn" class="follow" disabled>☆ Follow</button>
       <button id="readBtn" class="hidden" title="Read this pool full-window, a page at a time">Read</button>
+      <button id="historyBtn" title="Your last 50 searches. Ctrl+Z and Ctrl+Y step back and forward." aria-haspopup="menu">History ▾</button>
       <div class="query" id="queryText" title="The exact search sent to e621"></div>
       <div class="groups" id="groupBtns">
         <span title="Sort the posts already loaded into sections. Click again to turn off.">Group</span>
@@ -127,5 +129,6 @@
   <script src="keys.js"></script>
   <script src="reader.js"></script>
   <script src="tidy.js"></script>
+  <script src="searches.js"></script>
 </body>
 </html>

@@ -534,7 +534,7 @@ async function trashLoose(recs) {
           // Windows refuses (rather than deleting for good) where there's no Recycle Bin,
           // such as a network drive; nothing was deleted.
           const msg = errorMessage(e);
-          failed.push({ id: r.id, message: /aborted/i.test(msg) ? 'this drive has no Recycle Bin (a network drive?), so it was left alone' : msg });
+          failed.push({ id: r.id, message: /aborted/i.test(msg) ? 'this drive has no Recycle Bin or trash (a network drive?), so it was left alone. Delete it yourself if you want it gone' : msg });
         }
       }
       if (!here.length) return;

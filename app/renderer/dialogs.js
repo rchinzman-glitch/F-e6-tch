@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, $$, Keys, Reader, Tidy, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText */
+/* global e6, S, h, $, $$, Keys, Reader, Tidy, Searches, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText */
 
 const Dialogs = (() => {
   /** @type {(() => void) | null} */
@@ -548,6 +548,10 @@ const Dialogs = (() => {
       h('fieldset', {}, h('legend', {}, 'Following'),
         row('Check every (hours)', followHours, h('span', { class: 'small' }, 'at least 1; also checked 30 seconds after the app starts'))),
       h('fieldset', {}, h('legend', {}, 'Saving'), row('A post already saved in another folder', elsewhere)),
+      h('fieldset', {}, h('legend', {}, 'Saved searches'),
+        h('div', { class: 'row' }, h('button', { onclick: () => Searches.exportPresets(), title: 'Save every saved search to a JSON file' }, 'Export…'),
+          h('button', { onclick: () => Searches.importPresets(), title: 'Add saved searches from a JSON file (same names get a number)' }, 'Import…'),
+          h('span', { class: 'small' }, `${(S.settings.presets || []).length} saved`))),
       h('fieldset', {}, h('legend', {}, 'Compact'), row('7-Zip program', sz)),
       h('fieldset', {}, h('legend', {}, 'Shortcuts (saved as you change them)'),
         h('div', { class: 'note' }, 'Changes save straight away; Cancel below doesn\'t undo them. A key can only do one thing in each place. Press ? anywhere for the list.'),

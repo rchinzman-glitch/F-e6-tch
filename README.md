@@ -61,6 +61,7 @@ The full walkthrough, with screenshots, is in the **[user guide](docs/USER_GUIDE
 | Library | Browse what you've saved, offline, including archived posts |
 | Tidy up | Find duplicates and free the space; check e621 for deleted posts and larger versions and replace them; Remove posts so nothing fetches them again |
 | Reader | Read a pool full-window: fit page, fit width or one long scroll, right to left, remembers your page; saved pools read offline |
+| Saved searches | Name and keep a search (tags, ratings, grouping, pool or set), history of the last 50, Ctrl+Z / Ctrl+Y for the search, export and import |
 | Following | Follow an artist, search, pool, set or favorites; checked every few hours (one request each); new posts badged; optional auto-save per follow |
 | Browse mode | Start from a post or tags; shows posts with any tag in the mix; every N posts add a related tag; **drift** sets how far afield it goes |
 | Reverse search | Drop a picture or video: exact match by MD5, else e621's IQDB similar-image search |

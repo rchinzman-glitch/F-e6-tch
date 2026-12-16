@@ -78,11 +78,11 @@ interface E6Bridge {
     /** They may be saved again. */
     unremove(ids: number[]): Promise<number>;
     /** A problem reading the record at start (shown once), or null. */
-    problem(): Promise<string | null>;
+    problem(): Promise<{ message: string; folder: string } | null>;
   };
   media: {
     /** The saved pages the Reader wants now (post ids); null when it closes. */
-    readerWanted(ids: number[] | null): Promise<void>;
+    readerWanted(ids: number[] | null, gen: number): Promise<void>;
   };
   file: {
     /** Asks where to save; null if cancelled. */

@@ -129,6 +129,27 @@ const GROUPS = new Set(['pool', 'artist', 'character', 'copyright', 'species', '
 // eslint-disable-next-line no-control-regex -- control characters are exactly what it refuses
 const TAG_RE = /^[^\s\x00-\x1f\-~][^\s\x00-\x1f]{0,199}$/;
 
+// eslint-disable-next-line no-control-regex -- control characters are exactly what it removes
+const noControl = (/** @type {string} */ s) => s.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, '');
+
+/**
+ * A lookup's value, by kind: pool and post ids, a set's short name and a username as
+ * Following checks them, a library folder as Category/name (or * for all of it).
+ * @param {string} kind @param {string} v
+ */
+function lookupValueOk(kind, v) {
+  if (kind === 'pool' || kind === 'post') return /^[1-9][0-9]{0,9}$/.test(v);
+  if (kind === 'set') return FOLLOW_QUERY.set.test(v);
+  if (kind === 'fav') return FOLLOW_QUERY.fav.test(v);
+  if (v === '*') return true;
+  const i = v.indexOf('/');
+  if (i < 0 || !CATEGORIES.includes(v.slice(0, i))) return false;
+  const name = v.slice(i + 1);
+  // A folder name as Library lists it: one level, no control characters or path tricks.
+  // eslint-disable-next-line no-control-regex -- see above
+  return name.length > 0 && name.length <= 200 && !/[\\/\x00-\x1f]/.test(name) && name !== '.' && name !== '..';
+}
+
 /** @param {unknown} v @param {number} max @returns {string[]} */
 const tagList = (v, max = 40) => (Array.isArray(v) ? [...new Set(v.filter((t) => typeof t === 'string' && TAG_RE.test(t)).map((t) => t.toLowerCase()))].slice(0, max) : []);
 
@@ -142,9 +163,11 @@ function normalizeSearchState(v) {
   /** @type {SearchLookup | null} */
   let lookup = null;
   const l = /** @type {Record<string, unknown> | null} */ (o.lookup && typeof o.lookup === 'object' ? o.lookup : null);
-  if (l && typeof l.kind === 'string' && LOOKUP_KINDS.has(l.kind) && typeof l.value === 'string' && l.value.length > 0 && l.value.length <= 300) {
-    lookup = { kind: /** @type {SearchLookup['kind']} */ (l.kind), value: l.value, ...(typeof l.name === 'string' ? { name: l.name.slice(0, 200) } : {}) };
+  if (l && typeof l.kind === 'string' && LOOKUP_KINDS.has(l.kind) && typeof l.value === 'string' && lookupValueOk(l.kind, l.value)) {
+    const name = typeof l.name === 'string' ? noControl(l.name).slice(0, 200) : '';
+    lookup = { kind: /** @type {SearchLookup['kind']} */ (l.kind), value: l.value, ...(name ? { name } : {}) };
   }
+  else if (o.lookup) return null; // a lookup that doesn't check out: the whole state is dropped
   const ratings = Array.isArray(o.ratings) ? [...new Set(o.ratings.filter((r) => r === 's' || r === 'q' || r === 'e'))] : ['s', 'q', 'e'];
   return {
     lookup,
@@ -163,7 +186,7 @@ function normalizePresets(v) {
   for (const x of Array.isArray(v) ? v : []) {
     if (out.length >= MAX_PRESETS) break;
     const o = /** @type {Record<string, unknown>} */ (x && typeof x === 'object' ? x : {});
-    const name = typeof o.name === 'string' ? o.name.replace(/\s+/g, ' ').trim() : '';
+    const name = typeof o.name === 'string' ? noControl(o.name).replace(/\s+/g, ' ').trim() : '';
     const state = normalizeSearchState(o.state);
     if (!name || name.length > 60 || names.has(name.toLowerCase()) || !state) continue;
     names.add(name.toLowerCase());

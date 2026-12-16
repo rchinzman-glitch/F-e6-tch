@@ -190,7 +190,7 @@ function registerIpc() {
   handle('library:saved', (ids) => library.savedIds(ids));
   handle('library:posts', (filter) => library.libraryPosts(filter));
   handle('library:targets', () => library.listTargets());
-  handle('media:readerWanted', (ids) => { media.setReaderWanted(Array.isArray(ids) ? ids.slice(0, 20) : null); });
+  handle('media:readerWanted', (ids, gen) => { media.setReaderWanted(Array.isArray(ids) ? ids.slice(0, 20) : null, Number(gen)); });
   handle('library:folderPool', (t) => library.folderPool(t));
   handle('reader:progress', (poolId) => settings.readerProgress(poolId));
   handle('reader:setProgress', (entry) => settings.setReaderProgress(entry));
@@ -221,19 +221,18 @@ function registerIpc() {
   handle('tidy:duplicates', () => library.duplicates());
   // A JSON file the user picks: written (export) or read (import, at most 50 MB).
   handle('file:saveJson', async (defaultName, data) => {
-    const win = BrowserWindow.getFocusedWindow();
+    // The app window (handle() only answers it), not whichever window has focus.
     const name = typeof defaultName === 'string' ? defaultName.replace(/[\\/:*?"<>|]/g, '_').slice(0, 120) : 'export.json';
     const opts = { defaultPath: path.join(app.getPath('documents'), name), filters: [{ name: 'JSON', extensions: ['json'] }] };
-    const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+    const r = win && !win.isDestroyed() ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
     if (r.canceled || !r.filePath) return null;
     await writeJsonAtomic(r.filePath, data);
     return r.filePath;
   });
   handle('file:openJson', async () => {
-    const win = BrowserWindow.getFocusedWindow();
     /** @type {Electron.OpenDialogOptions} */
     const opts = { properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] };
-    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    const r = win && !win.isDestroyed() ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     if (r.canceled || !r.filePaths[0]) return null;
     const st = await fsp.stat(r.filePaths[0]);
     if (st.size > 50 * 1024 * 1024) throw new Error('That file is over 50 MB, too big to be an export from this app');

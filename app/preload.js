@@ -86,7 +86,7 @@ const bridge = {
     problem: () => call('record:problem'),
   },
   media: {
-    readerWanted: (ids) => call('media:readerWanted', ids),
+    readerWanted: (ids, gen) => call('media:readerWanted', ids, gen),
   },
   file: {
     saveJson: (name, data) => call('file:saveJson', name, data),

@@ -25,6 +25,8 @@ const SHORTCUTS = [
   { id: 'grid.open', label: 'Open the post in focus', keys: ['Enter'], contexts: ['grid'] },
   { id: 'grid.toggle', label: 'Select or unselect the post in focus', keys: ['Space'], contexts: ['grid'] },
   { id: 'grid.clear', label: 'Clear the selection', keys: ['Escape'], contexts: ['grid'] },
+  { id: 'search.undo', label: 'Undo the last change to the search', keys: ['Ctrl+Z'], contexts: ['grid'] },
+  { id: 'search.redo', label: 'Redo', keys: ['Ctrl+Y', 'Ctrl+Shift+Z'], contexts: ['grid'] },
   { id: 'grid.findTag', label: 'Go to "Add a tag"', keys: ['/'], contexts: ['grid'] },
 
   { id: 'viewer.next', label: 'Next post', keys: ['ArrowRight', 'D'], contexts: ['viewer'] },

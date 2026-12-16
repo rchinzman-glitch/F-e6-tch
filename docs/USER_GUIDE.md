@@ -8,6 +8,7 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
 - [Tags: on, exclude, off](#tags-on-exclude-off)
 - [Viewing a post](#viewing-a-post)
 - [Grouping](#grouping)
+- [Saved searches and history](#saved-searches-and-history)
 - [Artist, Tags, Pool, Set, Favorites, Post](#artist-tags-pool-set-favorites-post)
 - [Saving posts offline](#saving-posts-offline)
 - [Library](#library)
@@ -94,6 +95,16 @@ Buttons: **‹ ›** step through posts (or use the arrow keys), **Select** (Spa
 The **Group** buttons sort what's on screen into sections by **Pool**, **Artist**, **Character**, **Copyright**, **Species** or **Rating**. Click the button again to turn grouping off. Each section has **Select** to pick all of its posts and **Search** (or **Open pool**) to jump to it.
 
 e621 doesn't say which tags are artists, characters and so on when it sends posts, so the first time you group by those, the app looks the tags up. For a few seconds some posts sit under "(looking up tags…)". The answers are remembered for a day.
+
+## Saved searches and history
+
+**Save search** (next to Active tags, or "This search" for a pool, set, favorites or library folder) keeps the whole search under a name: where it starts, the tags on, excluded and "any of", the ratings and the grouping. Saved searches are listed at the top of the sidebar; click one to run it again. Hover one for ☆ (follow it), ✎ (rename) and × (delete, with Undo), and drag them into the order you like. Names are 1 to 60 characters and can't repeat; you can keep up to 200.
+
+**History ▾** in the toolbar lists your last 50 searches, newest first. Tag clicks in a row count as one search.
+
+**Ctrl+Z** steps the search back (a tag, a rating, the grouping) and **Ctrl+Y** or **Ctrl+Shift+Z** steps forward again, up to 100 steps. In a text box they undo your typing instead.
+
+**Settings → Saved searches** exports them to a JSON file and imports one (from this app on another computer, say). Imported searches are checked like everything else in Settings; one with a name you already use gets a number, and anything that isn't valid is skipped and counted. None of this uses the network.
 
 ## Artist, Tags, Pool, Set, Favorites, Post
 
@@ -271,6 +282,8 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 | <kbd>Enter</kbd> | Open the post in focus |
 | <kbd>Space</kbd> | Select or unselect the post in focus |
 | <kbd>Esc</kbd> | Clear the selection |
+| <kbd>Ctrl+Z</kbd> | Undo the last change to the search |
+| <kbd>Ctrl+Y</kbd> or <kbd>Ctrl+Shift+Z</kbd> | Redo |
 | <kbd>/</kbd> | Go to "Add a tag" |
 
 **Viewer**

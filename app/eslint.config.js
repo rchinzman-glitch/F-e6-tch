@@ -24,7 +24,7 @@ module.exports = [
     files: ['renderer/**/*.js'],
     languageOptions: {
       sourceType: 'script',
-      globals: { ...globals.browser, e6: 'readonly', Blacklist: 'writable', Dialogs: 'writable', Browse: 'writable', Follows: 'writable', Jobs: 'writable', Keys: 'writable', SHORTCUTS: 'writable', keyLabel: 'writable', CONTEXT_NAMES: 'writable', COMBO_RE: 'writable', Reader: 'writable', Tidy: 'writable' },
+      globals: { ...globals.browser, e6: 'readonly', Blacklist: 'writable', Dialogs: 'writable', Browse: 'writable', Follows: 'writable', Jobs: 'writable', Keys: 'writable', SHORTCUTS: 'writable', keyLabel: 'writable', CONTEXT_NAMES: 'writable', COMBO_RE: 'writable', Reader: 'writable', Tidy: 'writable', Searches: 'writable' },
     },
     rules: { ...rules, 'no-unused-vars': ['error', { vars: 'local', args: 'none', caughtErrors: 'none' }], 'no-redeclare': 'off' },
   },
