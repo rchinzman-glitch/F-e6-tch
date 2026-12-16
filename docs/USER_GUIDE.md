@@ -1,0 +1,205 @@
+# e6 desktop: user guide
+
+e6 desktop is a Windows app for browsing e621, saving posts to your own folders, and keeping those saves compact. This guide walks through each part of the window. All screenshots were taken with only the Safe rating switched on.
+
+- [Installing](#installing)
+- [Connecting your e621 account](#connecting-your-e621-account)
+- [The main window](#the-main-window)
+- [Tags: on, exclude, off](#tags-on-exclude-off)
+- [Viewing a post](#viewing-a-post)
+- [Grouping](#grouping)
+- [Artist, Tags, Pool, Set, Favorites, Post](#artist-tags-pool-set-favorites-post)
+- [Saving posts offline](#saving-posts-offline)
+- [Library](#library)
+- [Browse mode](#browse-mode)
+- [Reverse search](#reverse-search)
+- [Compact](#compact)
+- [Settings and blacklist](#settings-and-blacklist)
+- [How the app treats e621's servers](#how-the-app-treats-e621s-servers)
+- [Where things are stored](#where-things-are-stored)
+- [Troubleshooting](#troubleshooting)
+
+## Installing
+
+Run `e6-desktop-setup-<version>.exe`. The installer:
+
+- installs for your Windows account only, under `%LOCALAPPDATA%\Programs\e6 desktop`, and never asks for administrator rights;
+- adds a desktop shortcut and a Start menu entry;
+- brings everything it needs with it: the app itself, 7-Zip, and the JPEG XL tools used by Compact. You don't need to install Node.js, 7-Zip or anything else;
+- includes a page that walks you through getting an e621 API key (see below).
+
+To remove it, use **Settings → Apps → Installed apps → e6 desktop → Uninstall**. Your settings and your saved posts are left alone.
+
+The installer isn't code-signed, so Windows SmartScreen may say it "protected your PC". Choose **More info → Run anyway**.
+
+## Connecting your e621 account
+
+You don't need an account to use the app. Without one, e621 hides some posts from guests, and you can't see private favorites. To connect:
+
+1. Sign in on e621 and open your account page (the installer and the app both have an **Open e621** button for this).
+2. Choose **Manage API Access**, in the sidebar or under Settings.
+3. Click **Create** if you don't have a key yet, then copy it.
+4. Enter your username and paste the key, either in the installer's **Connect your e621 account** page or in the app.
+
+If you skipped the installer page, the app asks once on first start:
+
+![First-start walkthrough for the API key](images/11-welcome.png)
+
+You can change or remove the key at any time in **Settings**. It's stored encrypted for your Windows account only.
+
+## The main window
+
+![Main window](images/01-main.png)
+
+- **Top bar**: the current view (here "Latest posts"), the lookup buttons, **Reverse search**, **Browse mode**, **Library**, **Compact** and **Settings**. Click the **e6** logo to go back to the newest posts.
+- **Left sidebar**: add tags, choose ratings, and see every tag in the posts on screen, grouped by type (artist, copyright, character, species, general, meta) with how many posts on screen carry it.
+- **Toolbar**: the exact search sent to e621, the **Group** buttons, **Show blacklisted**, a thumbnail size slider, and selection buttons.
+- **Grid**: with nothing selected it shows the most recent posts. Scroll down to load more. Badges show the rating (S/Q/E), score, video length, GIF, and **saved** for posts you already have offline.
+- **Status bar**: whether the app is talking to e621 right now, how many posts are loaded or hidden by the blacklist, how many posts your library holds, and whether you're signed in.
+
+## Tags: on, exclude, off
+
+![Tags switched on and excluded](images/02-tag-states.png)
+
+Each tag has three states. Click a tag to move it along:
+
+- **on** (green **+**): posts must have this tag;
+- **exclude** (red **−**, struck through): posts must not have it;
+- **off**: removed from the search.
+
+Right-click a tag to exclude it straight away. Tags you've switched on or excluded are listed under **Active tags**, with **Clear** to reset. Type in **Add a tag…** to add one: suggestions appear after three letters, and starting with `-` adds it as excluded. **Filter tags in view…** narrows the sidebar list.
+
+## Viewing a post
+
+![Post viewer](images/03-viewer.png)
+
+Click a thumbnail to open it. Images show at a reduced size first; click the picture for the original. Videos play with controls (autoplay and mute are in Settings).
+
+The side panel shows the post's details, pools, parent and child posts, sources and description, then its tags by type. Click a tag name to search for just that tag, or hover and use **+** / **−** to add it to the current search.
+
+Buttons: **‹ ›** step through posts (or use the arrow keys), **Select** (Space), **Save** (S), **Browse from here**, **Open on e621**, **✕** (Esc).
+
+## Grouping
+
+![Posts grouped by artist](images/04-grouped.png)
+
+The **Group** buttons sort what's on screen into sections by **Pool**, **Artist**, **Character**, **Copyright**, **Species** or **Rating**. Click the button again to turn grouping off. Each section has **Select** to pick all of its posts and **Search** (or **Open pool**) to jump to it.
+
+e621 doesn't say which tags are artists, characters and so on when it sends posts, so the first time you group by those, the app looks the tags up. For a few seconds some posts sit under "(looking up tags…)". The answers are remembered for a day.
+
+## Artist, Tags, Pool, Set, Favorites, Post
+
+![Pool lookup](images/05a-pool-dialog.png)
+
+Each lookup button opens a small window:
+
+- **Artist**: an artist's posts. Tick **Keep the current tags as well** to combine it with your current search.
+- **Tags**: type a whole e621 search, including things like `order:score`, `score:>100` or `~a ~b` (either tag). Each word becomes a tag in the sidebar.
+- **Pool**: a pool ID, its URL, or part of its name. Pools open in reading order, and the sidebar tags then filter within the pool.
+- **Set**: a set's ID, URL or short name.
+- **Favorites**: anyone's favorites (yours by default when you're signed in).
+- **Post**: a post URL or ID. The post opens, and the grid lists posts from that one back in time.
+
+## Saving posts offline
+
+
+Select posts with **Ctrl+click**, **Shift+click** for a range, or the circle in a thumbnail's corner. **Select all** takes everything on screen, and each group has its own **Select** button. Then click **Save selected**.
+
+
+Choose where the posts go:
+
+- **Into one folder**: pick the category (Artist, Tag, Pool, Favorites, Set) and a folder name. The app suggests one from what you're looking at, such as the pool's name or the artist.
+- **Sort into artist folders**: each post goes to `Artist\<its artist>`.
+
+Files are named the same way as the PowerShell downloader: `<post id>.<ext>`, and pool pages as `001_<post id>.<ext>` in reading order. Each file is checked against e621's MD5 before it's kept. The tags and post details are merged into the folder's `_posts.json`. Posts already in the folder are skipped. **Run in background** closes the window while saving carries on, with progress in the status bar.
+
+
+## Library
+
+
+**Library** shows what you've saved, without needing the internet, either everything or one folder at a time. The sidebar tags and ratings filter it. Posts packed by Compact show up here too, and open straight from their archive.
+
+## Browse mode
+
+Browse mode starts from a post or a few tags, then wanders outward. It shows posts that match any tag in its pool, and every so often adds one related tag.
+
+![Starting browse mode from a post](images/07a-browse-start.png)
+
+Start it with **Browse mode** in the top bar (type starter tags) or **Browse from here** in the viewer (tick tags from that post; the specific ones are ticked for you). The settings are:
+
+- **Add a tag every N posts**: how often the pool grows.
+- **Drift** (0–100%): how far the new tag is from the current ones. Low drift picks tags that very often appear alongside your pool. High drift reaches for looser connections, and above 65% it hops through a second tag, so the pool wanders further.
+- **Order**: random (the default), newest, or top score.
+- **Keep at most N tags**: once the pool is full, the oldest added tag drops out. Above 50% drift, your starter tags can drop out too.
+
+![Browse mode drifting](images/07b-browse-drifting.png)
+
+While it runs, the sidebar shows the pool (starter tags in green), a countdown to the next tag, a live **Drift** slider, **Drift now**, **Stop**, and a log of what was added and dropped. Remove a tag from the pool with its **×**. Excluded sidebar tags, ratings and your blacklist still apply.
+
+## Reverse search
+
+
+Drop a picture or video onto the window, choose a file, or paste an image URL.
+
+1. The app first looks for an exact copy of the file on e621 (by its MD5). This also tells you if it's already in your library.
+2. If there's no exact copy, it sends the picture, or one frame of a video, to e621's similar-image search (IQDB) and lists matches with a similarity score.
+
+Click a result to open it in the viewer, with the grid starting from that post. **Open on e621** takes you to the post in your browser.
+
+## Compact
+
+
+Compact packs the media in your save folders into archives, to save space and tidy up. For each folder you tick:
+
+1. **JPEGs become lossless JPEG XL** (if ticked), about 15% smaller. Each converted file is turned back into a JPEG and compared byte for byte with the original before it's used. If it doesn't match exactly, the plain JPEG is kept instead.
+2. Everything is packed into `archive-001.7z` with 7-Zip at maximum compression (or `.zip` if you choose it). PNGs shrink about 2%. Videos don't shrink, because they're already compressed.
+3. Every file in the archive is tested against the original.
+4. `_archive.json` is written next to the archive. It lists each file in the archive with its original name, MD5, how it was stored, its tags by type, and the post's details.
+5. Only then are the loose files deleted. `_posts.json` stays.
+
+Run Compact again after saving more and it adds `archive-002.7z`, and so on. Archives also split at about 2 GB.
+
+
+Compacted posts still open in **Library**: JPEGs are rebuilt on the fly.
+
+**Getting files back out by hand** (a one-click "Decompress" is planned): open the archive with 7-Zip and extract it. For any `.jpg.jxl` file, rebuild the exact original JPEG with the bundled tool:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\e6 desktop\resources\tools\jxl\djxl.exe" 6930231.jpg.jxl 6930231.jpg
+```
+
+## Settings and blacklist
+
+![Settings](images/12-settings.png)
+
+- **e621 account**: username and API key.
+- **Offline save folders**: one folder per category, with **Browse…** and **Open**. New installs default to `Documents\e6-desktop\<Category>`.
+- **Blacklist**: empty until you fill it in. One rule per line, in e621's style. A post is hidden when it matches every word on any one line. You can use `-tag` (must not have), `~tag` (any of these), `rating:s|q|e`, `score:<0`, `type:webm`. Lines starting with `#` are notes. Hidden posts are counted in the status bar. **Show blacklisted** in the toolbar shows them blurred.
+- **Default ratings**: which ratings are ticked when the app starts.
+- **Network and cache**: spacing between requests to e621 (at least 0.5 s, 1 s by default), the pause between file downloads when saving, how many images load at once, how long the cache keeps things (up to 24 hours), cache size, posts per page, and **Clear cache**.
+- **Compact**: where 7-Zip is, if you want a different copy from the bundled one.
+- **Video**: autoplay and start muted.
+
+## How the app treats e621's servers
+
+- All lookups go through one queue, at least one second apart by default. Similar-image searches are kept at least four seconds apart.
+- If e621 says to slow down, or has a hiccup, the app waits and retries with growing pauses.
+- Every request carries a User-Agent naming the app (and your username when you're signed in), as e621 asks.
+- Search results, tag details and images are cached on your PC and reused, and nothing is kept longer than 24 hours.
+- Saving pauses briefly between files, and copies from the cache instead of downloading again when it can.
+
+## Where things are stored
+
+| What | Where |
+|---|---|
+| The app | `%LOCALAPPDATA%\Programs\e6 desktop` |
+| Settings (API key encrypted) | `%APPDATA%\e6-desktop\settings.json` |
+| Cache (24 h max) | `%APPDATA%\e6-desktop\cache` |
+| Saved posts | the folders in Settings |
+
+## Troubleshooting
+
+- **Thumbnails are blank and saving says "fetch failed"**: the app can't reach e621's file server (`static1.e621.net`). Searches can still work, since they use a different server. Wait a while and try again, or check whether something on your network is blocking it.
+- **"hidden (log in)" in place of a thumbnail**: e621 hides that post from guests. Add your API key in Settings.
+- **"API: rate limited, waiting…"**: e621 asked the app to slow down; it resumes by itself.
+- **Grouping shows "(looking up tags…)"**: tag types are still being looked up; give it a few seconds.

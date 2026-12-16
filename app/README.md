@@ -1,5 +1,7 @@
 # e6 desktop
 
+User guide with screenshots: [docs/USER_GUIDE.md](../docs/USER_GUIDE.md). Overview and build steps: [README.md](../README.md).
+
 A desktop client for e621, built with Electron (Node.js back end, Chromium UI).
 
 Start it with `Start e6 desktop.cmd` (the first run installs dependencies), or `npm install` then `npm start` in this folder.

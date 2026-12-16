@@ -1,0 +1,100 @@
+# E6_fetch
+
+Tools for browsing and keeping posts from e621:
+
+- **e6 desktop** (`app\`): a Windows app to browse e621, filter with on/exclude tags, save posts to your own folders, find a picture's source, wander through related tags, and pack your saves into compact archives.
+- **Get-E6** (`E621.psm1`): a PowerShell module that downloads every post by an artist, tag search, pool, set or someone's favorites.
+
+Both use the same folder layout, so posts saved from either one sit side by side.
+
+![e6 desktop](docs/images/01-main.png)
+
+## e6 desktop
+
+### Install
+
+Run `app\dist\e6-desktop-setup-<version>.exe` (or build it, see below). It installs for your Windows account only, with no administrator prompt, adds a desktop shortcut, and brings everything it needs with it, including 7-Zip and the JPEG XL tools. A page in the installer walks you through getting an e621 API key. That's optional, but without one some posts are hidden.
+
+The full walkthrough, with screenshots, is in the **[user guide](docs/USER_GUIDE.md)**.
+
+### What it does
+
+| Feature | In short |
+|---|---|
+| Post grid | Newest posts when nothing is selected; scroll for more; badges for rating, score, video, saved |
+| Tag sidebar | Every tag on screen by type; click to cycle **on → exclude → off**; autocomplete |
+| Lookups | Artist, full tag search, Pool (reading order), Set, Favorites, start from a post |
+| Grouping | Group what's on screen by pool, artist, character, copyright, species or rating |
+| Save offline | Save one post or a selection into Artist / Tag / Pool / Favorites / Set folders, MD5-checked, tags in `_posts.json` |
+| Blacklist | Empty until you fill it in; e621 syntax |
+| Library | Browse what you've saved, offline, including archived posts |
+| Browse mode | Start from a post or tags; every N posts add a related tag; **drift** sets how far afield it goes |
+| Reverse search | Drop a picture or video: exact match by MD5, else e621's IQDB similar-image search |
+| Compact | JPEG → lossless JPEG XL (~15% smaller, rebuilt and checked byte for byte), 7-Zip max compression, `_archive.json` listing contents with tags and post info |
+| Gentle on e621 | One request a second, retries with backoff, descriptive User-Agent, 24-hour local cache |
+
+### Run from source
+
+Needs Node.js 20 or later.
+
+```powershell
+cd app
+npm install
+npm start
+```
+
+Or double-click `app\Start e6 desktop.cmd`, which installs dependencies on first run. Started from this folder, the app saves into the `Artist`, `Tag`, `Pool`, `Favorites` and `Set` folders next to it by default.
+
+### Build the installer
+
+```powershell
+cd app
+npm run dist
+```
+
+`npm run dist` runs `scripts\stage-tools.ps1` first. That copies 7-Zip and libjxl (`cjxl`/`djxl`) into `app\tools` (installing them with winget if they're missing), then builds `app\dist\e6-desktop-setup-<version>.exe` with electron-builder.
+
+### Planned
+
+- **Decompress + deconvert**: one click per folder to extract the archives, turn `.jxl` files back into the original JPEGs (checked against their MD5), and restore the loose files.
+
+## Get-E6 (PowerShell)
+
+Needs PowerShell 7.
+
+```powershell
+Import-Module .\E621.psm1
+Get-E6 -Artist srvn
+Get-E6 -Tag 'otter rating:s -comic' -Name 'otters safe'
+Get-E6 -Pool 12345
+Get-E6 -Favorites your_username
+Get-E6 -Set https://e621.net/post_sets/12345
+```
+
+Or use the wrapper in each folder, for example `.\Artist\Get-E621Artist.ps1 srvn`. Credentials come from `-Username` / `-ApiKey` or the `E621_USERNAME` / `E621_API_KEY` environment variables. Run `Get-Help Get-E6 -Full` for every option.
+
+## Folder layout
+
+```
+E6_fetch\
+  Artist\<artist>\<postid>.<ext>
+  Tag\<search>\<postid>.<ext>
+  Pool\<id> - <name>\001_<postid>.<ext>
+  Favorites\<user>\<postid>.<ext>
+  Set\<set>\<postid>.<ext>
+```
+
+Each folder has a `_posts.json` with the posts' tags and details. After Compact, a folder holds `archive-NNN.7z` and `_archive.json` instead of the loose files. Downloaded media and these folders are kept out of git by `.gitignore`.
+
+## Repository layout
+
+```
+E621.psm1                 PowerShell downloader module
+Artist\ Tag\ Pool\ ...    Download folders, each with its Get-E621*.ps1 wrapper
+app\                      e6 desktop (Electron)
+  main\                   API client, cache, saving, compact, 7-Zip and JPEG XL
+  renderer\               the window: grid, sidebar, viewer, dialogs, browse mode
+  build\                  installer icon and NSIS page
+  scripts\                tool staging for the installer
+docs\                     user guide and screenshots
+```

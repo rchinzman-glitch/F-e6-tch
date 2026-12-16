@@ -31,3 +31,6 @@ _posts.json
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Documentation screenshots are kept
+!docs/images/*.png
