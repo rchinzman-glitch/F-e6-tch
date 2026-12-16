@@ -28,29 +28,43 @@ async function readJson(file, fallback) {
 }
 
 async function writeJsonAtomic(file, value, pretty = true) {
-  const tmp = file + '.tmp';
-  await fsp.writeFile(tmp, JSON.stringify(value, null, pretty ? 2 : 0), 'utf8');
-  await fsp.rename(tmp, file);
+  // Unique temp name so overlapping writers never share (and clobber) one temp file.
+  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  try {
+    await fsp.writeFile(tmp, JSON.stringify(value, null, pretty ? 2 : 0), 'utf8');
+    await fsp.rename(tmp, file);
+  } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; }
 }
 
 async function exists(p) { try { await fsp.access(p); return true; } catch { return false; } }
 
 const MIME = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp',
-  avif: 'image/avif', webm: 'video/webm', mp4: 'video/mp4', swf: 'application/x-shockwave-flash',
+  avif: 'image/avif', bmp: 'image/bmp', webm: 'video/webm', mp4: 'video/mp4', mov: 'video/quicktime', mkv: 'video/x-matroska', swf: 'application/x-shockwave-flash',
 };
 const mimeOf = (ext) => MIME[String(ext).toLowerCase().replace('.', '')] || 'application/octet-stream';
 const isVideoExt = (ext) => ['webm', 'mp4', 'mov', 'mkv'].includes(String(ext).toLowerCase().replace('.', ''));
 
 class Semaphore {
-  constructor(n) { this.n = n; this.waiters = []; }
-  setLimit(n) { this.n = n; this._next(); }
+  constructor(limit) { this.limit = limit; this.active = 0; this.waiters = []; }
+  setLimit(limit) { this.limit = Math.max(1, limit | 0); this._next(); }
   async acquire() {
-    if (this.n > 0) { this.n--; return; }
+    if (this.active < this.limit) { this.active++; return; }
     await new Promise((r) => this.waiters.push(r));
   }
-  release() { this.n++; this._next(); }
-  _next() { while (this.n > 0 && this.waiters.length) { this.n--; this.waiters.shift()(); } }
+  release() { this.active = Math.max(0, this.active - 1); this._next(); }
+  _next() { while (this.active < this.limit && this.waiters.length) { this.active++; this.waiters.shift()(); } }
 }
 
-module.exports = { safeName, md5File, readJson, writeJsonAtomic, exists, mimeOf, isVideoExt, Semaphore };
+// Runs fn while holding a named lock; calls with the same key run one after another.
+const locks = new Map();
+function withLock(key, fn) {
+  const prev = locks.get(key) || Promise.resolve();
+  const run = prev.catch(() => {}).then(fn);
+  const tail = run.catch(() => {});
+  locks.set(key, tail);
+  tail.then(() => { if (locks.get(key) === tail) locks.delete(key); });
+  return run;
+}
+
+module.exports = { safeName, md5File, readJson, writeJsonAtomic, exists, mimeOf, isVideoExt, Semaphore, withLock };

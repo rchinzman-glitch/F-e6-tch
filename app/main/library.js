@@ -10,7 +10,7 @@ const path = require('path');
 const settings = require('./settings');
 const api = require('./api');
 const cache = require('./cache');
-const { safeName, md5File, readJson, writeJsonAtomic, exists } = require('./util');
+const { safeName, md5File, readJson, writeJsonAtomic, exists, withLock } = require('./util');
 
 const FILE_RE = /^(?:\d+_)?(\d+)\.([a-z0-9]+)$/i;
 
@@ -35,7 +35,7 @@ async function scanFolder(t, idMap, md5Map, withPosts) {
   const postById = new Map((Array.isArray(posts) ? posts : [posts]).filter((p) => p && p.id).map((p) => [p.id, p]));
   const add = (id, rec) => {
     const raw = postById.get(id);
-    const n = raw ? api.normalizePost(raw) : null;
+    const n = raw ? api.normalizePost(raw, { remember: false }) : null;
     const md5 = rec.md5 || n?.md5 || null;
     const full = { id, md5, category: t.category, target: t.name, folder: t.folder, ...rec };
     if (withPosts && n) full.post = n;
@@ -51,8 +51,10 @@ async function scanFolder(t, idMap, md5Map, withPosts) {
   const arch = await readJson(path.join(t.folder, '_archive.json'), null);
   if (arch && Array.isArray(arch.parts)) {
     for (const part of arch.parts) {
+      const zip = path.join(t.folder, part.archive || part.zip || '');
+      if (!(part.archive || part.zip) || !await exists(zip)) continue; // archive moved or deleted
       for (const e of part.entries || []) {
-        if (e.post_id) add(Number(e.post_id), { zip: path.join(t.folder, part.archive || part.zip), entry: e.name, md5: e.md5, ext: e.ext });
+        if (e.post_id) add(Number(e.post_id), { zip, entry: e.name, md5: e.md5, ext: e.ext });
       }
     }
   }
@@ -152,6 +154,12 @@ async function savePosts(ids, dest, progress = () => { }) {
   const summary = { saved: 0, already: 0, noUrl: 0, failed: 0, folders: [] };
 
   for (const g of groups.values()) {
+    // Compact on the same folder waits for this group (and the other way round).
+    await withLock('folder:' + path.resolve(g.folder).toLowerCase(), () => saveGroup(g));
+  }
+  return summary;
+
+  async function saveGroup(g) {
     await fsp.mkdir(g.folder, { recursive: true });
     summary.folders.push(g.folder);
 
@@ -209,7 +217,6 @@ async function savePosts(ids, dest, progress = () => { }) {
       }
     }
   }
-  return summary;
 }
 
 async function download(url, file) {

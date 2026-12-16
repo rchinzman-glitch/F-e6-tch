@@ -1,8 +1,8 @@
 'use strict';
 const path = require('path');
 const fsp = require('fs').promises;
-const crypto = require('crypto');
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
+const { md5File } = require('./util');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session } = require('electron');
 
 const settings = require('./settings');
 const cache = require('./cache');
@@ -39,7 +39,9 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://')) { e.preventDefault(); openExternal(url); } });
+  // The window is a single page: it never navigates. Web links go to the browser.
+  win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); openExternal(url); });
+  win.webContents.on('will-redirect', (e) => e.preventDefault());
   if (process.argv.includes('--devtools')) win.webContents.openDevTools({ mode: 'detach' });
 }
 
@@ -58,15 +60,41 @@ function handle(channel, fn) {
   });
 }
 
+// Opens a folder in the file manager. Only existing local folders: never a file (which
+// the OS would run or open) and never a network path.
+async function openFolder(p) {
+  if (typeof p !== 'string' || !p.trim()) throw new Error('No folder given');
+  const full = path.resolve(p);
+  if (/^[\\/]{2}/.test(full)) throw new Error('Network paths are not opened');
+  const st = await fsp.stat(full).catch(() => null);
+  if (!st || !st.isDirectory()) throw new Error(`Not a folder: ${full}`);
+  const err = await shell.openPath(full);
+  if (err) throw new Error(err);
+}
+
+const REVERSE_EXT = /\.(jpe?g|png|gif|webp|avif|bmp|webm|mp4|mov|mkv)$/i;
+// A file picked or dropped for reverse search stays in this process; the window gets a
+// token and reads the file through e6media://pick/<token>.
+async function registerPick(file) {
+  if (typeof file !== 'string' || !REVERSE_EXT.test(file)) throw new Error('Pick a picture or video file');
+  const st = await fsp.stat(file).catch(() => null);
+  if (!st || !st.isFile()) throw new Error('File not found');
+  return { token: media.registerPick(file), name: path.basename(file), size: st.size };
+}
+
 function registerIpc() {
-  handle('settings:get', () => settings.get());
+  handle('settings:get', () => settings.forUi());
   handle('settings:set', async (patch) => {
     const before = JSON.stringify(settings.get().saveRoots);
-    const s = settings.update(patch);
+    // A blank key from the window means "keep the saved one"; removing it is explicit.
+    const p = { ...(patch || {}) };
+    if (p.apiKey === '' || p.apiKey === undefined) delete p.apiKey;
+    if (p.removeApiKey === true) p.apiKey = '';
+    const s = settings.update(p);
     if (JSON.stringify(s.saveRoots) !== before) await library.scan();
-    return s;
+    return settings.forUi(s);
   });
-  handle('settings:defaults', () => settings.defaults());
+  handle('settings:defaults', () => settings.forUi(settings.defaults()));
 
   handle('posts:search', (opts) => api.searchPosts(opts));
   handle('posts:get', (id) => api.getPost(id));
@@ -95,23 +123,32 @@ function registerIpc() {
       filters: [{ name: 'Media', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp', 'webm', 'mp4', 'mov', 'mkv'] }],
     });
     if (r.canceled || !r.filePaths[0]) return null;
-    const file = r.filePaths[0];
-    const bytes = await fsp.readFile(file);
-    return { name: path.basename(file), bytes };
+    return registerPick(r.filePaths[0]);
   });
-  handle('reverse:md5', async (bytes) => {
-    const md5 = crypto.createHash('md5').update(Buffer.from(bytes)).digest('hex');
+  handle('reverse:register', (file) => registerPick(file));
+  handle('reverse:md5', async (token) => {
+    const file = media.pickedFile(token);
+    if (!file) throw new Error('That file is no longer available; pick it again');
+    const md5 = await md5File(file); // streamed, so large videos don't sit in memory
     const local = library.lookupMd5(md5);
     const post = await api.md5Lookup(md5);
     return { md5, post, local: !!local };
   });
-  handle('reverse:iqdb', (args) => api.iqdb(args.url ? { url: args.url } : { buffer: Buffer.from(args.bytes), filename: 'lookup.jpg', mime: 'image/jpeg' }));
+  handle('reverse:iqdb', (args) => {
+    if (args?.url) {
+      const u = new URL(String(args.url));
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('Only web image URLs can be looked up');
+      return api.iqdb({ url: u.toString() });
+    }
+    const bytes = args?.bytes;
+    if (!bytes || bytes.byteLength > 8 * 1024 * 1024) throw new Error('The image for IQDB must be under 8 MB');
+    return api.iqdb({ buffer: Buffer.from(bytes), filename: 'lookup.jpg', mime: 'image/jpeg' });
+  });
 
   handle('cache:stats', () => cache.stats());
   handle('cache:clear', () => cache.clear());
   handle('shell:open', (url) => openExternal(url));
-  handle('shell:openPath', (p) => shell.openPath(p));
-  handle('shell:showItem', (p) => shell.showItemInFolder(p));
+  handle('shell:openPath', (p) => openFolder(p));
   handle('dialog:folder', async (start) => {
     const r = await dialog.showOpenDialog(win, { defaultPath: start, properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];
@@ -123,6 +160,9 @@ function registerIpc() {
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
+  // The app needs no browser permissions (camera, notifications, ...): refuse them all.
+  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
   settings.load();
   cache.init();
   media.install();

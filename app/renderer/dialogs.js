@@ -168,7 +168,7 @@ const Dialogs = (() => {
       try {
         const r = await e6.library.save(ids, dest);
         log.append(`Done. Saved ${r.saved}, already there ${r.already}${r.noUrl ? `, no file URL ${r.noUrl}` : ''}${r.failed ? `, failed ${r.failed}` : ''}.\n`);
-        for (const f of r.folders) log.append(h('a', { href: '#', onclick: (e) => { e.preventDefault(); e6.shell.openPath(f); } }, f), '\n');
+        for (const f of r.folders) log.append(h('a', { href: '#', onclick: (e) => { e.preventDefault(); e6.shell.openPath(f).catch((er) => toast(er.message, 'err')); } }, f), '\n');
         toast(`Saved ${r.saved} post${r.saved === 1 ? '' : 's'}${r.already ? ` (${r.already} already there)` : ''}${r.failed ? `, ${r.failed} failed` : ''}.`, r.failed ? 'err' : 'ok');
         S.selected.clear();
         refreshLibraryCount();
@@ -198,14 +198,15 @@ const Dialogs = (() => {
     const preview = h('div', { style: { textAlign: 'center', marginTop: '8px' } });
 
     async function pick() {
-      try { const f = await e6.reverse.pick(); if (f) run(f.bytes, f.name); } catch (e) { status.textContent = 'Error: ' + e.message; }
+      try { const f = await e6.reverse.pick(); if (f) run(f); } catch (e) { status.textContent = 'Error: ' + e.message; }
     }
     drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
     drop.addEventListener('dragleave', () => drop.classList.remove('over'));
     drop.addEventListener('drop', async (e) => {
       e.preventDefault(); drop.classList.remove('over');
       const f = e.dataTransfer.files[0];
-      if (f) run(new Uint8Array(await f.arrayBuffer()), f.name);
+      if (!f) return;
+      try { run(await e6.reverse.fromDrop(f)); } catch (err) { status.textContent = 'Error: ' + err.message; }
     });
     onEnter(url, async () => {
       if (!url.value.trim()) return;
@@ -221,17 +222,17 @@ const Dialogs = (() => {
         h('img', { src: thumbOf(x.post) || '' }), h('div', {}, h('span', {}, `#${x.post.id}`), h('b', {}, `${Math.round(x.score)}%`)))));
     }
 
-    async function run(bytes, name) {
+    async function run({ token, name }) {
       results.replaceChildren(); preview.replaceChildren();
       const isVid = /\.(webm|mp4|mov|mkv)$/i.test(name);
       status.textContent = 'Checking for an exact copy (MD5)…';
       try {
-        const r = await e6.reverse.md5(bytes);
+        const r = await e6.reverse.md5(token);
         if (r.post) { status.textContent = `Exact match: post #${r.post.id}${r.local ? ' (already in your library)' : ''}.`; showExact(r.post); return; }
       } catch (e) { status.textContent = 'MD5 lookup failed: ' + e.message; }
       status.textContent = isVid ? 'No exact copy. Grabbing a frame for IQDB…' : 'No exact copy. Asking e621\'s IQDB for similar images…';
       try {
-        const jpg = await toJpeg(bytes, name, isVid);
+        const jpg = await toJpeg(`e6media://pick/${token}`, isVid);
         preview.append(h('img', { src: URL.createObjectURL(new Blob([jpg], { type: 'image/jpeg' })), style: { maxHeight: '120px', borderRadius: '6px' } }));
         showHits(await e6.reverse.iqdb({ bytes: jpg }));
       } catch (e) { status.textContent = 'IQDB lookup failed: ' + e.message; }
@@ -254,30 +255,28 @@ const Dialogs = (() => {
   }
 
   // Decode any picture or a video frame in the page, re-encode as JPEG (max 1024 px) for IQDB.
-  async function toJpeg(bytes, name, isVid) {
-    const url = URL.createObjectURL(new Blob([bytes]));
-    try {
-      let src, w, hgt;
-      if (isVid) {
-        const v = document.createElement('video');
-        v.muted = true; v.src = url;
-        await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('cannot read this video')); });
-        v.currentTime = Math.min(1, (v.duration || 2) / 3);
-        await new Promise((res) => { v.onseeked = res; });
-        src = v; w = v.videoWidth; hgt = v.videoHeight;
-      } else {
-        const img = new Image();
-        img.src = url;
-        await img.decode().catch(() => { throw new Error('cannot read this image'); });
-        src = img; w = img.naturalWidth; hgt = img.naturalHeight;
-      }
-      const k = Math.min(1, 1024 / Math.max(w, hgt));
-      const c = document.createElement('canvas');
-      c.width = Math.round(w * k); c.height = Math.round(hgt * k);
-      c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
-      const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.9));
-      return new Uint8Array(await blob.arrayBuffer());
-    } finally { URL.revokeObjectURL(url); }
+  async function toJpeg(url, isVid) {
+    let src, w, hgt;
+    if (isVid) {
+      const v = document.createElement('video');
+      v.muted = true; v.crossOrigin = 'anonymous'; v.src = url;
+      await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('cannot read this video')); });
+      v.currentTime = Math.min(1, (v.duration || 2) / 3);
+      await new Promise((res) => { v.onseeked = res; });
+      src = v; w = v.videoWidth; hgt = v.videoHeight;
+    } else {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.src = url;
+      await img.decode().catch(() => { throw new Error('cannot read this image'); });
+      src = img; w = img.naturalWidth; hgt = img.naturalHeight;
+    }
+    const k = Math.min(1, 1024 / Math.max(w, hgt));
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * k); c.height = Math.round(hgt * k);
+    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.9));
+    return new Uint8Array(await blob.arrayBuffer());
   }
 
   // ---------- browse mode ----------
@@ -387,12 +386,14 @@ const Dialogs = (() => {
   async function settings() {
     const s = S.settings;
     const user = h('input', { value: s.username, spellcheck: 'false' });
-    const key = h('input', { type: 'password', value: s.apiKey });
+    // The saved key never comes to the window; a blank field keeps it.
+    const key = h('input', { type: 'password', value: '', placeholder: s.hasApiKey ? 'saved; type a new key to replace it' : '', autocomplete: 'off' });
+    const removeKey = h('input', { type: 'checkbox' });
     const roots = {};
     const rootRows = Object.entries(s.saveRoots).map(([c, p]) => {
       const inp = h('input', { value: p, spellcheck: 'false' });
       roots[c] = inp;
-      return row(c, inp, h('button', { onclick: async () => { const f = await e6.shell.pickFolder(inp.value); if (f) inp.value = f; } }, 'Browse…'), h('button', { onclick: () => e6.shell.openPath(inp.value) }, 'Open'));
+      return row(c, inp, h('button', { onclick: async () => { const f = await e6.shell.pickFolder(inp.value); if (f) inp.value = f; } }, 'Browse…'), h('button', { onclick: () => e6.shell.openPath(inp.value).catch((e) => toast(e.message, 'err')) }, 'Open'));
     });
     const bl = h('textarea', { placeholder: 'One rule per line, e621 syntax. Examples:\ngore\nscat\nrating:e young\n-rating:s some_tag', spellcheck: 'false' });
     bl.value = s.blacklist;
@@ -414,7 +415,9 @@ const Dialogs = (() => {
     const saveBtn = h('button', { class: 'accent' }, 'Save settings');
     saveBtn.onclick = async () => {
       const patch = {
-        username: user.value.trim(), apiKey: key.value.trim(),
+        username: user.value.trim(),
+        ...(key.value.trim() ? { apiKey: key.value.trim() } : {}),
+        ...(removeKey.checked ? { removeApiKey: true } : {}),
         saveRoots: Object.fromEntries(Object.entries(roots).map(([c, i]) => [c, i.value.trim()])),
         blacklist: bl.value,
         requestIntervalMs: Number(interval.value), downloadDelayMs: Number(dl.value), mediaConcurrency: Number(conc.value),
@@ -427,7 +430,7 @@ const Dialogs = (() => {
         applySettings(await e6.settings.set(patch));
         close();
         toast('Settings saved.', 'ok');
-        if (before.username !== S.settings.username || before.apiKey !== S.settings.apiKey || before.postsPerPage !== S.settings.postsPerPage) reload();
+        if (before.username !== S.settings.username || before.hasApiKey !== S.settings.hasApiKey || patch.apiKey || before.postsPerPage !== S.settings.postsPerPage) reload();
         else { renderGrid(); renderSidebar(); updateCounts(); }
         refreshLibraryCount();
       } catch (e) { toast('Could not save settings: ' + e.message, 'err'); }
@@ -435,6 +438,7 @@ const Dialogs = (() => {
     show('Settings', [
       h('fieldset', {}, h('legend', {}, 'e621 account (optional)'),
         row('Username', user), row('API key', key),
+        s.hasApiKey ? h('label', { class: 'row small' }, removeKey, ' Remove the saved key') : null,
         h('div', { class: 'note' }, 'Needed for posts hidden from guests and private favorites. Get a key under Account → Manage API Access on e621. ' + (info.keyStorage === 'none' ? 'No keyring was found, so the key is kept in your settings file, readable only by your user account.' : 'Stored encrypted for your account (' + (info.keyStorage || 'system keyring') + ').') + ' Falls back to E621_USERNAME / E621_API_KEY.')),
       h('fieldset', {}, h('legend', {}, 'Offline save folders'), ...rootRows),
       h('fieldset', {}, h('legend', {}, 'Blacklist (starts empty)'), bl,

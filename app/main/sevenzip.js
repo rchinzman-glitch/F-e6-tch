@@ -17,7 +17,16 @@ const CANDIDATES = [
   process.env.ProgramW6432 && path.join(process.env.ProgramW6432, '7-Zip', '7z.exe'),
 ].filter(Boolean);
 
+// Kept until the sevenZipPath setting changes or the program disappears.
+let found = null;
 function find() {
+  const key = settings.get().sevenZipPath || '';
+  if (found && found.key === key && (found.exe === null || fs.existsSync(found.exe))) return found.exe;
+  found = { key, exe: search() };
+  return found.exe;
+}
+
+function search() {
   const set = settings.get().sevenZipPath;
   if (set && fs.existsSync(set)) return set;
   for (const c of CANDIDATES) if (fs.existsSync(c)) return c;
@@ -72,14 +81,17 @@ async function testAndList(archive) {
     const f = {};
     for (const line of block.split(/\r?\n/)) { const i = line.indexOf(' = '); if (i > 0) f[line.slice(0, i)] = line.slice(i + 3); }
     if (f.Path && f.Attributes?.includes('D') !== true) {
-      entries.set(f.Path, { size: Number(f.Size), packed: f['Packed Size'] ? Number(f['Packed Size']) : null, crc: (f.CRC || '').toLowerCase() });
+      entries.set(f.Path, { size: Number(f.Size), packed: f['Packed Size'] ? Number(f['Packed Size']) : null, crc: (f.CRC || '').toLowerCase() || (Number(f.Size) === 0 ? '00000000' : '') });
     }
   }
   return entries;
 }
 
-function readEntry(archive, name) {
-  return run(['e', '-so', '-bd', '-sccUTF-8', archive, '--', name], { collect: true });
+async function readEntry(archive, name) {
+  const buf = await run(['e', '-so', '-bd', '-sccUTF-8', archive, '--', name], { collect: true });
+  // 7-Zip exits 0 with no output when the name matches nothing.
+  if (!buf.length) throw new Error(`${name} not found in ${path.basename(archive)}`);
+  return buf;
 }
 
 module.exports = { find, create, testAndList, readEntry };

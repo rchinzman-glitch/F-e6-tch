@@ -32,7 +32,17 @@ function candidatesDirs() {
   return dirs;
 }
 
+// The search walks several folders, so its answer is kept until the jxlDir setting
+// changes or the tools it found disappear.
+let found = null;
 function find() {
+  const key = settings.get().jxlDir || '';
+  if (found && found.key === key && (found.tools === null || (fs.existsSync(found.tools.cjxl) && fs.existsSync(found.tools.djxl)))) return found.tools;
+  found = { key, tools: search() };
+  return found.tools;
+}
+
+function search() {
   for (const d of candidatesDirs()) {
     const ext = process.platform === 'win32' ? '.exe' : '';
     const c = path.join(d, 'cjxl' + ext), dj = path.join(d, 'djxl' + ext);

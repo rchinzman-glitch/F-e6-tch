@@ -100,7 +100,8 @@ async function request(path, { query = {}, prio = 1, ttlMs = 5 * 60e3, method = 
   for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null && v !== '') qs.append(k, String(v));
   const url = `${BASE}/${path}${qs.toString() ? '?' + qs : ''}`;
   const cacheable = method === 'GET' && !noCache;
-  const cacheKey = `${url}|${settings.get().username || ''}`;
+  // Signed-in and anonymous users can get different results, so they are cached apart.
+  const cacheKey = `${url}|${settings.get().username || ''}|${authHeader() ? 'auth' : 'anon'}`;
 
   if (cacheable) {
     const hit = await cache.getApi(cacheKey, ttlMs);
@@ -138,9 +139,12 @@ function remember(raw) {
   if (rawPosts.size > 20000) rawPosts.delete(rawPosts.keys().next().value);
 }
 
-function normalizePost(p) {
+// remember: keep the raw post so a later save writes exactly what the API returned.
+// Posts read back from local _posts.json files pass remember: false so they never
+// push live API posts out of that map.
+function normalizePost(p, { remember: keep = true } = {}) {
   if (!p || typeof p !== 'object' || p.id === undefined) return null;
-  remember(p);
+  if (keep) remember(p);
   let md5, ext, size, width, height, duration, fileUrl, previewUrl, sampleUrl, sampleW, sampleH;
   if (p.files) {
     const f = p.files;
@@ -188,7 +192,7 @@ const asList = (r, key) => Array.isArray(r) ? r : (r && Array.isArray(r[key]) ? 
 async function searchPosts({ tags = '', page, limit = 75, prio = 0, ttlMs = 3 * 60e3 } = {}) {
   const r = await request('posts.json', { query: { tags: tags.trim(), page, limit }, prio, ttlMs });
   if (!Array.isArray(r) && !Array.isArray(r?.posts)) throw new ApiError('e621 did not return a post list', 0, r);
-  return asList(r, 'posts').map(normalizePost).filter(Boolean);
+  return asList(r, 'posts').map((p) => normalizePost(p)).filter(Boolean);
 }
 
 async function getPost(id) {
@@ -219,8 +223,16 @@ async function tagInfo(names, prio = 2) {
     const hit = await cache.getApi('tag:' + n, 24 * 3600e3);
     if (hit !== undefined) { tagMem.set(n, hit); out[n] = hit; } else missing.push(n);
   }
-  for (let i = 0; i < missing.length; i += 250) {
-    const chunk = missing.slice(i, i + 250);
+  // Chunk by encoded length as well as count, to keep each URL well under server limits.
+  const chunks = [];
+  let cur = [], len = 0;
+  for (const n of missing) {
+    const l = encodeURIComponent(n).length + 3;
+    if (cur.length && (cur.length >= 250 || len + l > 3500)) { chunks.push(cur); cur = []; len = 0; }
+    cur.push(n); len += l;
+  }
+  if (cur.length) chunks.push(cur);
+  for (const chunk of chunks) {
     const r = await request('tags.json', {
       query: { 'search[name]': chunk.join(','), limit: 320 }, prio, noCache: true,
     });
@@ -307,12 +319,22 @@ async function md5Lookup(md5) {
   return posts[0] || null;
 }
 
-// IQDB reverse image search. Kept at least 4 s apart, on top of the general queue.
-let lastIqdb = 0;
+// IQDB reverse image search. Calls run one at a time, at least 4 s apart, on top of
+// the general queue; each one reserves its slot before waiting.
+let iqdbChain = Promise.resolve();
+let nextIqdb = 0;
+function iqdbSlot() {
+  const slot = iqdbChain.then(async () => {
+    const wait = nextIqdb - Date.now();
+    if (wait > 0) await sleep(wait);
+    nextIqdb = Date.now() + 4000;
+  });
+  iqdbChain = slot.catch(() => {});
+  return slot;
+}
+
 async function iqdb({ buffer, filename = 'upload.jpg', mime = 'image/jpeg', url }) {
-  const gap = lastIqdb + 4000 - Date.now();
-  if (gap > 0) await sleep(gap);
-  lastIqdb = Date.now();
+  await iqdbSlot();
   let r;
   if (url) {
     r = await request('iqdb_queries.json', { query: { url }, prio: 0, noCache: true, maxTries: 3 });
@@ -324,8 +346,10 @@ async function iqdb({ buffer, filename = 'upload.jpg', mime = 'image/jpeg', url 
     };
     for (let attempt = 1; ; attempt++) {
       try { r = await enqueue(0, run); break; } catch (e) {
-        if (!(e.status === 429 || e.status >= 500) || attempt >= 3) throw e;
-        await sleep(5000 * attempt);
+        if (!(e.status === 0 || RETRYABLE.has(e.status)) || attempt >= 3) throw e;
+        const backoff = 5000 * attempt;
+        if (e.status === 429) pausedUntil = Date.now() + backoff;
+        await sleep(backoff);
       }
     }
   }

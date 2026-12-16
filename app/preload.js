@@ -1,5 +1,5 @@
 'use strict';
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 async function call(channel, ...args) {
   const r = await ipcRenderer.invoke(channel, ...args);
@@ -34,15 +34,17 @@ contextBridge.exposeInMainWorld('e6', {
   },
   compact: { plan: () => call('compact:plan'), tools: () => call('compact:tools'), run: (folders, format, useJxl) => call('compact:run', folders, format, useJxl), onProgress: on('compact:progress') },
   reverse: {
+    // Both give { token, name, size }; the file itself stays in the main process and is
+    // read through e6media://pick/<token>.
     pick: () => call('reverse:pick'),
-    md5: (bytes) => call('reverse:md5', bytes),
+    fromDrop: (file) => call('reverse:register', webUtils.getPathForFile(file)),
+    md5: (token) => call('reverse:md5', token),
     iqdb: (args) => call('reverse:iqdb', args),
   },
   cache: { stats: () => call('cache:stats'), clear: () => call('cache:clear') },
   shell: {
     open: (url) => call('shell:open', url),
     openPath: (p) => call('shell:openPath', p),
-    showItem: (p) => call('shell:showItem', p),
     pickFolder: (start) => call('dialog:folder', start),
   },
   app: { info: () => call('app:info') },

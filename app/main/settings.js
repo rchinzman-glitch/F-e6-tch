@@ -62,9 +62,8 @@ function load() {
     defaultRatings: { ...base.defaultRatings, ...(saved.defaultRatings || {}) },
     browse: { ...base.browse, ...(saved.browse || {}) },
   };
-  // Environment credentials fill in only what the user has not set in the app.
-  if (!current.username && process.env.E621_USERNAME) current.username = process.env.E621_USERNAME;
-  if (!current.apiKey && process.env.E621_API_KEY) current.apiKey = process.env.E621_API_KEY;
+  // E621_USERNAME / E621_API_KEY (in defaults) only fill in values the settings file has
+  // never had; a name or key the user cleared in the app stays cleared.
   current.cacheHours = Math.min(24, Math.max(1, Number(current.cacheHours) || 24));
   current.requestIntervalMs = Math.max(500, Number(current.requestIntervalMs) || 1000);
 
@@ -92,9 +91,12 @@ function save() {
     delete out.apiKey;
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
+  // Written to a temp file and renamed, so a crash mid-write can't truncate settings.
   // Owner-only on Linux/macOS: without a desktop keyring the key may be stored unencrypted.
-  fs.writeFileSync(file, JSON.stringify(out, null, 2), { mode: 0o600 });
-  if (process.platform !== 'win32') { try { fs.chmodSync(file, 0o600); } catch {} }
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(out, null, 2), { mode: 0o600 });
+  if (process.platform !== 'win32') { try { fs.chmodSync(tmp, 0o600); } catch {} }
+  fs.renameSync(tmp, file);
 }
 
 // How the API key is protected on this machine, for the Settings dialog.
@@ -107,16 +109,50 @@ function keyStorage() {
 
 function get() { return current || load(); }
 
+// Only known settings, each with the type its default has, are accepted from the UI.
+function clean(patch) {
+  const base = defaults();
+  const out = {};
+  for (const [k, v] of Object.entries(patch || {})) {
+    if (!(k in base) || v === undefined) continue;
+    const want = base[k];
+    if (typeof want === 'object' && want !== null) {
+      if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
+      const sub = {};
+      for (const [k2, v2] of Object.entries(v)) {
+        if (k === 'saveRoots' ? typeof v2 === 'string' && v2.trim() : k2 in want && typeof v2 === typeof want[k2]) sub[k2] = typeof v2 === 'string' ? v2.trim() : v2;
+      }
+      out[k] = sub;
+    } else if (typeof want === 'number') {
+      const n = Number(v);
+      if (Number.isFinite(n)) out[k] = n;
+    } else if (typeof v === typeof want) out[k] = v;
+  }
+  return out;
+}
+
+// The settings as the window sees them: the API key never leaves this process.
+function forUi(s = get()) {
+  const { apiKey, apiKeyEnc, ...rest } = s;
+  return { ...rest, apiKey: '', hasApiKey: !!apiKey };
+}
+
 function update(patch) {
+  patch = clean(patch);
   const next = { ...get(), ...patch, firstRun: false };
   if (patch.saveRoots) next.saveRoots = { ...current.saveRoots, ...patch.saveRoots };
   if (patch.browse) next.browse = { ...current.browse, ...patch.browse };
   if (patch.defaultRatings) next.defaultRatings = { ...current.defaultRatings, ...patch.defaultRatings };
   next.cacheHours = Math.min(24, Math.max(1, Number(next.cacheHours) || 24));
   next.requestIntervalMs = Math.max(500, Number(next.requestIntervalMs) || 1000);
+  const clamp = (v, lo, hi, d) => Math.min(hi, Math.max(lo, Number.isFinite(Number(v)) ? Number(v) : d));
+  next.downloadDelayMs = clamp(next.downloadDelayMs, 0, 60000, 250);
+  next.mediaConcurrency = clamp(next.mediaConcurrency, 1, 6, 3);
+  next.cacheMaxMB = clamp(next.cacheMaxMB, 100, 1e6, 2048);
+  next.postsPerPage = clamp(next.postsPerPage, 20, 320, 75);
   current = next;
   save();
   return current;
 }
 
-module.exports = { load, get, update, keyStorage, CATEGORIES, defaults };
+module.exports = { load, get, update, forUi, keyStorage, CATEGORIES, defaults };

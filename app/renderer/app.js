@@ -575,7 +575,7 @@ async function refreshLibraryCount() {
 }
 function setUserStatus() {
   const s = S.settings;
-  $('#stUser').textContent = s.username && s.apiKey ? `Logged in as ${s.username}` : s.username ? `${s.username} (no API key)` : 'Anonymous';
+  $('#stUser').textContent = s.username && s.hasApiKey ? `Logged in as ${s.username}` : s.username ? `${s.username} (no API key)` : 'Anonymous';
 }
 
 function applySettings(s) {
@@ -617,7 +617,7 @@ async function init() {
 
   refreshLibraryCount();
   reload();
-  if (S.settings.firstRun && !S.settings.apiKey) setTimeout(() => Dialogs.welcome(), 400);
+  if (S.settings.firstRun && !S.settings.hasApiKey) setTimeout(() => Dialogs.welcome(), 400);
 }
 
 window.addEventListener('DOMContentLoaded', init);

@@ -37,13 +37,17 @@ async function getApi(key, ttlMs) {
 
 async function putApi(key, value) {
   const f = path.join(apiDir, hash(key) + '.json');
-  try { await fsp.writeFile(f, JSON.stringify(value)); } catch { /* cache is best effort */ }
+  const tmp = `${f}.${process.pid}.${crypto.randomBytes(3).toString('hex')}.part`;
+  try { await fsp.writeFile(tmp, JSON.stringify(value)); await fsp.rename(tmp, f); }
+  catch { await fsp.unlink(tmp).catch(() => {}); /* cache is best effort */ }
 }
 
 // ---------- media ----------
 
 function mediaPath(url) {
-  const ext = (path.extname(new URL(url).pathname) || '.bin').slice(0, 6);
+  let pathname = '';
+  try { pathname = new URL(url).pathname; } catch { /* not a URL: key only */ }
+  const ext = ((path.extname(pathname) || '.bin').slice(0, 6)).replace(/[^.a-z0-9]/gi, '');
   const h = hash(url);
   return path.join(mediaDir, h.slice(0, 2), h + ext);
 }
@@ -60,7 +64,7 @@ async function freshMedia(url) {
 async function putMedia(url, buf) {
   const f = mediaPath(url);
   await fsp.mkdir(path.dirname(f), { recursive: true });
-  const tmp = f + '.part';
+  const tmp = `${f}.${process.pid}.${crypto.randomBytes(3).toString('hex')}.part`;
   await fsp.writeFile(tmp, buf);
   await fsp.rename(tmp, f);
   return f;
@@ -90,7 +94,7 @@ async function purge() {
   for (const f of files) {
     if (now - f.mtime > limit || f.p.endsWith('.part') && now - f.mtime > 3600e3) {
       try { await fsp.unlink(f.p); removed++; } catch { }
-    } else if (f.p.startsWith(mediaDir)) media.push(f);
+    } else if (f.p.startsWith(mediaDir + path.sep)) media.push(f);
   }
   const cap = settings.get().cacheMaxMB * 1024 * 1024;
   let total = media.reduce((a, f) => a + f.size, 0);
