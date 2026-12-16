@@ -8,6 +8,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session } = require('e
 const settings = require('./settings');
 const cache = require('./cache');
 const api = require('./api');
+const fluffle = require('./fluffle');
 const media = require('./media');
 const library = require('./library');
 const compact = require('./compact');
@@ -294,6 +295,12 @@ function registerIpc() {
     const bytes = args?.bytes;
     if (!bytes || bytes.byteLength > 8 * 1024 * 1024) throw new Error('The image for IQDB must be under 8 MB');
     return api.iqdb({ buffer: Buffer.from(bytes), filename: 'lookup.jpg', mime: 'image/jpeg' });
+  });
+
+  handle('reverse:fluffle', (args) => {
+    const bytes = args?.bytes;
+    if (!bytes || !bytes.byteLength || bytes.byteLength > 16 * 1024 * 1024) throw new Error('The picture for Fluffle must be under 16 MB');
+    return fluffle.search(Buffer.from(bytes));
   });
 
   handle('follows:list', () => follows.list());

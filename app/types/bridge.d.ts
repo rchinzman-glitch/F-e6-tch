@@ -59,6 +59,8 @@ interface E6Bridge {
     fromDrop(file: File): Promise<PickedFile>;
     md5(token: string): Promise<Md5Result>;
     iqdb(args: IqdbArgs): Promise<IqdbHit[]>;
+    /** Fluffle (only when turned on in Settings): the picture as PNG or JPEG bytes. */
+    fluffle(args: { bytes: Uint8Array }): Promise<FluffleHit[]>;
   };
   follows: {
     list(): Promise<UiFollow[]>;

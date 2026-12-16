@@ -19,6 +19,7 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
 - [Reading a pool](#reading-a-pool)
 - [Browse mode](#browse-mode)
 - [Reverse search](#reverse-search)
+  - [Fluffle (optional)](#fluffle-optional)
 - [Compact](#compact)
 - [Keyboard](#keyboard)
 - [Settings and blacklist](#settings-and-blacklist)
@@ -238,6 +239,19 @@ Open Reverse search, then drop a picture or video into the box, choose a file, o
 2. If there's no exact copy, it sends the picture, or one frame of a video, to e621's similar-image search (IQDB) and lists matches with a similarity score.
 
 Click a result to open it in the viewer, with the grid starting from that post. **Open on e621** takes you to the post in your browser.
+
+### Fluffle (optional)
+
+[Fluffle](https://fluffle.xyz) is a separate reverse image search that also covers Fur Affinity, Twitter, Bluesky, DeviantArt, Inkbunny, Weasyl and more. It's **off by default**. Turn it on in **Settings → Reverse search** (*Also search Fluffle*).
+
+When it's on and e621 has no exact copy, the app sends Fluffle a small copy of the picture (256 px on its shortest side, PNG) at the same time as the IQDB search. Nothing else goes to Fluffle: no e621 account details, no file name. It only happens when you search, at most once every 5 seconds.
+
+The results come in two groups:
+
+- **On e621**: posts either search found, labelled with what found them (for example *IQDB 91% · Fluffle exact*). Click one to open it.
+- **On other sites, from Fluffle**: Fluffle's thumbnail, the site, how close the match is (*exact*, *probable* or *unlikely*) and who posted it. **Open** shows it in your browser, and **Search e621 for this artist** tries that name as an e621 tag.
+
+**Include results not marked safe for work** (on by default) shows everything; untick it to hide results Fluffle doesn't mark safe. Fluffle marks every Twitter and Bluesky result as not safe, since those sites don't say. A pasted URL only goes to IQDB, because Fluffle needs the picture itself.
 
 ## Compact
 

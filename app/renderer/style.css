@@ -140,7 +140,7 @@ body.selecting .selhint { display: none; }
 .result { background: #0e1016; border-radius: 8px; overflow: hidden; cursor: pointer; border: 2px solid transparent; }
 .result:hover { border-color: var(--accent); }
 .result img { width: 100%; aspect-ratio: 1/1; object-fit: contain; display: block; }
-.result div { padding: 4px 6px; font-size: 12px; display: flex; justify-content: space-between; }
+.result div { padding: 4px 6px; font-size: 12px; display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
 .tagpick { display: flex; flex-wrap: wrap; gap: 4px; max-height: 220px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
 .tagpick label { padding: 1px 6px; border-radius: 10px; background: #222838; cursor: pointer; font-size: 12px; }
 .tagpick label.cat-species { color: var(--c-species); } .tagpick label.cat-character { color: var(--c-character); }
@@ -283,3 +283,8 @@ button.mini { padding: 0 6px; font-size: 11px; margin-left: 6px; }
 .tag.ex.unknown .nm, .tag.ex.invalid .nm { text-decoration-line: line-through underline; }
 .tag-hint { margin: 3px 0 6px 22px; line-height: 1.4; font-size: 11px; color: var(--muted); }
 .tag-hint button.link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; }
+.result.ext { cursor: default; display: flex; flex-direction: column; }
+.result.ext:hover { border-color: var(--line); }
+.result .nothumb { aspect-ratio: 1/1; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; }
+.result .acts { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 6px 6px; justify-content: flex-start; }
+.result div.small { padding-top: 0; }

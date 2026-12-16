@@ -245,7 +245,7 @@ const Dialogs = (() => {
     const drop = h('div', { class: 'drop' }, 'Drop a picture or video here, or ', h('button', { onclick: () => pick() }, 'choose a file'));
     const url = h('input', { placeholder: 'or paste an image URL', style: { flex: 1 } });
     const status = h('div', { class: 'note' });
-    const results = h('div', { class: 'results' });
+    const results = h('div', { class: 'rev-results' });
     const preview = h('div', { style: { textAlign: 'center', marginTop: '8px' } });
 
     async function pick() {
@@ -267,12 +267,59 @@ const Dialogs = (() => {
     onEnter(url, searchUrl);
 
     /** @param {IqdbHit[]} hits */
-    function showHits(hits) {
-      if (!hits.length) { status.textContent = 'No matches on e621.'; return; }
-      status.textContent = `${hits.length} possible match${hits.length > 1 ? 'es' : ''}. The % is how similar each looks. Click one to open it.`;
-      const posts = hits.map((x) => x.post);
-      results.replaceChildren(...hits.map((x) => h('div', { class: 'result', onclick: () => { close(); openFound(x.post, posts); } },
-        h('img', { src: thumbOf(x.post) || '' }), h('div', {}, h('span', {}, `#${x.post.id}`), h('b', {}, `${Math.round(x.score)}%`)))));
+    function showHits(hits) { showMerged(hits, null, null, null); }
+
+    const MATCH = { exact: 'exact', probable: 'probable', unlikely: 'unlikely' };
+    /**
+     * IQDB's and Fluffle's answers together: e621 posts first (each labelled with what found
+     * it), then pictures on other sites.
+     * @param {IqdbHit[] | null} iqdb @param {FluffleHit[] | null} fl
+     * @param {string | null} iqdbErr @param {string | null} flErr
+     */
+    function showMerged(iqdb, fl, iqdbErr, flErr) {
+      /** @type {Map<number, { post: Post, labels: string[] }>} */
+      const onE621 = new Map();
+      for (const x of iqdb || []) onE621.set(x.post.id, { post: x.post, labels: [`IQDB ${Math.round(x.score)}%`] });
+      const elsewhere = [];
+      for (const x of fl || []) {
+        if (x.post) {
+          const had = onE621.get(x.post.id);
+          if (had) had.labels.push(`Fluffle ${MATCH[x.match]}`); else onE621.set(x.post.id, { post: x.post, labels: [`Fluffle ${MATCH[x.match]}`] });
+        } else elsewhere.push(x);
+      }
+      const posts = [...onE621.values()].map((x) => x.post);
+      const parts = [];
+      if (onE621.size) {
+        parts.push(h('div', { class: 'cat-h' }, `On e621 (${onE621.size})`));
+        parts.push(h('div', { class: 'results' }, ...[...onE621.values()].map((x) => h('div', { class: 'result', onclick: () => { close(); openFound(x.post, posts); } },
+          h('img', { src: thumbOf(x.post) || '' }), h('div', {}, h('span', {}, `#${x.post.id}`), h('b', {}, x.labels.join(' · ')))))));
+      }
+      if (elsewhere.length) {
+        parts.push(h('div', { class: 'cat-h' }, `On other sites, from Fluffle (${elsewhere.length})`));
+        parts.push(h('div', { class: 'results' }, ...elsewhere.map((x) => h('div', { class: 'result ext', title: `${x.url}${x.distance !== null ? `\nDistance ${x.distance.toFixed(3)} (Fluffle: compare only within these results)` : ''}` },
+          x.thumb ? h('img', { src: x.thumb, alt: '' }) : h('div', { class: 'nothumb' }, x.platform),
+          h('div', {}, h('span', {}, x.platform), h('b', {}, MATCH[x.match])),
+          x.authors.length ? h('div', { class: 'small' }, 'by ' + x.authors.join(', ')) : null,
+          h('div', { class: 'acts' },
+            h('button', { class: 'mini', onclick: () => e6.shell.open(x.url).catch((e) => toast(errText(e), 'err')) }, 'Open'),
+            x.authors.length ? h('button', { class: 'mini', title: `Look for ${x.authors[0]} as an artist tag on e621`, onclick: () => artistSearch(x.authors[0]) }, 'Search e621 for this artist') : null)))));
+      }
+      results.replaceChildren(...parts);
+      const notes = [];
+      if (iqdbErr) notes.push('e621 similar-image search failed: ' + iqdbErr);
+      if (flErr) notes.push('Fluffle failed: ' + flErr);
+      const n = onE621.size + elsewhere.length;
+      status.textContent = n ? `${n} possible match${n > 1 ? 'es' : ''}. Click an e621 post to open it.` : (iqdbErr && (flErr || !fl) ? '' : 'No matches found.');
+      if (notes.length) status.append(h('div', { class: 'err' }, notes.join(' ')));
+    }
+
+    /** An author name from another site, tried as an e621 artist tag. @param {string} name */
+    function artistSearch(name) {
+      const tag = name.trim().toLowerCase().replace(/\s+/g, '_');
+      if (!tag) return;
+      close();
+      S.tagStates = new Map([[tag, 'on']]);
+      setSource({ type: 'latest' }, { keepTags: true });
     }
 
     /** @param {PickedFile} file */
@@ -284,24 +331,34 @@ const Dialogs = (() => {
         const r = await e6.reverse.md5(token);
         if (r.post) { status.textContent = `Exact match: post #${r.post.id}${r.local ? ' (already in your library)' : ''}.`; showExact(r.post); return; }
       } catch (e) { status.textContent = 'MD5 lookup failed: ' + errText(e); }
-      status.textContent = isVid ? 'No exact copy. Taking a frame to search for similar images…' : 'No exact copy. Searching e621 for similar images…';
+      const useFluffle = !!S.settings.fluffleEnabled;
+      const where = useFluffle ? 'e621 and Fluffle' : 'e621';
+      status.textContent = isVid ? `No exact copy. Taking a frame to search ${where} for similar images…` : `No exact copy. Searching ${where} for similar images…`;
+      /** @type {Uint8Array} */
+      let jpg;
       try {
-        const jpg = await toJpeg(`e6media://pick/${token}`, isVid);
+        jpg = await toJpeg(`e6media://pick/${token}`, isVid);
         const objUrl = URL.createObjectURL(new Blob([/** @type {BlobPart} */ (jpg)], { type: 'image/jpeg' }));
         // Revoked once shown: the picture stays on screen, the blob doesn't stay in memory.
         preview.append(h('img', { src: objUrl, onload: () => URL.revokeObjectURL(objUrl), onerror: () => URL.revokeObjectURL(objUrl), style: { maxHeight: '120px', borderRadius: '6px' } }));
-        showHits(await e6.reverse.iqdb({ bytes: jpg }));
-      } catch (e) { status.textContent = 'Similar-image search failed: ' + errText(e); }
+      } catch (e) { status.textContent = 'Similar-image search failed: ' + errText(e); return; }
+      // Both at once; neither waits for the other.
+      const [iq, fl] = await Promise.allSettled([
+        e6.reverse.iqdb({ bytes: jpg }),
+        useFluffle ? encodePicture(`e6media://pick/${token}`, isVid, 'png').then((png) => e6.reverse.fluffle({ bytes: png })) : Promise.resolve(null),
+      ]);
+      showMerged(iq.status === 'fulfilled' ? iq.value : null, fl.status === 'fulfilled' ? fl.value : null,
+        iq.status === 'rejected' ? errText(iq.reason) : null, fl.status === 'rejected' ? errText(fl.reason) : null);
     }
 
     /** @param {Post} p */
     function showExact(p) {
-      results.replaceChildren(h('div', { class: 'result', onclick: () => { close(); openFound(p, [p]); } },
-        h('img', { src: thumbOf(p) || '' }), h('div', {}, h('span', {}, `#${p.id}`), h('b', {}, 'exact'))));
+      results.replaceChildren(h('div', { class: 'results' }, h('div', { class: 'result', onclick: () => { close(); openFound(p, [p]); } },
+        h('img', { src: thumbOf(p) || '' }), h('div', {}, h('span', {}, `#${p.id}`), h('b', {}, 'exact')))));
       status.append(' ', h('button', { onclick: () => e6.shell.open(`https://e621.net/posts/${p.id}`) }, 'Open on e621'));
     }
 
-    show('Reverse search', [h('div', { class: 'note' }, 'First looks for an exact copy of the file. If there isn\'t one, the picture (or one frame of a video) goes to e621\'s similar-image search (IQDB).'),
+    show('Reverse search', [h('div', { class: 'note' }, 'First looks for an exact copy of the file. If there isn\'t one, the picture (or one frame of a video) goes to e621\'s similar-image search (IQDB)' + (S.settings.fluffleEnabled ? ', and a small copy to Fluffle, which also searches other art sites. A pasted URL only goes to IQDB.' : '. Fluffle can search other art sites too: turn it on in Settings.')),
       drop, h('div', { class: 'row' }, url, h('button', { onclick: searchUrl }, 'Search')), status, preview, results], [cancelBtn('Close')], { wide: true });
   }
 
@@ -319,6 +376,16 @@ const Dialogs = (() => {
    * @returns {Promise<Uint8Array>}
    */
   async function toJpeg(url, isVid) {
+    return encodePicture(url, isVid, 'jpeg');
+  }
+
+  /**
+   * The picture (or a video frame) re-encoded: JPEG with the longest side at most 1024 px
+   * for IQDB, or PNG with the shortest side at most 256 px (transparency kept) for Fluffle.
+   * @param {string} url @param {boolean} isVid @param {'jpeg' | 'png'} kind
+   * @returns {Promise<Uint8Array>}
+   */
+  async function encodePicture(url, isVid, kind) {
     /** @type {CanvasImageSource} */
     let src;
     /** @type {number} */
@@ -342,14 +409,14 @@ const Dialogs = (() => {
       await img.decode().catch(() => { throw new Error('cannot read this image'); });
       src = img; w = img.naturalWidth; hgt = img.naturalHeight;
     }
-    const k = Math.min(1, 1024 / Math.max(w, hgt));
+    const k = kind === 'png' ? Math.min(1, 256 / Math.min(w, hgt)) : Math.min(1, 1024 / Math.max(w, hgt));
     const c = document.createElement('canvas');
     c.width = Math.round(w * k); c.height = Math.round(hgt * k);
     const ctx = c.getContext('2d');
     if (!ctx) throw new Error('this picture could not be converted');
     ctx.drawImage(src, 0, 0, c.width, c.height);
     /** @type {Blob | null} */
-    const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.9));
+    const blob = await new Promise((res) => (kind === 'png' ? c.toBlob(res, 'image/png') : c.toBlob(res, 'image/jpeg', 0.9)));
     if (!blob) throw new Error('this picture could not be converted');
     return new Uint8Array(await blob.arrayBuffer());
   }
@@ -510,6 +577,8 @@ const Dialogs = (() => {
     const autoplay = h('input', { type: 'checkbox', checked: s.autoplayVideo });
     const mute = h('input', { type: 'checkbox', checked: s.muteVideo });
     const keepTyped = h('input', { type: 'checkbox', checked: !!s.keepTypedTags });
+    const flOn = h('input', { type: 'checkbox', checked: !!s.fluffleEnabled });
+    const flNsfw = h('input', { type: 'checkbox', checked: s.fluffleNsfw !== false });
     const rs = { s: h('input', { type: 'checkbox', checked: s.defaultRatings.s }), q: h('input', { type: 'checkbox', checked: s.defaultRatings.q }), e: h('input', { type: 'checkbox', checked: s.defaultRatings.e }) };
     const cacheInfo = h('span', { class: 'small' }, '…');
     /** @type {Partial<AppInfo>} */
@@ -526,7 +595,7 @@ const Dialogs = (() => {
         blacklist: bl.value,
         requestIntervalMs: Number(interval.value), downloadDelayMs: Number(dl.value), mediaConcurrency: Number(conc.value),
         cacheHours: Number(hours.value), cacheMaxMB: Number(maxMb.value), postsPerPage: Number(perPage.value), // the main process clamps it
-        autoplayVideo: autoplay.checked, muteVideo: mute.checked, keepTypedTags: keepTyped.checked, sevenZipPath: sz.value.trim(),
+        autoplayVideo: autoplay.checked, muteVideo: mute.checked, keepTypedTags: keepTyped.checked, fluffleEnabled: flOn.checked, fluffleNsfw: flNsfw.checked, sevenZipPath: sz.value.trim(),
         defaultRatings: { s: rs.s.checked, q: rs.q.checked, e: rs.e.checked },
         followCheckHours: Number(followHours.value),
         savedElsewhere: /** @type {'copy' | 'skip'} */ (elsewhere.value === 'skip' ? 'skip' : 'copy'),
@@ -566,6 +635,10 @@ const Dialogs = (() => {
       h('fieldset', {}, h('legend', {}, 'Typing tags'),
         h('label', { class: 'row' }, keepTyped, ' Keep the name I type when it\'s an alias (e.g. keep wolfy instead of switching to wolf)'),
         h('div', { class: 'note' }, 'e621 searches an alias as its tag either way. Tags with no posts get a red underline and suggestions; tags e621 marks as invalid get an orange one.')),
+      h('fieldset', {}, h('legend', {}, 'Reverse search'),
+        h('label', { class: 'row' }, flOn, ' Also search Fluffle (fluffle.xyz), which covers Fur Affinity, Twitter, Bluesky, DeviantArt and more'),
+        h('label', { class: 'row' }, flNsfw, ' Include results not marked safe for work (Twitter and Bluesky results are always marked so)'),
+        h('div', { class: 'note' }, 'Off by default. When on, and e621 has no exact copy, a small copy of your picture (256 px on its shortest side) is sent to Fluffle, a separate service not run by e621. Nothing else is sent: no e621 account details. Only when you search, at most once every 5 seconds.')),
       h('fieldset', {}, h('legend', {}, 'Saved searches'),
         h('div', { class: 'row' }, h('button', { onclick: () => Searches.exportPresets(), title: 'Save every saved search to a JSON file' }, 'Export…'),
           h('button', { onclick: () => Searches.importPresets(), title: 'Add saved searches from a JSON file (same names get a number)' }, 'Import…'),

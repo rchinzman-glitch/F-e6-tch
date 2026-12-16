@@ -67,6 +67,7 @@ const bridge = {
     fromDrop: (file) => call('reverse:register', webUtils.getPathForFile(file)),
     md5: (token) => call('reverse:md5', token),
     iqdb: (args) => call('reverse:iqdb', args),
+    fluffle: (args) => call('reverse:fluffle', args),
   },
   follows: {
     list: () => call('follows:list'),

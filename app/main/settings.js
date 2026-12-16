@@ -50,7 +50,9 @@ function defaults() {
     searchHistory: [],         // the last 50 searches: { state, at }, newest first
     followCheckHours: 4,
     savedElsewhere: 'copy',     // a post saved in another folder: 'copy' it here too, or 'skip' it
-    keepTypedTags: false,      // true: keep a typed alias (wolfy) instead of switching to its tag (wolf)
+    keepTypedTags: false,
+    fluffleEnabled: false,     // Reverse search also asks Fluffle (sends the picture to fluffle.xyz)
+    fluffleNsfw: true,      // true: keep a typed alias (wolfy) instead of switching to its tag (wolf)
   };
 }
 

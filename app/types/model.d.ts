@@ -94,6 +94,10 @@ interface Settings {
   muteVideo: boolean;
   /** Keep a typed alias instead of switching to the tag it stands for. */
   keepTypedTags: boolean;
+  /** Also search Fluffle (another service) in Reverse search. */
+  fluffleEnabled: boolean;
+  /** Show Fluffle results that aren't marked safe for work. */
+  fluffleNsfw: boolean;
   browse: BrowseConfig;
   sevenZipPath: string;
   jxlDir: string;
@@ -214,6 +218,22 @@ interface ApiStatus { queued: number; busy: boolean; pausedUntil: number }
 interface IqdbHit { postId: number; score: number; post: Post }
 
 interface IqdbArgs { url?: string; bytes?: Uint8Array }
+
+/** A Fluffle result: an e621 post (post set) or a picture on another site. */
+interface FluffleHit {
+  platform: string;
+  url: string;
+  match: 'exact' | 'probable' | 'unlikely';
+  /** For display only (Fluffle: not for cut-offs). */
+  distance: number | null;
+  isSfw: boolean;
+  authors: string[];
+  /** data: URL of Fluffle's thumbnail, for results not on e621. */
+  thumb: string | null;
+  thumbUrl?: unknown;
+  postId: number | null;
+  post: Post | null;
+}
 
 interface PickedFile { token: string; name: string; size: number }
 
