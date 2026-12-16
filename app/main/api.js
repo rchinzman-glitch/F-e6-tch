@@ -36,6 +36,7 @@ const queue = [];
 let busy = false;
 let lastCall = 0;
 let pausedUntil = 0;
+const RATE_LIMIT_PAUSE_MS = 30e3;
 /** @type {Array<(s: ApiStatus) => void>} */
 const listeners = [];
 /** @type {Map<string, Promise<any>>} cache key -> promise, so identical calls share one request */
@@ -92,7 +93,7 @@ async function pump() {
  * @returns {Promise<T>}
  */
 function withRetry(fn, maxTries, backoffMs) {
-  return retry(fn, maxTries, backoffMs, (e, wait) => { if (e.status === 429) pausedUntil = Date.now() + wait; });
+  return retry(fn, maxTries, backoffMs, (e, wait) => { if (e.status === 429) pausedUntil = Math.max(pausedUntil, Date.now() + wait); });
 }
 
 /**
@@ -121,6 +122,8 @@ async function callOnce(url, init) {
   let body;
   try { body = text ? JSON.parse(text) : null; } catch { body = text; }
   if (!res.ok) {
+    // Slow down for everyone, also when the caller won't retry (follow checks).
+    if (res.status === 429) pausedUntil = Math.max(pausedUntil, Date.now() + RATE_LIMIT_PAUSE_MS);
     const msg = (body && (body.message || body.reason)) || `HTTP ${res.status}`;
     throw new HttpError(msg, res.status, body);
   }
@@ -265,7 +268,7 @@ const isPresent = (x) => x !== null && x !== undefined;
 // ---------- endpoints ----------
 
 /**
- * @param {SearchOptions} [opts]
+ * @param {ApiSearchOptions} [opts]
  * @returns {Promise<Post[]>}
  */
 async function searchPosts({ tags = '', page, limit = 75, prio = 0, ttlMs = 3 * 60e3, fresh = false, maxTries = 4 } = {}) {

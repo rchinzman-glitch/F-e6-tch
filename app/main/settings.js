@@ -139,7 +139,9 @@ function normalizeFollow(raw) {
   const f = /** @type {Record<string, unknown>} */ (raw);
   const kind = /** @type {FollowKind} */ (f.kind);
   if (typeof kind !== 'string' || !Object.hasOwn(FOLLOW_QUERY, kind)) return null;
-  const query = text(f.query, 500).replace(/\s+/g, ' ');
+  let query = text(f.query, 500).replace(/\s+/g, ' ');
+  // order: would make "newest first" checks miss posts, so searches are followed without it.
+  if (kind === 'tag') query = stripOrder(query);
   if (!FOLLOW_QUERY[kind].test(query)) return null;
   /** @type {FollowTarget | null} */
   let saveTarget = null;
@@ -173,6 +175,12 @@ function normalizeFollow(raw) {
 }
 
 /**
+ * A search without its order: terms (order:score, order:random...).
+ * @param {string} q
+ */
+function stripOrder(q) { return q.split(' ').filter((t) => !/^-?order:/i.test(t)).join(' '); }
+
+/**
  * @param {unknown} list
  * @returns {Follow[]}
  */
@@ -188,17 +196,28 @@ function normalizeFollows(list) {
   return [...out.values()];
 }
 
+/** @type {NodeJS.Timeout | null} */
+let followSaveTimer = null;
+
 /**
- * Replaces the follows and saves. Only main/follows.js calls this; the window can't set
- * follows through update().
+ * Replaces the follows. Only main/follows.js calls this; the window can't set follows
+ * through update(). Written a few seconds later, once for a whole round of changes
+ * (flush() writes it straight away).
  * @param {Follow[]} list
  * @returns {Follow[]}
  */
 function setFollows(list) {
-  const next = normalize({ ...get(), follows: list });
-  current = next;
-  save(next);
-  return next.follows;
+  current = { ...get(), follows: normalizeFollows(list) };
+  if (!followSaveTimer) followSaveTimer = setTimeout(flush, 3000);
+  return current.follows;
+}
+
+/** Writes changes setFollows is holding back, if any. */
+function flush() {
+  if (!followSaveTimer) return;
+  clearTimeout(followSaveTimer);
+  followSaveTimer = null;
+  save(get());
 }
 
 /** @returns {Settings} */
@@ -356,8 +375,10 @@ function update(rawPatch) {
     keyReentry: false,
   });
   current = next;
+  // This write includes any follow changes still waiting.
+  if (followSaveTimer) { clearTimeout(followSaveTimer); followSaveTimer = null; }
   save(next);
   return next;
 }
 
-module.exports = { load, get, update, forUi, keyStorage, CATEGORIES, defaults, normalizeFollow, setFollows, MAX_FOLLOWS };
+module.exports = { load, get, update, forUi, keyStorage, CATEGORIES, defaults, normalizeFollow, setFollows, flush, stripOrder, MAX_FOLLOWS };

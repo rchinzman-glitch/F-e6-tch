@@ -82,10 +82,17 @@
     <span id="stJob"></span>
     <span id="stCount"></span>
     <span id="stFollow" class="link"></span>
+    <span id="stJobs"></span>
     <span class="grow"></span>
     <span id="stLib"></span>
     <span id="stUser"></span>
+    <button id="jobsBtn" class="jobs-btn" title="Saves, auto-saves and Compact: progress, cancel, retry">Jobs (0)</button>
   </footer>
+
+  <aside id="jobsDrawer" class="drawer hidden">
+    <div class="drawer-h"><b>Jobs</b><span class="grow"></span><button id="jobsClear" title="Remove finished jobs from the list">Clear finished</button><button id="jobsClose" title="Close">✕</button></div>
+    <div id="jobsList"></div>
+  </aside>
 
   <div id="viewer" class="viewer hidden">
     <div class="v-stage" id="vStage"></div>
@@ -112,5 +119,6 @@
   <script src="dialogs.js"></script>
   <script src="browse.js"></script>
   <script src="follows.js"></script>
+  <script src="jobs.js"></script>
 </body>
 </html>

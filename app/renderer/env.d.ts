@@ -41,3 +41,14 @@ interface AppState {
   view: { list: Post[]; idx: number; original: boolean; external?: boolean };
 }
 
+
+/** Only defined when main/ loads blacklist.js through require. */
+declare var module: { exports: unknown } | undefined;
+
+/** renderer/blacklist.js, loaded as a plain script (it also exports itself for main/). */
+declare const Blacklist: {
+  parse(text: unknown): BlacklistRule[];
+  matches(rules: BlacklistRule[], post: Post): boolean;
+  singleTags(rules: BlacklistRule[]): Set<string>;
+  tagSetOf(post: Post): Set<string>;
+};

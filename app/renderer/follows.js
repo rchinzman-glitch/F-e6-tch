@@ -9,15 +9,21 @@ const Follows = (() => {
   /** @type {UiFollow[]} */
   let follows = [];
   /** @type {FollowStatus} */
-  let status = { newTotal: 0, checking: null, saving: '', lastRound: 0 };
+  let status = { newTotal: 0, checking: null, saving: '', lastRound: 0, notice: null };
   /** @type {(() => void) | null} redraws the panel while it is open */
   let redraw = null;
+  /** The follow whose view is open, and the new posts shown there: seen once the user leaves. */
+  /** @type {{ id: string, ids: number[] } | null} */
+  let viewing = null;
+  let lastNotice = 0;
 
   const KIND = { artist: 'Artist', tag: 'Search', pool: 'Pool', set: 'Set', fav: 'Favorites' };
+  const isOrder = (/** @type {string} */ t) => /^-?order:/i.test(t);
 
   /**
    * What following the current view would follow, or null if it can't be followed.
-   * @returns {NewFollow | null}
+   * order: terms are left out: new posts are always checked newest first.
+   * @returns {(NewFollow & { droppedOrder?: string }) | null}
    */
   function forView() {
     const s = S.source;
@@ -32,8 +38,13 @@ const Follows = (() => {
     if (allRatings && S.tagStates.size === 1 && only[1] === 'on' && catOf(only[0]) === 'artist') {
       return { kind: 'artist', query: only[0], label: prettyTag(only[0]), lastSeenId };
     }
-    const q = queryString();
-    return { kind: 'tag', query: q, label: `Search: ${q.split(' ').map(prettyTag).join(', ')}`, lastSeenId };
+    const all = queryString().split(' ').filter(Boolean);
+    const dropped = all.filter(isOrder);
+    const q = all.filter((t) => !isOrder(t)).join(' ');
+    if (!q) return null;
+    // With an order: on screen, the newest post shown isn't the newest there is: the first
+    // check sets the starting point instead.
+    return { kind: 'tag', query: q, label: `Search: ${q.split(' ').map(prettyTag).join(', ')}`, lastSeenId: dropped.length ? 0 : lastSeenId, droppedOrder: dropped.join(' ') };
   }
 
   /** @param {NewFollow} f */
@@ -59,8 +70,30 @@ const Follows = (() => {
     btn.toggleAttribute('disabled', !f);
     btn.classList.toggle('on', on);
     btn.textContent = on ? '★ Following' : '☆ Follow';
+    const hours = S.settings.followCheckHours;
+    const every = `every ${hours} hour${hours === 1 ? '' : 's'} while it's open`;
     btn.title = !f ? 'Open an artist, a search, a pool, a set or favorites to follow it'
-      : on ? 'Stop following this' : 'Follow this: the app checks it for new posts every few hours';
+      : on ? 'Stop following this'
+        : `Follow this: the app checks it for new posts ${every}` + (f.droppedOrder ? `. Following ignores ${f.droppedOrder}; new posts are checked newest first.` : '');
+  }
+
+  /**
+   * Unfollows, with Undo in the toast.
+   * @param {UiFollow} f
+   */
+  async function unfollow(f) {
+    await e6.follows.remove(f.id);
+    await refresh();
+    const undo = h('button', { class: 'toast-btn' }, 'Undo');
+    undo.onclick = async () => {
+      undo.disabled = true;
+      try {
+        await e6.follows.add({ kind: f.kind, query: f.query, label: f.label, name: f.name, lastSeenId: f.lastSeenId, autoSave: f.autoSave });
+        await refresh();
+        toast(`Following ${f.label} again.`, 'ok');
+      } catch (e) { toast(errText(e), 'err'); }
+    };
+    toast(h('span', {}, `Stopped following ${f.label}. `, undo), '', 8000);
   }
 
   async function toggleStar() {
@@ -71,9 +104,15 @@ const Follows = (() => {
     if (!f) return;
     const existing = existingFor(f);
     try {
-      if (existing) { await e6.follows.remove(existing.id); toast(`Stopped following ${existing.label}.`); }
-      else { const added = await e6.follows.add(f); toast(`Following ${added.label}. New posts show under Following.`, 'ok'); }
+      if (existing) { await unfollow(existing); return; }
+      const { droppedOrder, ...nf } = f;
+      const added = await e6.follows.add(nf);
       await refresh();
+      const notes = [];
+      if (droppedOrder) notes.push(`Following ignores ${droppedOrder}; new posts are checked newest first.`);
+      const artistTag = S.tagStates.size === 1 && only[1] === 'on' && catOf(only[0]) === 'artist';
+      if (added.kind === 'tag' && artistTag) notes.push(`Followed as a search because not every rating is on; auto-save would go to ${added.saveTo}.`);
+      toast(`Following ${added.label}. New posts show under Following.${notes.length ? ' ' + notes.join(' ') : ''}`, 'ok', notes.length ? 8000 : 4500);
     } catch (e) { toast(errText(e), 'err'); }
   }
 
@@ -106,7 +145,8 @@ const Follows = (() => {
   }
 
   /**
-   * Opens a follow's view, with its new posts marked "new".
+   * Opens a follow's view, with its new posts marked "new". They count as seen once the
+   * user moves on to another view.
    * @param {UiFollow} f
    */
   function openFollow(f) {
@@ -131,9 +171,20 @@ const Follows = (() => {
       S.ratings = ratings;
       for (const cb of /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll('#ratings input')])) cb.checked = ratings[/** @type {Rating} */ (cb.dataset.r)];
       S.tagStates = tags;
+      // Known to be an artist, so the star shows it as followed straight away.
+      if (f.kind === 'artist') S.cats.set(f.query, 'artist');
       setSource({ type: 'latest' }, { keepTags: true, newIds });
     }
-    if (f.newCount) e6.follows.seen(f.id).then(refresh).catch(() => { /* still counted as new */ });
+    // Set after setSource, which ends the previous follow's visit.
+    viewing = f.newIds.length ? { id: f.id, ids: [...f.newIds] } : null;
+  }
+
+  /** Called when the view changes: the follow just left has had its new posts seen. */
+  function leaving() {
+    if (!viewing) return;
+    const v = viewing;
+    viewing = null;
+    e6.follows.seen(v.id, v.ids).then(refresh).catch(() => { /* still counted as new */ });
   }
 
   // ---------- the panel ----------
@@ -146,12 +197,16 @@ const Follows = (() => {
       checkBtn.disabled = true;
       try {
         const r = await e6.follows.checkNow();
-        const parts = [`Checked ${r.checked}`];
-        if (r.skipped) parts.push(`${r.skipped} checked recently`);
-        if (r.failed) parts.push(`${r.failed} failed`);
-        toast(`${parts.join(', ')}. ${r.found ? `${r.found} new post${r.found === 1 ? '' : 's'}.` : 'Nothing new.'}${r.stopped ? ` Stopped early: ${r.stopped}; the rest are checked later.` : ''}`, r.stopped ? 'err' : 'ok', 7000);
+        if (r.stopped && !r.checked && !r.failed) toast(`Not checked: ${r.stopped}.`, 'err', 7000);
+        else if (!r.checked && !r.failed && r.skipped) toast('Everything was checked in the last 10 minutes. Nothing new.', 'ok');
+        else {
+          const parts = [`Checked ${r.checked}`];
+          if (r.skipped) parts.push(`${r.skipped} checked recently`);
+          if (r.failed) parts.push(`${r.failed} failed`);
+          toast(`${parts.join(', ')}. ${r.found ? `${r.found} new post${r.found === 1 ? '' : 's'}.` : 'Nothing new.'}${r.stopped ? ` Stopped early: ${r.stopped}; the rest are checked later.` : ''}`, r.stopped ? 'err' : 'ok', 7000);
+        }
       } catch (e) { toast('Check failed: ' + errText(e), 'err'); }
-      checkBtn.disabled = false;
+      finally { checkBtn.disabled = false; }
       await refresh();
     };
 
@@ -171,17 +226,17 @@ const Follows = (() => {
           catch (e) { auto.checked = !auto.checked; toast(errText(e), 'err'); }
         };
         const x = h('button', { class: 'unfollow', title: `Stop following ${f.label}` }, '×');
-        x.onclick = async (e) => {
+        x.onclick = (e) => {
           e.stopPropagation();
-          try { await e6.follows.remove(f.id); await refresh(); } catch (err) { toast(errText(err), 'err'); }
+          unfollow(f).catch((err) => toast(errText(err), 'err'));
         };
-        return h('div', { class: 'it', title: 'Show its posts. New ones are marked "new".', onclick: () => { Dialogs.close(); openFollow(f); } },
+        return h('div', { class: 'it', title: 'Show its posts. New ones are marked "new", and count as seen once you move on.', onclick: () => { Dialogs.close(); openFollow(f); } },
           h('span', { class: 'small kind' }, KIND[f.kind]),
           h('span', { class: 'label' }, f.label),
-          f.newCount ? h('span', { class: 'newcount' }, `${f.newCount > 299 ? '300+' : f.newCount} new`) : null,
+          f.newCount ? h('span', { class: 'newcount', title: f.newCount >= 300 ? 'At least 300 new; only the newest 300 are kept.' : '' }, `${f.newCount >= 300 ? '300+' : f.newCount} new`) : null,
           h('span', { class: 'grow' }),
           h('span', { class: 'small' + (f.lastError ? ' err' : ''), title: f.lastError || '' }, f.lastError ? 'last check failed' : ago(f.lastChecked)),
-          h('label', { class: 'small', title: 'Save new posts automatically into the matching save folder (your blacklist still applies)', onclick: (/** @type {Event} */ e) => e.stopPropagation() }, auto, ' Auto-save'),
+          h('label', { class: 'small', title: `Save new posts automatically into ${f.saveTo}. Your blacklist and default ratings still apply.`, onclick: (/** @type {Event} */ e) => e.stopPropagation() }, auto, ' Auto-save'),
           x);
       }));
     };
@@ -190,15 +245,28 @@ const Follows = (() => {
     Dialogs.show('Following', [note, listEl], [checkBtn, h('button', { class: 'accent', onclick: () => Dialogs.close() }, 'Close')], { wide: true, onClose: () => { redraw = null; } });
   }
 
+  /** @param {FollowStatus} s */
+  function onStatus(s) {
+    status = s;
+    if (s.notice && s.notice.at > lastNotice) {
+      lastNotice = s.notice.at;
+      toast(s.notice.text, s.notice.kind, 7000);
+    }
+    paintStatus();
+    if (redraw) redraw();
+  }
+
   function setup() {
     $('#followBtn').onclick = toggleStar;
     $('#followingBtn').onclick = panel;
     $('#stFollow').onclick = panel;
-    e6.follows.onStatus((s) => { status = s; paintStatus(); if (redraw) redraw(); });
+    e6.follows.onStatus(onStatus);
     e6.follows.onChanged(() => { refresh(); });
-    e6.follows.status().then((s) => { status = s; paintStatus(); }).catch(() => { /* shown on the next update */ });
+    e6.follows.status().then((s) => { status = s; lastNotice = s.notice?.at || 0; paintStatus(); }).catch(() => { /* shown on the next update */ });
+    // Leaving the app counts as leaving the view.
+    window.addEventListener('beforeunload', leaving);
     refresh();
   }
 
-  return { setup, refreshStar, panel };
+  return { setup, refreshStar, panel, leaving };
 })();

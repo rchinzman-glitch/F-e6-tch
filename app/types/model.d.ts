@@ -155,7 +155,11 @@ interface SearchOptions {
   limit?: number;
   prio?: number;
   ttlMs?: number;
-  /** Skip the cache (follow checks). */
+}
+
+/** Search options only the main process uses (follow checks). */
+interface ApiSearchOptions extends SearchOptions {
+  /** Skip the cache. */
   fresh?: boolean;
   /** 1 to 4; follow checks use 1 so a 429 stops the round at once. */
   maxTries?: number;
@@ -206,6 +210,10 @@ interface SaveProgress {
   total?: number;
   folder?: string;
   message?: string;
+  /** File size, on 'saved'. */
+  bytes?: number;
+  /** The ref the window gave save:run, so a dialog can follow its own save. */
+  ref?: string;
 }
 
 interface SaveSummary { saved: number; already: number; noUrl: number; failed: number; folders: string[] }
@@ -260,7 +268,10 @@ interface Follow {
 }
 
 /** A follow as the window sees it. */
-type UiFollow = Omit<Follow, 'knownIds'>;
+type UiFollow = Omit<Follow, 'knownIds'> & {
+  /** The folder auto-save puts new posts in. */
+  saveTo: string;
+};
 
 /** What the window sends to follow the current view. */
 interface NewFollow {
@@ -272,7 +283,12 @@ interface NewFollow {
   lastSeenId?: number;
   /** Post ids on screen (sets, favorites). */
   knownIds?: number[];
+  /** Only when following again after Undo. */
+  autoSave?: boolean;
 }
+
+/** A message about auto-saves, shown once as a toast. */
+interface FollowNotice { text: string; kind: 'ok' | 'err'; at: number }
 
 interface FollowStatus {
   newTotal: number;
@@ -281,6 +297,7 @@ interface FollowStatus {
   /** Auto-save progress for the status bar, or ''. */
   saving: string;
   lastRound: number;
+  notice: FollowNotice | null;
 }
 
 interface FollowRoundResult {
@@ -296,3 +313,30 @@ interface FollowRoundResult {
 
 /** One blacklist line: all of `all`, none of `none`, and at least one of `any` (if given). */
 interface BlacklistRule { all: string[]; none: string[]; any: string[] }
+
+// ---------- jobs (main/jobs.js) ----------
+
+type JobKind = 'save' | 'autosave' | 'compact' | 'repair' | 'check' | 'cbz';
+type JobState = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+
+interface JobFailure { id: number | null; reason: string }
+
+interface JobInfo {
+  id: number;
+  kind: JobKind;
+  label: string;
+  /** net: downloads, one at a time; local: disk work, alongside one download. */
+  lane: 'net' | 'local';
+  total: number;
+  done: number;
+  /** The first 200 failures. */
+  failed: JobFailure[];
+  failedCount: number;
+  bytes: number;
+  startedAt: number;
+  finishedAt: number;
+  state: JobState;
+  /** Why the whole job failed, if it did. */
+  error: string;
+  canRetry: boolean;
+}

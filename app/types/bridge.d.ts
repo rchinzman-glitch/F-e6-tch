@@ -32,14 +32,15 @@ interface E6Bridge {
     saved(ids: number[]): Promise<number[]>;
     posts(filter: LibraryFilter): Promise<Post[]>;
     targets(): Promise<LibraryTarget[]>;
-    save(ids: number[], dest: SaveDest): Promise<SaveSummary>;
+    /** Runs as a job; resolves when it ends (null if cancelled before it started). */
+    save(ids: number[], dest: SaveDest, ref?: string): Promise<SaveSummary | null>;
     onProgress: Subscribe<SaveProgress>;
     onChanged: Subscribe<{ count: number }>;
   };
   compact: {
     plan(): Promise<CompactPlanItem[]>;
     tools(): Promise<CompactTools>;
-    run(folders: string[], opts: CompactOptions): Promise<CompactResult[]>;
+    run(folders: string[], opts: CompactOptions): Promise<CompactResult[] | null>;
     onProgress: Subscribe<CompactProgress>;
   };
   reverse: {
@@ -55,11 +56,20 @@ interface E6Bridge {
     add(f: NewFollow): Promise<UiFollow>;
     remove(id: string): Promise<void>;
     setAutoSave(id: string, on: boolean): Promise<UiFollow | null>;
-    /** The follow was opened: its new posts count as seen. */
-    seen(id: string): Promise<void>;
+    /** These new posts were seen (the user left the follow's view). */
+    seen(id: string, ids: number[]): Promise<void>;
     checkNow(): Promise<FollowRoundResult>;
     onStatus: Subscribe<FollowStatus>;
     onChanged: Subscribe<null>;
+  };
+  jobs: {
+    list(): Promise<JobInfo[]>;
+    cancel(id: number): Promise<void>;
+    moveUp(id: number): Promise<void>;
+    /** Queues the failures again as a new job; gives its id. */
+    retry(id: number): Promise<number | null>;
+    clear(): Promise<void>;
+    onChanged: Subscribe<JobInfo[]>;
   };
   cache: {
     stats(): Promise<CacheStats>;

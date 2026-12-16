@@ -177,9 +177,10 @@ async function firstArtist(post) {
  * @param {number[]} idList
  * @param {SaveDest} dest
  * @param {(evt: SaveProgress) => void} [progress]
+ * @param {{ cancelled?: () => boolean }} [opts]  cancelled: stop after the current file
  * @returns {Promise<SaveSummary>}
  */
-async function savePosts(idList, dest, progress = () => { /* no listener */ }) {
+async function savePosts(idList, dest, progress = () => { /* no listener */ }, { cancelled = () => false } = {}) {
   const s = settings.get();
   const ids = [...new Set((Array.isArray(idList) ? idList : []).map(Number))];
 
@@ -231,6 +232,7 @@ async function savePosts(idList, dest, progress = () => { /* no listener */ }) {
   const poolOrder = pool ? pool.order : null;
 
   for (const g of groups.values()) {
+    if (cancelled()) break;
     // Compact on the same folder waits for this group (and the other way round).
     await withLock(folderLockKey(g.folder), () => saveGroup(g));
   }
@@ -248,19 +250,31 @@ async function savePosts(idList, dest, progress = () => { /* no listener */ }) {
     /** @type {Map<number, RawPost>} */
     const merged = new Map();
     for (const p of existing) if (p && p.id) merged.set(p.id, p);
+    const listedBefore = new Set(merged.keys());
     for (const r of g.posts) merged.set(r.id, r);
-    const list = [...merged.values()];
-    if (poolOrder && poolOrder.length) {
-      const rank = new Map(poolOrder.map((id, i) => [id, i]));
-      list.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9) || a.id - b.id);
-    } else list.sort((a, b) => b.id - a.id);
-    await writeJsonAtomic(pfile, list);
+    /** @param {Map<number, RawPost>} m */
+    const writeList = async (m) => {
+      const list = [...m.values()];
+      if (poolOrder && poolOrder.length) {
+        const rank = new Map(poolOrder.map((id, i) => [id, i]));
+        list.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9) || a.id - b.id);
+      } else list.sort((a, b) => b.id - a.id);
+      await writeJsonAtomic(pfile, list);
+      return list;
+    };
+    const list = await writeList(merged);
 
     // Pool folders number files in pool order, like Get-E6 -Pool.
     const width = poolOrder ? Math.max(3, String(poolOrder.length || list.length).length) : 0;
     const rank = poolOrder ? new Map(poolOrder.map((id, i) => [id, i])) : null;
 
-    for (const raw of g.posts) {
+    for (const [i, raw] of g.posts.entries()) {
+      if (cancelled()) {
+        // Cancelled: _posts.json lists only what was there before or got saved.
+        for (const r of g.posts.slice(i)) if (!listedBefore.has(r.id)) merged.delete(r.id);
+        await writeList(merged);
+        return;
+      }
       const evtBase = { id: raw.id, done: ++done, total, folder: g.label };
       const n = api.normalizePost(raw);
       if (!n) { summary.failed++; progress({ ...evtBase, state: 'failed', message: 'unreadable post' }); continue; }
@@ -297,7 +311,7 @@ async function savePosts(idList, dest, progress = () => { /* no listener */ }) {
         const rec = { id: n.id, md5: n.md5 ?? null, category: g.label.split('/')[0], target: path.basename(g.folder), folder: g.folder, file: destFile, ext: n.ext };
         byId.set(n.id, rec); if (n.md5) byMd5.set(n.md5, rec);
         summary.saved++;
-        progress({ ...evt, state: 'saved' });
+        progress({ ...evt, state: 'saved', bytes: (await fsp.stat(destFile)).size });
       } catch (e) {
         summary.failed++;
         progress({ ...evt, state: 'failed', message: errorMessage(e) });
@@ -348,4 +362,32 @@ async function download(url, file, expectSize) {
   }, 4, (attempt) => 2000 * 2 ** (attempt - 1));
 }
 
-module.exports = { scan, listTargets, lookupId, lookupMd5, savedIds, savePosts, libraryPosts, scanFolder };
+/** @param {SaveDest} dest */
+function destLabel(dest) {
+  return dest.mode === 'byArtist' ? 'artist folders' : `${dest.category}/${safeName(String(dest.name || ''))}`;
+}
+
+/**
+ * A save as a job for the job manager (main/jobs.js), with Retry failed.
+ * @param {number[]} ids
+ * @param {SaveDest} dest
+ * @param {{ kind?: JobKind, label?: string, onEvent?: (evt: SaveProgress) => void, skip?: (id: number) => boolean }} [opts]
+ * @returns {import('./jobs').JobSpec}
+ */
+function saveJob(ids, dest, { kind = 'save', label, onEvent = () => { /* no listener */ } } = {}) {
+  return {
+    kind,
+    lane: 'net',
+    label: label || `Save ${ids.length} post${ids.length === 1 ? '' : 's'} to ${destLabel(dest)}`,
+    total: ids.length,
+    run: (ctx) => savePosts(ids, dest, (evt) => {
+      onEvent(evt);
+      if (evt.done !== undefined) ctx.progress(evt.done, evt.total);
+      if (evt.state === 'saved' && evt.bytes) ctx.addBytes(evt.bytes);
+      if (evt.state === 'failed' || evt.state === 'nourl') ctx.fail(evt.id, evt.message || evt.state);
+    }, { cancelled: ctx.cancelled }),
+    retry: (failed) => (failed.length ? saveJob(failed, dest, { kind, label: `Retry ${failed.length} failed: ${destLabel(dest)}` }) : null),
+  };
+}
+
+module.exports = { scan, listTargets, lookupId, lookupMd5, savedIds, savePosts, saveJob, libraryPosts, scanFolder };

@@ -14,6 +14,7 @@ const compact = require('./compact');
 const sevenzip = require('./sevenzip');
 const profile = require('./profile');
 const follows = require('./follows');
+const jobs = require('./jobs');
 
 // A separate profile (settings + cache) can be used for testing: F_E6_TCH_PROFILE=<folder>
 // (E6_DESKTOP_PROFILE still works). Otherwise always %APPDATA%\F-e6-tch, so the dev build
@@ -55,6 +56,17 @@ function createWindow() {
   win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); openExternal(url); });
   win.webContents.on('will-redirect', (e) => e.preventDefault());
   if (process.argv.includes('--devtools')) win.webContents.openDevTools({ mode: 'detach' });
+  // Closing with jobs running: ask first. A save stops between files, so nothing is half-written.
+  win.on('close', (e) => {
+    const n = jobs.active();
+    if (!n || !win) return;
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'question', buttons: ['Quit anyway', 'Keep running'], defaultId: 1, cancelId: 1,
+      message: `${n} job${n === 1 ? ' is' : 's are'} running. Quit anyway?`,
+      detail: 'Files already saved stay saved. Anything not saved yet is left for next time.',
+    });
+    if (choice !== 0) e.preventDefault();
+  });
 }
 
 /** @param {unknown} url */
@@ -164,10 +176,31 @@ function registerIpc() {
   handle('library:saved', (ids) => library.savedIds(ids));
   handle('library:posts', (filter) => library.libraryPosts(filter));
   handle('library:targets', () => library.listTargets());
-  handle('save:run', (ids, dest) => library.savePosts(ids, dest, (evt) => send('save:progress', evt)));
+  // A save from the window runs as a job; its progress events carry the window's ref so
+  // the save dialog can follow just its own save.
+  handle('save:run', (ids, dest, ref) => {
+    const list = Array.isArray(ids) ? ids.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0) : [];
+    const tag = typeof ref === 'string' ? ref.slice(0, 40) : '';
+    return jobs.submit(library.saveJob(list, /** @type {SaveDest} */ (dest), { onEvent: (evt) => send('save:progress', { ...evt, ref: tag }) })).promise;
+  });
 
   handle('compact:plan', () => compact.plan());
-  handle('compact:run', (folders, opts) => compact.compact(folders, opts || {}, (evt) => send('compact:progress', evt)));
+  handle('compact:run', (folders, opts) => {
+    const n = Array.isArray(folders) ? folders.length : 0;
+    return jobs.submit({
+      kind: 'compact', lane: 'local', label: `Compact ${n} folder${n === 1 ? '' : 's'}`, total: n,
+      run: (ctx) => compact.compact(folders, opts || {}, (evt) => {
+        send('compact:progress', evt);
+        if (evt.stage === 'error') ctx.fail(null, `${evt.folder}: ${evt.message}`);
+      }, { cancelled: ctx.cancelled, done: (i, total) => ctx.progress(i, total) }),
+    }).promise;
+  });
+
+  handle('jobs:list', () => jobs.list());
+  handle('jobs:cancel', (id) => jobs.cancel(id));
+  handle('jobs:moveUp', (id) => jobs.moveUp(id));
+  handle('jobs:retry', (id) => jobs.retryFailed(id));
+  handle('jobs:clear', () => jobs.clearFinished());
   handle('compact:tools', () => compact.tools());
 
   handle('reverse:pick', async () => {
@@ -205,7 +238,7 @@ function registerIpc() {
   handle('follows:add', (f) => follows.add(f));
   handle('follows:remove', (id) => follows.remove(id));
   handle('follows:autoSave', (id, on) => follows.setAutoSave(id, on));
-  handle('follows:seen', (id) => follows.markSeen(id));
+  handle('follows:seen', (id, ids) => follows.markSeen(id, ids));
   handle('follows:checkNow', () => follows.checkNow());
 
   handle('cache:stats', () => cache.stats());
@@ -220,6 +253,7 @@ function registerIpc() {
   handle('app:info', () => ({ userAgent: api.userAgent(), version: app.getVersion(), userData: app.getPath('userData'), keyStorage: settings.keyStorage(), platform: process.platform }));
 
   api.onStatus((s) => send('api:status', s));
+  jobs.setListener((list) => send('jobs:changed', list));
 }
 
 app.whenReady().then(async () => {

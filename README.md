@@ -57,6 +57,7 @@ The full walkthrough, with screenshots, is in the **[user guide](docs/USER_GUIDE
 | Grouping | Group what's on screen by pool, artist, character, copyright, species or rating |
 | Save offline | Save one post or a selection into Artist / Tag / Pool / Favorites / Set folders, MD5-checked, tags in `_posts.json` |
 | Blacklist | Empty until you fill it in; e621 syntax |
+| Jobs | Saves, auto-saves and Compact in one list: progress, speed, time left, Cancel, Move up, Retry failed; downloads run one at a time |
 | Library | Browse what you've saved, offline, including archived posts |
 | Following | Follow an artist, search, pool, set or favorites; checked every few hours (one request each); new posts badged; optional auto-save per follow |
 | Browse mode | Start from a post or tags; shows posts with any tag in the mix; every N posts add a related tag; **drift** sets how far afield it goes |

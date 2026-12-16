@@ -117,6 +117,17 @@ Choose where the posts go:
 Files are named the same way as the PowerShell downloader: `<post id>.<ext>`, and pool pages as `001_<post id>.<ext>` in reading order. Each file is checked against e621's MD5 before it's kept. The tags and post details are merged into the folder's `_posts.json`. Posts already in the folder are skipped. **Run in background** closes the window while saving carries on, with progress in the status bar.
 
 
+### Jobs
+
+Saves, auto-saves from Following and Compact run as jobs. **Jobs (n)** at the right of the status bar opens the list, with a progress bar, a count, the speed and the time left for each.
+
+- Jobs that download wait their turn and run one at a time, so several saves never compete for e621. Compact works on your disk, so it can run alongside one save.
+- **Run in background** in the Save and Compact dialogs just closes the dialog; the job carries on in the list.
+- **Cancel** stops a running job after the file it's on, and keeps the folder tidy: `_posts.json` lists only what was actually saved. A waiting job is dropped without starting.
+- **Move up** puts a waiting job ahead of the one before it.
+- Failed posts are listed with the reason; click a post number to open it. **Retry failed** tries only those again, as a new job.
+- **Clear finished** tidies the list. Jobs aren't kept after the app closes, and closing the app while one runs asks first.
+
 ## Library
 
 
@@ -126,13 +137,14 @@ Files are named the same way as the PowerShell downloader: `<post id>.<ext>`, an
 
 Follow an artist, a search, a pool, a set or someone's favorites to hear about new posts without looking.
 
-- Open what you want to follow, then click **☆ Follow** above the grid. Click **★ Following** to stop.
+- Open what you want to follow, then click **☆ Follow** above the grid. Click **★ Following** to stop (the message that follows has **Undo**).
+- A search is followed without its `order:` terms (such as `order:score`), because new posts are always checked newest first. An artist with a rating unticked is followed as a search.
 - The **Following** button in the top bar lists everything you follow, with a count of new posts, when each was last checked, and an **×** to unfollow. You can follow up to 200 things.
-- Click one to open it. Its new posts carry an orange **new** badge, and they count as seen from then on.
+- Click one to open it. Its new posts carry an orange **new** badge, and count as seen once you move on to something else.
 - The status bar shows "N new in Following" while there are some; click it to open the list.
 - The app checks 30 seconds after it starts and then every 4 hours while it's open (change it under **Settings → Following**). **Check now** checks straight away, leaving out anything checked in the last 10 minutes.
-- Each follow costs one request, sent in the same queue as everything else, so 60 follows take about a minute. If e621 is busy or down, checking stops and picks up the rest next time.
-- **Auto-save** (off unless you tick it, per follow) saves new posts as they're found into the matching save folder: Artist\<name>, Pool\<id> - <name> (numbered in reading order), Set\<name>, Favorites\<user> or Tag\<search>. Your blacklist still applies. Nothing downloads for follows without it.
+- Each follow costs one request, sent in the same queue as everything else, so 60 follows take about a minute. When more than 75 posts are new, it fetches up to 300 a round, oldest first. If e621 asks the app to slow down or is down, checking stops, everything pauses briefly, and the rest are checked next time (Check now waits 5 minutes).
+- **Auto-save** (off unless you tick it, per follow) saves new posts as they're found into the matching save folder: Artist\<name>, Pool\<id> - <name> (numbered in reading order), Set\<name>, Favorites\<user> or Tag\<search>. Your blacklist still applies, and so do the ratings ticked under **Settings → Default ratings**. Up to 100 posts per follow are saved each round; the rest stay marked new. Saves show under **Jobs**. Nothing downloads for follows without auto-save.
 - Sets and favorites are compared with the newest 75 posts in them, so a post added far down the list (an old post favorited, say) isn't spotted.
 
 ## Browse mode

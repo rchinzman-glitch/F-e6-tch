@@ -1,23 +1,30 @@
 'use strict';
 // Following: artists, searches, pools, sets and favorites the user follows, checked for
-// new posts at start (after a short wait) and then every few hours.
+// new posts 30 seconds after start and then every few hours.
 //
-// Each check is one low-priority request through api.js's queue, so a round of 60 follows
-// takes about a minute at the default spacing and never goes faster than the queue allows.
-// A round stops at the first sign e621 is busy or unreachable (429, 5xx, network) and the
-// rest are checked next time. Nothing downloads unless a follow has auto-save on.
+// A check is one low-priority request through api.js's queue (a few more only when more
+// than a page of posts is new), so a round of 60 follows takes about a minute at the
+// default spacing and never goes faster than the queue allows. A round stops when e621
+// says to slow down, has a server error or can't be reached; the rest are checked next
+// time. Nothing downloads unless a follow has auto-save on.
 
+const path = require('path');
 const settings = require('./settings');
 const api = require('./api');
 const library = require('./library');
+const jobs = require('./jobs');
 const blacklist = require('./blacklist');
-const { HttpError, errorMessage } = require('./util');
+const { HttpError, errorMessage, safeName } = require('./util');
 
 const START_DELAY_MS = 30e3;
-const TICK_MS = 10 * 60e3;          // how often due follows are looked for
+const TICK_MS = 10 * 60e3;           // how often due follows are looked for
 const CHECK_NOW_SKIP_MS = 10 * 60e3; // Check now leaves follows checked this recently
+const STOPPED_COOLDOWN_MS = 5 * 60e3; // after a round e621 stopped, Check now waits this long
+const NOTICE_MS = 10e3;              // how long an auto-save message stays in the status bar
 const MAX_IDS = 300;
 const PAGE = 75;
+const MAX_PAGES = 4;                 // per follow per round: up to 300 new posts
+const MAX_AUTOSAVE = 100;            // per follow per round
 const PRIO = 3;                      // after everything the window asks for
 
 /** @type {(s: FollowStatus) => void} */
@@ -29,33 +36,71 @@ let running = null;
 /** @type {{ done: number, total: number } | null} */
 let progress = null;
 let saving = '';
+/** @type {FollowNotice | null} */
+let notice = null;
 let lastRound = 0;
-/** @type {NodeJS.Timeout[]} */
-const timers = [];
+let stoppedUntil = 0;
+/** @type {NodeJS.Timeout | null} */
+let startTimer = null;
+/** @type {NodeJS.Timeout | null} */
+let tickTimer = null;
+/** @type {NodeJS.Timeout | null} */
+let clearTimer = null;
 
 // ---------- the list ----------
+
+/**
+ * The folder auto-saves go to: the one the user picked, else the category folder for the
+ * follow's kind (pools keep reading-order numbering).
+ * @param {Follow} f
+ * @returns {SaveDest & { mode: 'folder' }}
+ */
+function destFor(f) {
+  if (f.saveTarget) return { mode: 'folder', ...f.saveTarget };
+  switch (f.kind) {
+    case 'artist': return { mode: 'folder', category: 'Artist', name: f.query };
+    case 'pool': return { mode: 'folder', category: 'Pool', name: `${f.query} - ${f.name}`.replace(/ - $/, ''), poolId: Number(f.query) };
+    case 'set': return { mode: 'folder', category: 'Set', name: f.query };
+    case 'fav': return { mode: 'folder', category: 'Favorites', name: f.query };
+    default: return { mode: 'folder', category: 'Tag', name: f.query };
+  }
+}
 
 /** @param {Follow} f @returns {UiFollow} */
 function forUi(f) {
   /** @type {Partial<Follow>} */
   const out = { ...f };
   delete out.knownIds;
-  return /** @type {UiFollow} */ (out);
+  const d = destFor(f);
+  const root = settings.get().saveRoots[d.category] || '';
+  return { .../** @type {Omit<Follow, 'knownIds'>} */ (out), saveTo: root ? path.join(root, safeName(d.name)) : `${d.category}/${d.name}` };
 }
 
 /** @returns {UiFollow[]} */
 function list() { return settings.get().follows.map(forUi); }
 
+/** @returns {FollowStatus} */
 function status() {
-  /** @type {FollowStatus} */
-  const s = { newTotal: settings.get().follows.reduce((a, f) => a + f.newCount, 0), checking: progress, saving, lastRound };
-  return s;
+  return { newTotal: settings.get().follows.reduce((a, f) => a + f.newCount, 0), checking: progress, saving, lastRound, notice };
 }
 function emit() { try { onStatus(status()); } catch { /* the window may be gone */ } }
 
 /**
- * Changes one follow in place and saves. Synchronous, so a check round and the window
- * can't overwrite each other's changes.
+ * Shows a message about auto-saves: a toast in the window, and the status bar for a while.
+ * @param {string} text
+ * @param {'ok' | 'err'} kind
+ */
+function announce(text, kind) {
+  saving = text;
+  notice = { text, kind, at: Date.now() };
+  emit();
+  if (clearTimer) clearTimeout(clearTimer);
+  clearTimer = setTimeout(() => { if (saving === text) { saving = ''; emit(); } }, NOTICE_MS);
+}
+
+/**
+ * Changes one follow. Synchronous, so a check round and the window can't overwrite each
+ * other's changes. The settings file is written a moment later, once for many changes.
  * @param {string} id
  * @param {(f: Follow) => Follow | null} fn  null removes the follow
  * @returns {Follow | null}
@@ -79,13 +124,16 @@ function mutate(id, fn) {
 function add(raw) {
   const r = /** @type {Partial<NewFollow>} */ (raw && typeof raw === 'object' ? raw : {});
   const f = settings.normalizeFollow({
-    kind: r.kind, query: r.query, label: r.label, name: r.name,
+    kind: r.kind, query: r.query, label: r.label, name: r.name, autoSave: r.autoSave,
     lastSeenId: r.lastSeenId, knownIds: r.knownIds, lastChecked: Date.now(),
   });
   if (!f) throw new Error('This view can\'t be followed');
   const all = settings.get().follows;
-  const old = all.find((x) => x.id === f.id);
-  if (old) return forUi(/** @type {Follow} */ (mutate(f.id, (x) => ({ ...x, label: f.label, name: f.name || x.name }))));
+  if (all.some((x) => x.id === f.id)) {
+    const updated = mutate(f.id, (x) => ({ ...x, label: f.label, name: f.name || x.name }));
+    onChanged();
+    return forUi(/** @type {Follow} */ (updated));
+  }
   if (all.length >= settings.MAX_FOLLOWS) throw new Error(`You can follow up to ${settings.MAX_FOLLOWS} things. Unfollow something first.`);
   settings.setFollows([...all, f]);
   onChanged(); emit();
@@ -109,11 +157,17 @@ function setAutoSave(id, on) {
 }
 
 /**
- * The user opened the follow: its new posts are now seen.
+ * The user has seen these new posts (they left the follow's view after opening it).
+ * Posts found since then stay new.
  * @param {unknown} id
+ * @param {unknown} ids
  */
-function markSeen(id) {
-  mutate(String(id), (x) => ({ ...x, lastSeenId: Math.max(x.lastSeenId, ...x.newIds), newIds: [], newCount: 0 }));
+function markSeen(id, ids) {
+  const seen = new Set(Array.isArray(ids) ? ids.map(Number) : []);
+  mutate(String(id), (x) => {
+    const newIds = x.newIds.filter((n) => !seen.has(n));
+    return { ...x, newIds, newCount: newIds.length };
+  });
   onChanged(); emit();
 }
 
@@ -129,82 +183,92 @@ function searchFor(f) {
   }
 }
 
-/**
- * The folder auto-saves go to: the one the user picked, else the category folder for the
- * follow's kind (pools keep reading-order numbering).
- * @param {Follow} f
- * @returns {SaveDest}
- */
-function destFor(f) {
-  if (f.saveTarget) return { mode: 'folder', ...f.saveTarget };
-  switch (f.kind) {
-    case 'artist': return { mode: 'folder', category: 'Artist', name: f.query };
-    case 'pool': return { mode: 'folder', category: 'Pool', name: `${f.query} - ${f.name}`.replace(/ - $/, ''), poolId: Number(f.query) };
-    case 'set': return { mode: 'folder', category: 'Set', name: f.query };
-    case 'fav': return { mode: 'folder', category: 'Favorites', name: f.query };
-    default: return { mode: 'folder', category: 'Tag', name: f.query };
-  }
-}
-
-/**
- * Checks one follow with one request. Throws only when the round should stop.
- * @param {Follow} f
- * @returns {Promise<Post[]>} the new posts, newest first
- */
-async function checkOne(f) {
-  const byId = f.kind === 'artist' || f.kind === 'tag' || f.kind === 'pool';
-  const tags = searchFor(f) + (byId && f.lastSeenId ? ` id:>${f.lastSeenId}` : '');
-  const posts = await api.searchPosts({ tags, limit: PAGE, prio: PRIO, fresh: true, maxTries: 1 });
-  posts.sort((a, b) => b.id - a.id);
-  /** @type {Post[]} */
-  let found;
-  if (byId) {
-    // The first check of a follow made without a starting point only sets one.
-    found = f.lastSeenId ? posts : [];
-    const top = posts[0]?.id || 0;
-    mutate(f.id, (x) => ({ ...x, lastSeenId: Math.max(x.lastSeenId, top), ...withNew(x, found) }));
-  } else {
-    const known = new Set(f.knownIds);
-    // Likewise, a set or favorites list with nothing known yet starts from what's there.
-    found = known.size ? posts.filter((p) => !known.has(p.id)) : [];
-    const ids = posts.map((p) => p.id);
-    mutate(f.id, (x) => ({ ...x, knownIds: [...new Set([...ids, ...x.knownIds])].slice(0, MAX_IDS), ...withNew(x, found) }));
-  }
-  return found;
-}
-
-/**
- * @param {Follow} x
- * @param {Post[]} found
- */
+/** @param {Follow} x @param {Post[]} found */
 function withNew(x, found) {
   const newIds = [...new Set([...found.map((p) => p.id), ...x.newIds])].sort((a, b) => b - a).slice(0, MAX_IDS);
   return { newIds, newCount: newIds.length, lastChecked: Date.now(), lastError: '' };
 }
 
-/** @param {unknown} e */
-const stopsRound = (e) => e instanceof HttpError && (e.status === 0 || e.status === 429 || e.status >= 500);
+/**
+ * Checks one follow. Artists, searches and pools page forward from the last post seen
+ * (oldest first), so a burst of new posts is never cut to the top 75; sets and
+ * favorites compare their newest page with the posts already known. Throws only when
+ * the round should stop.
+ * @param {Follow} f
+ * @returns {Promise<Post[]>} the new posts, newest first
+ */
+async function checkOne(f) {
+  /** @param {string | undefined} page */
+  const fetchPage = (page) => api.searchPosts({ tags: searchFor(f), page, limit: PAGE, prio: PRIO, fresh: true, maxTries: 1 });
+  if (f.kind === 'set' || f.kind === 'fav') {
+    const posts = await fetchPage(undefined);
+    const known = new Set(f.knownIds);
+    // With nothing known yet, this check only sets the starting point.
+    const found = known.size ? posts.filter((p) => !known.has(p.id)).sort((a, b) => b.id - a.id) : [];
+    const ids = posts.map((p) => p.id).sort((a, b) => b - a);
+    mutate(f.id, (x) => ({ ...x, knownIds: [...new Set([...ids, ...x.knownIds])].slice(0, MAX_IDS), ...withNew(x, found) }));
+    return found;
+  }
+  if (!f.lastSeenId) {
+    // Followed without a starting point (or by an older version): the newest post becomes it.
+    const posts = await fetchPage(undefined);
+    const top = Math.max(0, ...posts.map((p) => p.id));
+    mutate(f.id, (x) => ({ ...x, lastSeenId: Math.max(x.lastSeenId, top), ...withNew(x, []) }));
+    return [];
+  }
+  /** @type {Post[]} */
+  const found = [];
+  let cursor = f.lastSeenId;
+  for (let n = 0; n < MAX_PAGES; n++) {
+    const posts = await fetchPage(`a${cursor}`);
+    found.push(...posts.filter((p) => p.id > cursor));
+    const top = Math.max(cursor, ...posts.map((p) => p.id));
+    // Saved after every page, so a round stopped halfway keeps what it found.
+    mutate(f.id, (x) => ({ ...x, lastSeenId: Math.max(x.lastSeenId, top), ...withNew(x, found) }));
+    if (posts.length < PAGE || top === cursor) break;
+    cursor = top;
+  }
+  return found.sort((a, b) => b.id - a.id);
+}
 
 /**
- * Saves a follow's new posts (auto-save), minus blacklisted ones.
- * @param {Follow} f
- * @param {Post[]} posts
+ * Whether a failure should end the round: e621 asked to slow down, had a server error, or
+ * couldn't be reached. Anything else (a bad search, a deleted pool) is that follow's alone.
+ * @param {unknown} e
+ * @returns {e is InstanceType<typeof HttpError>}
  */
-async function autoSave(f, posts) {
-  const rules = blacklist.parse(settings.get().blacklist);
-  const ids = posts.filter((p) => !blacklist.matches(rules, p)).map((p) => p.id);
-  if (!ids.length) return;
-  const dest = destFor(f);
+function stopsRound(e) {
+  if (!(e instanceof HttpError)) return false;
+  return e.status === 429 || e.status >= 500 || (e.status === 0 && /^Network error/.test(e.message));
+}
+
+/**
+ * Saves a follow's new posts (auto-save): not blacklisted, not in a rating unticked
+ * under Default ratings, and at most MAX_AUTOSAVE a round.
+ * @param {Follow} f
+ * @param {Post[]} posts newest first
+ */
+async function saveNewPosts(f, posts) {
+  const s = settings.get();
+  const rules = blacklist.parse(s.blacklist);
+  const wanted = posts.filter((p) => s.defaultRatings[p.rating] && !blacklist.matches(rules, p));
+  if (!wanted.length) return;
+  // The oldest first, so what's left over is the newest, still marked new in the list.
+  const ids = wanted.map((p) => p.id).sort((a, b) => a - b).slice(0, MAX_AUTOSAVE);
+  const left = wanted.length - ids.length;
   saving = `Saving ${ids.length} new from ${f.label}…`; emit();
   try {
-    const sum = await library.savePosts(ids, dest, (evt) => {
-      if (evt.total) { saving = `Saving new from ${f.label}: ${evt.done}/${evt.total}`; emit(); }
-    });
-    saving = `Saved ${sum.saved} new from ${f.label}` + (sum.failed ? `, ${sum.failed} failed` : '');
+    const sum = await jobs.submit(library.saveJob(ids, destFor(f), {
+      kind: 'autosave',
+      label: `Auto-save ${ids.length} new from ${f.label}`,
+      onEvent: (evt) => { if (evt.total) { saving = `Saving new from ${f.label}: ${evt.done}/${evt.total}`; emit(); } },
+    })).promise;
+    if (!sum) { saving = ''; emit(); return; }
+    const more = left ? ` ${left} more are waiting; open it to save them.` : '';
+    announce(`Auto-saved ${sum.saved} new post${sum.saved === 1 ? '' : 's'} from ${f.label}.${sum.failed ? ` ${sum.failed} failed (see Jobs).` : ''}${more}`, sum.failed ? 'err' : 'ok');
   } catch (e) {
-    saving = `Auto-save for ${f.label} failed: ${errorMessage(e)}`;
+    announce(`Auto-save for ${f.label} failed: ${errorMessage(e)}`, 'err');
   }
-  emit();
 }
 
 /**
@@ -214,9 +278,10 @@ async function autoSave(f, posts) {
  */
 async function round(minAgeMs) {
   const now = Date.now();
-  const due = settings.get().follows.filter((f) => now - f.lastChecked >= minAgeMs);
+  const all = settings.get().follows;
+  const due = all.filter((f) => now - f.lastChecked >= minAgeMs);
   /** @type {FollowRoundResult} */
-  const res = { checked: 0, skipped: settings.get().follows.length - due.length, failed: 0, found: 0, stopped: null };
+  const res = { checked: 0, skipped: all.length - due.length, failed: 0, found: 0, stopped: null };
   progress = { done: 0, total: due.length }; emit();
   /** @type {Array<[Follow, Post[]]>} */
   const toSave = [];
@@ -232,21 +297,25 @@ async function round(minAgeMs) {
         if (found.length && f.autoSave) toSave.push([f, found]);
       } catch (e) {
         if (stopsRound(e)) {
-          res.stopped = /** @type {InstanceType<typeof HttpError>} */ (e).status === 429 ? 'e621 asked the app to slow down' : `e621 is not answering (${errorMessage(e)})`;
+          res.stopped = e.status === 429 ? 'e621 asked the app to slow down' : `e621 is not answering (${errorMessage(e)})`;
+          // This one waits for its next turn instead of being asked again at once.
+          mutate(f.id, (x) => ({ ...x, lastChecked: Date.now(), lastError: res.stopped || '' }));
+          stoppedUntil = Date.now() + STOPPED_COOLDOWN_MS;
           break;
         }
         // A bad search or a deleted pool or set: note it and go on.
         res.failed++;
         mutate(f.id, (x) => ({ ...x, lastChecked: Date.now(), lastError: errorMessage(e) }));
-        onChanged();
       }
       progress = { done: res.checked + res.failed, total: due.length }; emit();
     }
   } finally {
-    progress = null; lastRound = Date.now(); emit();
+    progress = null; lastRound = Date.now();
+    settings.flush();
+    onChanged(); emit();
   }
   // Saves start after the checks, so downloads never hold the checks up.
-  for (const [f, posts] of toSave) await autoSave(f, posts);
+  for (const [f, posts] of toSave) await saveNewPosts(f, posts);
   return res;
 }
 
@@ -256,14 +325,24 @@ function runRound(minAgeMs) {
   return running;
 }
 
-/** Check now: everything not checked in the last 10 minutes. */
-function checkNow() { return runRound(CHECK_NOW_SKIP_MS); }
+/**
+ * Check now: everything not checked in the last 10 minutes, unless e621 stopped the
+ * last round a moment ago.
+ * @returns {Promise<FollowRoundResult>}
+ */
+async function checkNow() {
+  const wait = stoppedUntil - Date.now();
+  if (!running && wait > 0) {
+    return { checked: 0, skipped: settings.get().follows.length, failed: 0, found: 0, stopped: `e621 stopped the last check; try again in ${Math.ceil(wait / 60e3)} min` };
+  }
+  return runRound(CHECK_NOW_SKIP_MS);
+}
 
 /** The timer: follows due under the interval setting. */
 function tick() {
-  if (!settings.get().follows.length) return;
+  if (!settings.get().follows.length || Date.now() < stoppedUntil) return;
   const every = settings.get().followCheckHours * 3600e3;
-  // A few minutes' slack, so a follow checked just after the last round isn't left a whole cycle.
+  // Some slack, so a follow checked just after the last round isn't left a whole cycle.
   runRound(every - TICK_MS).catch(() => { /* tried again next tick */ });
 }
 
@@ -274,11 +353,16 @@ function start(hooks) {
   onStatus = hooks.status;
   onChanged = hooks.changed;
   // At start, everything not checked in the last 10 minutes; after that, what's due.
-  timers.push(
-    setTimeout(() => { if (settings.get().follows.length) checkNow().catch(() => { /* tried again next tick */ }); }, START_DELAY_MS),
-    setInterval(tick, TICK_MS));
+  startTimer = setTimeout(() => { if (settings.get().follows.length) checkNow().catch(() => { /* tried again next tick */ }); }, START_DELAY_MS);
+  tickTimer = setInterval(tick, TICK_MS);
 }
 
-function stop() { for (const t of timers) clearTimeout(t); timers.length = 0; }
+function stop() {
+  if (startTimer) clearTimeout(startTimer);
+  if (tickTimer) clearInterval(tickTimer);
+  if (clearTimer) clearTimeout(clearTimer);
+  startTimer = tickTimer = clearTimer = null;
+  settings.flush();
+}
 
 module.exports = { start, stop, list, add, remove, setAutoSave, markSeen, checkNow, status, destFor };

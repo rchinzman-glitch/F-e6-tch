@@ -80,7 +80,7 @@ function fullOf(p, original) {
   return media(p.sampleUrl || p.fileUrl);
 }
 
-/** @param {string} msg @param {string} [kind] @param {number} [ms] */
+/** @param {string | Node} msg @param {string} [kind] @param {number} [ms] */
 function toast(msg, kind = '', ms = 4500) {
   const t = h('div', { class: `toast ${kind}` }, msg);
   $('#toasts').append(t);
@@ -168,6 +168,7 @@ function sourceLabel() {
  */
 function setSource(src, { keepTags = false, newIds = new Set() } = {}) {
   if (S.source.type === 'browse' && src.type !== 'browse') Browse.stop();
+  Follows.leaving();
   S.source = src;
   S.newIds = newIds;
   if (!keepTags) S.tagStates.clear();
@@ -712,6 +713,7 @@ async function init() {
   setupViewer();
   setupStatus();
   Follows.setup();
+  Jobs.setup();
 
   $('#grid').addEventListener('click', onGridClick);
   $('#brand').onclick = () => setSource({ type: 'latest' });

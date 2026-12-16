@@ -167,3 +167,24 @@ button.follow.on { color: #ffd257; }
 .follow-list .it .newcount { background: #c2410c; color: #fff; border-radius: 8px; padding: 0 7px; font-size: 11.5px; }
 .follow-list .it .err { color: var(--ex); }
 .follow-list .it button.unfollow { padding: 0 8px; }
+
+/* Jobs */
+.statusbar .jobs-btn { padding: 0 8px; font-size: 12px; line-height: 18px; }
+.statusbar .jobs-btn.busy { border-color: var(--accent); color: var(--text); }
+.drawer { position: fixed; right: 12px; bottom: 34px; width: 440px; max-height: 60vh; overflow-y: auto; z-index: 40; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); padding: 8px 10px; }
+.drawer.hidden { display: none; }
+.drawer-h { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.drawer-h .grow, .job-f .grow { flex: 1; }
+.drawer-h button { padding: 2px 8px; font-size: 12px; }
+.job { border-top: 1px solid var(--line); padding: 6px 0; }
+.job-h { display: flex; gap: 8px; align-items: baseline; }
+.job-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job .progress { margin: 4px 0; }
+.job.failed .progress > div { background: var(--ex); }
+.job.cancelled .progress > div { background: var(--muted); }
+.job-f { display: flex; gap: 6px; align-items: center; }
+.job-f button { padding: 1px 8px; font-size: 11.5px; }
+.job details { font-size: 12px; margin-top: 4px; }
+.job .fails { max-height: 140px; overflow-y: auto; color: var(--muted); }
+
+.toast .toast-btn { margin-left: 8px; padding: 1px 8px; font-size: 12px; }

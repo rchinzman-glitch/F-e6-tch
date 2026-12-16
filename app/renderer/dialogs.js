@@ -176,16 +176,21 @@ const Dialogs = (() => {
       const dest = byArtist.checked ? { mode: 'byArtist' } : { mode: 'folder', category: cat.value, name: name.value.trim(), poolId: cat.value === 'Pool' && d.poolId ? d.poolId : undefined };
       if (dest.mode === 'folder' && !dest.name) { toast('Give the folder a name.', 'err'); return; }
       goBtn.disabled = true; closeBtn.textContent = 'Run in background';
+      closeBtn.title = 'Close this; the save carries on under Jobs in the status bar';
       bar.classList.remove('hidden'); log.classList.remove('hidden');
+      // Other saves may be running too: follow only this one.
+      const ref = `s${Date.now()}${Math.random().toString(36).slice(2, 8)}`;
+      log.append('Queued under Jobs; starts when the saves ahead of it finish.\n');
       const off = e6.library.onProgress((evt) => {
+        if (evt.ref !== ref) return;
         const fill = /** @type {HTMLElement | null} */ (bar.firstElementChild);
         if (evt.total && fill) fill.style.width = `${(100 * (evt.done || 0) / evt.total).toFixed(1)}%`;
-        $('#stJob').textContent = evt.total ? `Saving ${evt.done}/${evt.total}` : '';
         if (evt.state !== 'saved' && evt.state !== 'already') log.append(`#${evt.id}: ${evt.state}${evt.message ? ' (' + evt.message + ')' : ''}\n`);
         if (evt.state === 'saved' || evt.state === 'already') { S.saved.add(evt.id); }
       });
       try {
-        const r = await e6.library.save(ids, dest);
+        const r = await e6.library.save(ids, dest, ref);
+        if (!r) { log.append('Cancelled before it started.\n'); return; }
         log.append(`Done. Saved ${r.saved}, already there ${r.already}${r.noUrl ? `, no file URL ${r.noUrl}` : ''}${r.failed ? `, failed ${r.failed}` : ''}.\n`);
         for (const f of r.folders) log.append(h('a', { href: '#', onclick: (/** @type {Event} */ e) => { e.preventDefault(); e6.shell.openPath(f).catch((er) => toast(errText(er), 'err')); } }, f), '\n');
         toast(`Saved ${r.saved} post${r.saved === 1 ? '' : 's'}${r.already ? ` (${r.already} already there)` : ''}${r.failed ? `, ${r.failed} failed` : ''}.`, r.failed ? 'err' : 'ok');
@@ -195,7 +200,7 @@ const Dialogs = (() => {
         log.append('Error: ' + errText(e) + '\n');
         toast('Save failed: ' + errText(e), 'err', 8000);
       } finally {
-        off(); $('#stJob').textContent = ''; closeBtn.textContent = 'Close'; repaint();
+        off(); closeBtn.textContent = 'Close'; closeBtn.title = ''; repaint();
       }
     };
     show(`Save ${ids.length} post${ids.length > 1 ? 's' : ''} offline`, [
@@ -430,11 +435,13 @@ const Dialogs = (() => {
       const folders = boxes.filter((b) => b.checked).map((b) => b.value);
       if (!folders.length) return;
       if (!confirm(`Compact ${folders.length} folder${folders.length === 1 ? '' : 's'}? The loose files are deleted once the archive checks out. Other apps won't be able to open them until you extract the archive.`)) return;
-      goBtn.disabled = true; $('#dlg').dataset.busy = '1'; closeBtn.disabled = true;
+      goBtn.disabled = true; closeBtn.textContent = 'Run in background';
+      closeBtn.title = 'Close this; Compact carries on under Jobs in the status bar';
       log.classList.remove('hidden');
-      const off = e6.compact.onProgress((evt) => { log.append(`${evt.folder}: ${evt.message}\n`); log.scrollTop = log.scrollHeight; $('#stJob').textContent = `Compacting ${evt.folder}…`; });
+      const off = e6.compact.onProgress((evt) => { log.append(`${evt.folder}: ${evt.message}\n`); log.scrollTop = log.scrollHeight; });
       try {
         const res = await e6.compact.run(folders, { format: /** @type {ArchiveFormat} */ (fmt.value), useJxl: jxlBox.checked });
+        if (!res) { log.append('Cancelled before it started.\n'); return; }
         const ok = res.filter((r) => !r.error).reduce((a, r) => a + (r.packed || 0), 0);
         const savedBytes = res.reduce((a, r) => a + (r.saved || 0), 0);
         const bad = res.filter((r) => r.error);
@@ -442,7 +449,7 @@ const Dialogs = (() => {
         toast(`Compacted ${ok} files.`, bad.length ? 'err' : 'ok');
         refreshLibraryCount();
       } catch (e) { log.append('Error: ' + errText(e) + '\n'); }
-      finally { off(); delete $('#dlg').dataset.busy; closeBtn.disabled = false; closeBtn.textContent = 'Close'; $('#stJob').textContent = ''; }
+      finally { off(); closeBtn.textContent = 'Close'; closeBtn.title = ''; }
     };
   }
 
