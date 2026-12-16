@@ -173,3 +173,22 @@ FunctionEnd
 !macro customInstallMode
   StrCpy $isForceCurrentInstall "1"
 !macroend
+
+; Version 0.1.0 ran as "e6 desktop.exe". The installer's own running-app check only knows
+; the new name, so look for the old one too: files in use can't be replaced.
+!macro customInit
+  Push $0
+  Push $1
+  e6OldAppCheck:
+  nsExec::ExecToStack '"$SYSDIR\cmd.exe" /c "$SYSDIR\tasklist.exe" /FI "IMAGENAME eq e6 desktop.exe" /NH | "$SYSDIR\find.exe" /I "e6 desktop.exe"'
+  Pop $0
+  Pop $1
+  ${If} $0 == 0
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "e6 desktop (the old name of F-e6-tch) is still running.$\r$\n$\r$\nClose it, then choose Retry." /SD IDCANCEL IDRETRY e6OldAppCheck
+    Pop $1
+    Pop $0
+    Quit
+  ${EndIf}
+  Pop $1
+  Pop $0
+!macroend

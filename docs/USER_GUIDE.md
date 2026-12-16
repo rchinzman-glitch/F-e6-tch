@@ -206,7 +206,7 @@ If you upgraded from 0.1.0, the app folder is still `e6 desktop` in place of `F-
 
 ## Questions
 
-- **I used "e6 desktop" before. Where did my settings go?** The app was renamed F-e6-tch in 0.2.0. On its first start it moves your settings, saved API key and cache from the old `e6-desktop` folder to `F-e6-tch`, and saves keep going to the folders set in Settings. On Linux the key may need typing in once more, because the keyring entry is new.
+- **I used "e6 desktop" before. Where did my settings go?** The app was renamed F-e6-tch in 0.2.0. On its first start it moves your settings, saved API key and cache from the old `e6-desktop` folder to `F-e6-tch`, and saves keep going to the folders set in Settings. On Linux the key may need typing in once more, because the keyring entry is new. If an `e6-desktop` folder is still there afterwards (`%APPDATA%\e6-desktop`, or `~/.config/e6-desktop` on Linux), something in it couldn't be moved; once F-e6-tch has started and your settings are there, you can delete it.
 
 - **Why does a thumbnail say "Hidden from guests"?** e621 hides some posts from people who aren't signed in. Add your username and API key in Settings.
 - **Exclude or blacklist?** Excluding a tag (red −) changes the search sent to e621 and only lasts for that search. The blacklist hides posts on your side, all the time, everywhere in the app, including Library and Browse mode.

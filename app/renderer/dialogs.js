@@ -394,9 +394,17 @@ const Dialogs = (() => {
       h('option', { value: '7z', disabled: !tools.sevenZip, selected: tools.defaultFormat === '7z' }, '7z: 7-Zip, maximum compression (smallest)'),
       h('option', { value: 'zip', selected: tools.defaultFormat === 'zip' }, 'zip: fast, opens anywhere'));
     const jxlBox = h('input', { type: 'checkbox', checked: !!tools.jxl, disabled: !tools.jxl });
+    // Shown in the app itself, so it works offline and matches this install's tool folder.
+    const sep = (tools.jxl || '').includes('\\') ? '\\' : '/';
+    const djxl = tools.jxl ? `"${tools.jxl}${sep}djxl${sep === '\\' ? '.exe' : ''}"` : 'djxl';
+    const help = h('div', { class: 'hidden', style: { marginTop: '6px' } },
+      h('div', {}, '1. Open the archive (archive-001.7z or .zip) with 7-Zip and extract it.'),
+      h('div', {}, '2. For each .jpg.jxl file, rebuild the original JPEG, byte for byte:'),
+      h('code', { style: { display: 'block', userSelect: 'text', margin: '4px 0' } }, `${djxl} 123456.jpg.jxl 123456.jpg`),
+      h('div', {}, '_archive.json lists every file with its MD5, so you can check what you rebuilt.'));
     show('Compact saved media', [
-      h('div', { class: 'warn' }, 'After compacting, your saved files live inside archives. This app still shows them in Library, but other programs (Explorer, Photos, image viewers) can\'t open them until you extract them. A one-click Decompress is coming; until then, see "Getting files back" in the user guide. ',
-        h('button', { onclick: () => e6.shell.open('https://github.com/rchinzman-glitch/F-e6-tch/blob/main/docs/USER_GUIDE.md#getting-files-back') }, 'Open the guide')),
+      h('div', { class: 'warn' }, 'After compacting, your saved files live inside archives. This app still shows them in Library, but other programs (Explorer, Photos, image viewers) can\'t open them until you extract them. A one-click Decompress is coming. ',
+        h('button', { onclick: () => help.classList.toggle('hidden') }, 'How to get files back'), help),
       h('div', { class: 'note' }, 'Packs each folder\'s media into archive-001.7z (or .zip), with an _archive.json listing every file, its tags and post info. Each file is checked inside the archive before the loose copy is deleted.'),
       row('Format', fmt),
       h('label', { class: 'row' }, jxlBox, tools.jxl ? ' Store JPEGs as lossless JPEG XL (about 15% smaller; each is rebuilt and checked byte for byte first, and only this app or djxl can turn it back into a JPEG)' : ' JPEG XL tools (cjxl/djxl) not found, so JPEGs are stored as they are'),
@@ -525,8 +533,12 @@ const Dialogs = (() => {
       catch (e) { toast('Could not save: ' + errText(e), 'err'); }
     };
     onEnter(key, go);
-    show('Welcome to F-e6-tch', [
-      h('div', { class: 'note' }, 'Optional: connect your e621 account. An API key lets the app show posts hidden from guests and your private favorites. You can do this later in Settings.'),
+    const again = !!S.settings.keyReentry;
+    if (again) user.value = S.settings.username || '';
+    show(again ? 'Sign in again' : 'Welcome to F-e6-tch', [
+      again
+        ? h('div', { class: 'note' }, 'Your saved API key couldn\'t be read after the update (the app was renamed F-e6-tch, and your system keyring stores keys by app name). Paste it again to stay signed in, or skip to browse as a guest.')
+        : h('div', { class: 'note' }, 'Optional: connect your e621 account. An API key lets the app show posts hidden from guests and your private favorites. You can do this later in Settings.'),
       h('ol', {},
         h('li', {}, 'Open your e621 account page and sign in: ', h('button', { onclick: () => e6.shell.open('https://e621.net/users/home') }, 'Open e621')),
         h('li', {}, 'Choose "Manage API Access" (in the sidebar, or under Settings).'),

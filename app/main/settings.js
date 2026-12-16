@@ -142,7 +142,8 @@ function load() {
   }
   // Pin the first-run defaults (save folders etc.) so later moves of the app don't change them.
   if (firstRun || imported) save(loaded);
-  loaded.firstRun = (firstRun || keyLost) && !imported;
+  loaded.firstRun = firstRun && !imported;
+  loaded.keyReentry = keyLost && !imported && !loaded.apiKey;
   return loaded;
 }
 
@@ -151,6 +152,7 @@ function save(s) {
   /** @type {Partial<Settings> & { apiKeyEnc?: string }} */
   const out = { ...s };
   delete out.firstRun;
+  delete out.keyReentry;
   if (out.apiKey && safeStorage.isEncryptionAvailable()) {
     out.apiKeyEnc = safeStorage.encryptString(out.apiKey).toString('base64');
     delete out.apiKey;
@@ -234,6 +236,7 @@ function update(rawPatch) {
     browse: { ...prev.browse, ...patch.browse },
     defaultRatings: { ...prev.defaultRatings, ...patch.defaultRatings },
     firstRun: false,
+    keyReentry: false,
   });
   current = next;
   save(next);

@@ -97,13 +97,15 @@ interface Settings {
   jxlDir: string;
   /** True only until the first settings change after a fresh install. */
   firstRun?: boolean;
+  /** The saved key couldn't be decrypted (after the rename, on Linux): ask for it again. */
+  keyReentry?: boolean;
 }
 
 /** Settings as the window sees them: the API key never leaves the main process. */
 type UiSettings = Omit<Settings, 'apiKey'> & { apiKey: ''; hasApiKey: boolean };
 
 /** A change from the window. A blank apiKey keeps the saved key; removeApiKey clears it. */
-interface SettingsPatch extends Partial<Omit<Settings, 'saveRoots' | 'browse' | 'defaultRatings' | 'firstRun'>> {
+interface SettingsPatch extends Partial<Omit<Settings, 'saveRoots' | 'browse' | 'defaultRatings' | 'firstRun' | 'keyReentry'>> {
   saveRoots?: Record<string, string>;
   browse?: Partial<BrowseConfig>;
   defaultRatings?: Partial<Record<Rating, boolean>>;

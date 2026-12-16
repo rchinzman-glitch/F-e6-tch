@@ -106,13 +106,7 @@
       "executableName": "f-e6-tch",
       "maintainer": "F-e6-tch contributors <noreply@f-e6-tch.invalid>",
       "synopsis": "Desktop client for e621",
-      "artifactName": "f-e6-tch_${version}_${arch}.${ext}",
-      "desktop": {
-        "entry": {
-          "Name": "F-e6-tch",
-          "StartupWMClass": "F-e6-tch"
-        }
-      }
+      "artifactName": "f-e6-tch_${version}_${arch}.${ext}"
     },
     "deb": {
       "depends": [
