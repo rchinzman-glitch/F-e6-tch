@@ -211,6 +211,7 @@ function registerIpc() {
   handle('library:posts', (filter) => library.libraryPosts(filter));
   handle('library:targets', () => library.listTargets());
   handle('library:stats', () => stats.get());
+  handle('notes:get', (ids) => api.notesFor((Array.isArray(ids) ? ids : []).map(Number), 4));
   handle('artist:info', (name, opts) => artists.get(String(name || ''), { offline: !!opts?.offline }));
   handle('media:readerWanted', (ids, gen) => { media.setReaderWanted(Array.isArray(ids) ? ids.slice(0, 20) : null, Number(gen)); });
   handle('library:folderPool', (t) => library.folderPool(t));

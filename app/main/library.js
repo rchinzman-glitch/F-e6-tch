@@ -261,6 +261,16 @@ async function savePosts(idList, dest, progress = () => { /* no listener */ }, {
     g.posts.push(raw);
   }
 
+  // Translation notes go into _posts.json with their post (best effort: a save never fails
+  // for them).
+  const noted = [...groups.values()].flatMap((g) => g.posts).filter((r) => r.has_notes && !Array.isArray(r._notes));
+  if (noted.length) {
+    try {
+      const got = await api.notesFor(noted.map((r) => r.id), 5);
+      for (const r of noted) if (got[r.id]) r._notes = got[r.id];
+    } catch { /* saved without notes */ }
+  }
+
   const total = [...groups.values()].reduce((a, g) => a + g.posts.length, 0);
   let done = 0;
   /** @type {SaveSummary} */
@@ -596,8 +606,7 @@ async function trashLoose(recs) {
  * @param {unknown} idList
  * @returns {Promise<RemoveResult>}
  */
-async function removePosts(idList) {
-  changes++;
+async function removePostsNow(idList) {
   await scan();
   const ids = new Set((Array.isArray(idList) ? idList : []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0));
   const recs = allRecs.filter((r) => ids.has(r.id));
@@ -619,8 +628,7 @@ async function removePosts(idList) {
  * @param {unknown} files
  * @returns {Promise<RemoveResult>}
  */
-async function removeCopies(files) {
-  changes++;
+async function removeCopiesNow(files) {
   await scan();
   const want = new Set((Array.isArray(files) ? files : []).filter((f) => typeof f === 'string'));
   const recs = allRecs.filter((r) => r.file && want.has(r.file));
@@ -745,8 +753,7 @@ function betterJob() {
  * @param {unknown} file  the old copy's file, from the Better versions row
  * @returns {Promise<ReplaceResult>}
  */
-async function replace(oldId, newId, file) {
-  changes++;
+async function replaceNow(oldId, newId, file) {
   await scan();
   const o = Number(oldId), n = Number(newId);
   const loc = allRecs.find((r) => r.id === o && r.file && r.file === file);
@@ -763,5 +770,13 @@ async function replace(oldId, newId, file) {
   await scan();
   return { folder: `${loc.category}/${loc.target}`, bytes, others };
 }
+
+// Library changes count once they're done, so stats worked out meanwhile aren't kept.
+/** @type {typeof removePostsNow} */
+const removePosts = async (...a) => { try { return await removePostsNow(...a); } finally { changes++; } };
+/** @type {typeof removeCopiesNow} */
+const removeCopies = async (...a) => { try { return await removeCopiesNow(...a); } finally { changes++; } };
+/** @type {typeof replaceNow} */
+const replace = async (...a) => { try { return await replaceNow(...a); } finally { changes++; } };
 
 module.exports = { generation, folderPages, download, backupPosts, isBareName, count, copiesOf, removePosts, removeCopies, duplicates, betterJob, replace, folderPool, cleanLeftovers, scan, listTargets, lookupId, lookupMd5, savedIds, savePosts, saveJob, libraryPosts, scanFolder };

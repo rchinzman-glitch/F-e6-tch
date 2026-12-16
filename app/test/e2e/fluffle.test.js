@@ -19,6 +19,7 @@ const until = async (f, ms = 30000) => { const end = Date.now() + ms; while (Dat
   const win = await app.firstWindow();
   win.on('pageerror', (e) => { console.log('PAGEERROR', e.message); fails++; });
   await win.waitForSelector('#grid', { state: 'attached' });
+  await win.waitForFunction(() => typeof S !== 'undefined' && S.settings);
   if (await win.locator('#dlg h2').count()) await win.keyboard.press('Escape');
   // A 600x400 picture with a transparent half
   const b64 = await win.evaluate(() => { const c = document.createElement('canvas'); c.width = 600; c.height = 400; const x = c.getContext('2d'); x.fillStyle = '#c33'; x.fillRect(0, 0, 300, 400); return c.toDataURL('image/png').split(',')[1]; });
@@ -171,6 +172,7 @@ const until = async (f, ms = 30000) => { const end = Date.now() + ms; while (Dat
   await app2.evaluate(() => { globalThis.fetch = async () => new Response(JSON.stringify({ posts: [] }), { status: 200 }); });
   const w2 = await app2.firstWindow();
   await w2.waitForSelector('#grid', { state: 'attached' });
+  await w2.waitForFunction(() => typeof S !== 'undefined' && S.settings);
   ok(await w2.evaluate(() => S.settings.fluffleEnabled === false && S.settings.fluffleNsfw === true), 'non-boolean consent values read as off (NSFW back to its default)');
   await app2.close();
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');

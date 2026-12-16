@@ -40,6 +40,21 @@ function clean(a) {
   };
 }
 
+/** An entry as artists.json keeps it (the cleaned shape), checked again. @param {any} i @returns {ArtistPage} */
+function fromStored(i) {
+  return {
+    id: Number(i.id) || 0,
+    name: String(i.name || ''),
+    otherNames: (Array.isArray(i.otherNames) ? i.otherNames : []).map(String).filter(Boolean).slice(0, 40),
+    groupName: String(i.groupName || ''),
+    locked: !!i.locked,
+    linkedUserId: Number(i.linkedUserId) || null,
+    urls: (Array.isArray(i.urls) ? i.urls : [])
+      .map((/** @type {any} */ u) => ({ url: String(u?.url || ''), active: u?.active !== false }))
+      .filter((/** @type {{ url: string }} */ u) => /^https?:\/\//i.test(u.url) && u.url.length < 2000).slice(0, 60),
+  };
+}
+
 function load() {
   loading ||= (async () => {
     const file = path.join(app.getPath('userData'), 'artists.json');
@@ -51,8 +66,7 @@ function load() {
       try {
         if (!v || typeof v !== 'object' || !Number.isFinite(v.at)) continue;
         const i = v.info && typeof v.info === 'object' ? v.info : null;
-        known.set(norm(k), { at: v.at, info: i ? clean({ ...i, other_names: i.otherNames, group_name: i.groupName, is_locked: i.locked, linked_user_id: i.linkedUserId,
-          urls: (Array.isArray(i.urls) ? i.urls : []).map((/** @type {any} */ u) => ({ url: u?.url, is_active: u?.active })) }) : null });
+        known.set(norm(k), { at: v.at, info: i ? fromStored(i) : null });
       } catch { /* skipped */ }
     }
     store.open(file, r.status === 'stuck' || r.status === 'error');

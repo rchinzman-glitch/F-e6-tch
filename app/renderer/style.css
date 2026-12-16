@@ -363,3 +363,13 @@ body.locked > :not(.lock-screen) { visibility: hidden; }
 .artist-pop .artist-card { border: none; }
 .tag .ai { background: none; border: none; color: var(--muted); padding: 0 3px; cursor: pointer; font-size: 13px; }
 .tag .ai:hover, .tag .ai:focus { color: var(--text); }
+/* Translation notes */
+.notes-layer { position: absolute; pointer-events: none; z-index: 2; }
+.note-box { position: absolute; pointer-events: auto; border: 1px solid rgba(0, 0, 0, .6); background: rgba(255, 255, 238, .35); box-shadow: 0 0 0 1px rgba(255, 255, 255, .5); }
+.note-box:hover, .note-box:focus { background: rgba(255, 255, 238, .15); outline: 2px solid var(--accent); z-index: 3; }
+.note-body { display: none; position: absolute; top: 100%; left: 0; margin-top: 4px; min-width: 160px; max-width: 360px; background: #fffbe6; color: #111; border: 1px solid #000; border-radius: 4px; padding: 5px 8px; font-size: 14px; line-height: 1.35; white-space: normal; z-index: 4; }
+.note-box:hover .note-body, .note-box:focus .note-body { display: block; }
+.note-body .spoiler { background: #111; color: #111; }
+.note-body .spoiler:hover { color: #fff; }
+body.notes-off .notes-layer { display: none; }
+.notes-chip.on { border-color: var(--accent); }

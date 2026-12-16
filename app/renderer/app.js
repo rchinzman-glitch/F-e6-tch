@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, Blacklist, Dialogs, Browse, TagCheck, Viewed, Actions, Slideshow, PinLock, Cbz, ArtistCard */
+/* global e6, Blacklist, Dialogs, Browse, TagCheck, Viewed, Actions, Slideshow, PinLock, Cbz, ArtistCard, Notes */
 
 // ---------- small helpers ----------
 /** The message of anything thrown. @param {unknown} e */
@@ -730,6 +730,7 @@ async function renderViewer() {
     const img = h('img', { src: fullOf(p, S.view.original), title: S.view.original ? 'Original' : 'Click for the original file' });
     img.addEventListener('click', () => { if (!S.view.original && !p.local) { S.view.original = true; renderViewer(); } });
     stage.replaceChildren(img);
+    Notes.attach(/** @type {HTMLImageElement} */ (img), p, (n) => { if (currentPost() !== p) return; const c = $('#vInfo .notes-chip'); if (c) { c.textContent = `Notes (${n})`; c.classList.toggle('hidden', !n); } });
   }
   $('#vSel').textContent = S.selected.has(p.id) ? 'Selected ✓' : 'Select';
   $('#vSel').classList.toggle('on', S.selected.has(p.id));
@@ -744,7 +745,7 @@ async function renderViewer() {
     ['Posted', p.created ? new Date(p.created).toLocaleString() : '?'],
   ];
   if (p.savedIn) kv.push(['Saved in', p.savedIn + (p.compacted ? ' (zip)' : '')]);
-  const info = h('div', {}, h('div', { class: 'kv' }, kv.flatMap(([k, v]) => [h('span', {}, k), h('span', {}, v)])));
+  const info = h('div', {}, h('div', { class: 'kv' }, kv.flatMap(([k, v]) => [h('span', {}, k), h('span', {}, v)])), Notes.chip(Array.isArray(p.notes) ? p.notes.length : 0));
   if (p.pools.length) {
     info.append(h('div', { style: { marginTop: '6px' } }, 'Pools: ', ...p.pools.map((id) => h('span', {},
       h('a', { href: '#', onclick: (/** @type {Event} */ e) => { e.preventDefault(); closeViewer(); setSource({ type: 'pool', id }); } }, `#${id}`), ' ',
@@ -982,6 +983,8 @@ async function init() {
   Slideshow.setup();
   Cbz.setup();
   ArtistCard.setup();
+  Notes.setup();
+  Keys.on('notes.toggle', () => { Notes.toggle(); });
   PinLock.setup();
   Viewed.setup();
   $('#readBtn').addEventListener('click', readCurrent);

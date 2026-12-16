@@ -54,6 +54,7 @@ const SHORTCUTS = [
   { id: 'reader.first', label: 'First page', keys: ['Home'], contexts: ['reader'] },
   { id: 'reader.last', label: 'Last page', keys: ['End'], contexts: ['reader'] },
   { id: 'reader.fit', label: 'Fit page, fit width, or scroll', keys: ['M'], contexts: ['reader'] },
+  { id: 'notes.toggle', label: 'Show or hide translation notes', keys: ['N'], contexts: ['viewer', 'reader'] },
   { id: 'reader.rtl', label: 'Reading direction', keys: ['R'], contexts: ['reader'] },
   { id: 'reader.close', label: 'Close the Reader (move the mouse to show its bar)', keys: ['Escape'], contexts: ['reader'] },
 ];

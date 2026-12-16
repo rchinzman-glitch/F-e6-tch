@@ -256,6 +256,9 @@ function normalizePost(p, { remember: keep = true } = {}) {
     uploader: p.uploader_name || null,
     pending: !!p.flags?.pending,
     deleted: !!p.flags?.deleted,
+    hasNotes: !!p.has_notes || (Array.isArray(p._notes) && p._notes.length > 0),
+    // Notes kept with a saved post (savePosts writes them into _posts.json).
+    ...(Array.isArray(p._notes) ? { notes: cleanNotes(p._notes) } : {}),
     // Only in answers to signed-in requests.
     ...(typeof p.is_favorited === 'boolean' ? { isFavorited: p.is_favorited } : {}),
   };
@@ -612,6 +615,58 @@ async function artistSearch(name, prio = 6) {
 }
 
 /**
+ * Notes as the window needs them, checked (they may come from an edited file).
+ * @param {unknown[]} list @returns {Note[]}
+ */
+function cleanNotes(list) {
+  /** @type {Note[]} */
+  const out = [];
+  for (const n of list.slice(0, 200)) {
+    const o = /** @type {any} */ (n);
+    if (!o || typeof o !== 'object') continue;
+    const num = (/** @type {unknown} */ v) => Math.max(0, Number(v) || 0);
+    const body = String(o.body ?? '').slice(0, 5000);
+    if (!body.trim() || num(o.width) <= 0 || num(o.height) <= 0) continue;
+    out.push({ id: Number(o.id) || 0, x: num(o.x), y: num(o.y), width: num(o.width), height: num(o.height), body });
+  }
+  return out;
+}
+
+const NOTES_TTL = 24 * 3600e3;
+/**
+ * The active notes of posts (only ask for posts with has_notes). Asked in batches of 50
+ * at the given priority, one post at a time if a batch is refused; kept a day.
+ * @param {number[]} ids @param {number} [prio]
+ * @returns {Promise<Record<number, Note[]>>}
+ */
+async function notesFor(ids, prio = 6) {
+  /** @type {Record<number, Note[]>} */
+  const out = {};
+  /** @type {number[]} */
+  const ask = [];
+  for (const id of [...new Set(ids)].filter((x) => Number.isSafeInteger(x) && x > 0).slice(0, 500)) {
+    const hit = await cache.getApi('notes:' + id, NOTES_TTL);
+    if (Array.isArray(hit)) out[id] = hit; else ask.push(id);
+  }
+  /** @param {number[]} chunk */
+  const one = async (chunk) => {
+    const r = await request('notes.json', { query: { 'search[post_id]': chunk.join(','), 'search[is_active]': 'true', limit: 1000 }, prio, noCache: true, maxTries: 2 });
+    /** @type {Map<number, unknown[]>} */
+    const by = new Map(chunk.map((id) => [id, []]));
+    for (const n of asList(r, 'notes')) { const l = by.get(Number(n?.post_id)); if (l && n?.is_active !== false) l.push(n); }
+    for (const [id, l] of by) { const c = cleanNotes(l); out[id] = c; await cache.putApi('notes:' + id, c); }
+  };
+  for (let i = 0; i < ask.length; i += 50) {
+    const chunk = ask.slice(i, i + 50);
+    try { await one(chunk); } catch (e) {
+      if (chunk.length === 1 || (e instanceof HttpError && e.status === 0)) { if (chunk.length === 1) continue; throw e; }
+      for (const id of chunk) { try { await one([id]); } catch { /* left out: shown as none */ } }
+    }
+  }
+  return out;
+}
+
+/**
  * @param {string} md5
  * @returns {Promise<Post | null>}
  */
@@ -769,6 +824,6 @@ async function vote(id, score) {
 module.exports = {
   setFavorite, vote,
   searchPosts, getPost, getPostsByIds, getRawPost, normalizePost,
-  artistSearch, cachedTagInfo, tagInfo, autocomplete, aliases, suggestTags, editDistance, pools, findPool, poolPosts, findSet, md5Lookup, iqdb,
+  notesFor, cleanNotes, artistSearch, cachedTagInfo, tagInfo, autocomplete, aliases, suggestTags, editDistance, pools, findPool, poolPosts, findSet, md5Lookup, iqdb,
   userAgent, onStatus, TAG_CATEGORIES,
 };

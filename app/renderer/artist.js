@@ -82,7 +82,7 @@ const ArtistCard = (() => {
     return box;
   }
 
-  /** The artist the grid shows now, if any. @returns {{ name: string, offline: boolean } | null} */
+  /** The artist the grid shows now, if any. @returns {{ name: string } | null} */
   function current() {
     const s = S.source;
     if (s.type === 'library' && s.target && s.target.category === 'Artist') {
@@ -92,14 +92,14 @@ const ArtistCard = (() => {
       /** @type {Map<string, number>} */
       const n = new Map();
       for (const p of S.posts) for (const t of p.tags) if (catOf(t, p) === 'artist') n.set(t, (n.get(t) || 0) + 1);
-      if (n.has(folder) || !n.size) return { name: folder, offline: false };
+      if (n.has(folder) || !n.size) return { name: folder };
       const safe = (/** @type {string} */ t) => t.replace(/[\\/:*?"<>|]/g, '_');
       const match = [...n.keys()].find((t) => safe(t) === folder);
-      return { name: match || [...n].sort((a, b) => b[1] - a[1])[0][0], offline: false };
+      return { name: match || [...n].sort((a, b) => b[1] - a[1])[0][0] };
     }
     if (s.type !== 'latest' || S.tagStates.size !== 1) return null;
     const [[t, st]] = [...S.tagStates];
-    return st === 'on' && catOf(t) === 'artist' ? { name: t, offline: false } : null;
+    return st === 'on' && catOf(t) === 'artist' ? { name: t } : null;
   }
 
   /** Shows or hides the panel above the grid. Called on every reload and when posts arrive. */
@@ -151,7 +151,7 @@ const ArtistCard = (() => {
     try {
       const info = await e6.artist.info(name);
       if (pop !== el) return;
-      el.replaceChildren(card(info, { posts: [post, ...S.posts], compact: true, onSearch: () => { closePop(); closeViewer(); S.source = { type: 'latest' }; S.tagStates = new Map([[name, 'on']]); setSource({ type: 'latest' }, { keepTags: true }); } }));
+      el.replaceChildren(card(info, { posts: [post, ...S.posts], compact: true, onSearch: () => { closePop(); closeViewer(); S.tagStates = new Map([[name, 'on']]); setSource({ type: 'latest' }, { keepTags: true }); } }));
       const rr = el.getBoundingClientRect();
       if (rr.bottom > window.innerHeight - 8) el.style.top = `${Math.max(8, window.innerHeight - 8 - rr.height)}px`;
     } catch (e) { if (pop === el) el.replaceChildren(h('div', { class: 'small' }, `Artist info couldn't be loaded: ${errText(e)}`)); }

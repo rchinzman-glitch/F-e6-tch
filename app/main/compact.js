@@ -310,6 +310,7 @@ async function compactFolder(t, progress, format, useJxl) {
             width: p.width, height: p.height, duration: p.duration,
             artists: byCat.artist || [], pools: p.pools, sources: p.sources, description: p.description,
             tags: byCat,
+            ...(p.notes && p.notes.length ? { notes: p.notes } : {}),
           } : { tags: null, note: 'no entry in _posts.json for this file' }),
         };
       });

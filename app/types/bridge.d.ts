@@ -59,6 +59,10 @@ interface E6Bridge {
     onProgress: Subscribe<SaveProgress>;
     onChanged: Subscribe<{ count: number }>;
   };
+  notes: {
+    /** Active translation notes of posts that have them (kept a day). */
+    get(ids: number[]): Promise<Record<number, Note[]>>;
+  };
   artist: {
     /** The artist's e621 page (kept a day; offline: only what's kept). */
     info(name: string, opts?: { offline?: boolean }): Promise<ArtistInfo>;

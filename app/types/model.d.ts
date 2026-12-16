@@ -10,6 +10,9 @@ type TagCategory =
 /** A post as e621 returns it. Both the current and the older post format are accepted. */
 interface RawPost {
   id: number;
+  has_notes?: boolean;
+  /** Translation notes, added by this app when saving (not from e621's post JSON). */
+  _notes?: Note[];
   rating?: Rating;
   created_at?: string;
   description?: string;
@@ -72,7 +75,14 @@ interface Post {
   compacted?: boolean;
   /** Whether you've favorited it; only when signed in. */
   isFavorited?: boolean;
+  /** e621 says it has translation notes. */
+  hasNotes?: boolean;
+  /** Notes kept with a saved post. */
+  notes?: Note[];
 }
+
+/** A translation note: a box on the picture (in the original file's pixels) and its text. */
+interface Note { id: number; x: number; y: number; width: number; height: number; body: string }
 
 interface BrowseConfig {
   every: number;

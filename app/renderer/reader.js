@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, toast, errText, fullOf, thumbOf, isVideo, isHidden, closeViewer, Keys, Viewed, Cbz */
+/* global e6, S, h, $, toast, errText, fullOf, thumbOf, isVideo, isHidden, closeViewer, Keys, Viewed, Cbz, Notes */
 
 // Reader: a pool full-window, a page at a time (fit page, fit width) or as one long
 // scroll. Remembers where each pool was left. Online pages come through the media cache;
@@ -120,8 +120,9 @@ const Reader = (() => {
     if (!R) return;
     const L = R.loads.get(i);
     if (!L) return;
-    if (R.fit === 'scroll') { const slot = slotOf(i); if (slot && L.img.parentElement !== slot) slot.replaceChildren(L.img); }
-    else if (i === R.idx) { const box = $('#rPage'); if (box && L.img.parentElement !== box) box.replaceChildren(L.img); }
+    const p = pageAt(i);
+    if (R.fit === 'scroll') { const slot = slotOf(i); if (slot && L.img.parentElement !== slot) { slot.replaceChildren(L.img); if (p) Notes.attach(L.img, p); } }
+    else if (i === R.idx) { const box = $('#rPage'); if (box && L.img.parentElement !== box) { box.replaceChildren(L.img); if (p) Notes.attach(L.img, p); } }
   }
 
   /** @param {number} i */
@@ -237,6 +238,12 @@ const Reader = (() => {
     $('#rDir').textContent = R.rtl ? 'Right to left' : 'Left to right';
     $('#rDir').classList.toggle('on', R.rtl);
     const id = R.ids[R.idx];
+    // Notes: this page's count, and the pages around it asked for ahead.
+    const cur = pageAt(R.idx);
+    const nb = $('#rNotes');
+    nb.classList.add('hidden');
+    if (cur) Notes.of(cur).then((l) => { if (R && pageAt(R.idx) === cur) { nb.textContent = `Notes (${l.length})`; nb.classList.toggle('hidden', !l.length); } });
+    Notes.prefetch(/** @type {Post[]} */ ([-2, -1, 1, 2].map((d) => pageAt(R ? R.idx + d : -1)).filter(Boolean)));
     R.shown.add(id);
     Viewed.watch(id);
     if (R.newIds.has(id)) R.seenNew.add(id);
@@ -467,6 +474,7 @@ const Reader = (() => {
         h('span', { id: 'rCount', class: 'r-count' }),
         slider,
         h('button', { id: 'rFit', 'data-key': 'reader.fit', 'data-tip': 'Fit page, fit width, or one long scroll', onclick: () => setFit() }, 'Fit page'),
+        h('button', { id: 'rNotes', class: 'notes-chip on hidden', 'data-key': 'notes.toggle', 'data-tip': 'Show or hide the translation notes', onclick: () => { Notes.toggle(); } }, 'Notes'),
         h('button', { id: 'rCbz', title: 'Export this pool as a comic archive (CBZ) for comic reader apps', onclick: () => { if (R) Cbz.open({ kind: 'posts', ids: R.ids, name: R.name, poolId: R.poolId, rtl: R.rtl }, `Pool: ${R.name}`); } }, 'Export CBZ'),
         h('button', { id: 'rDir', 'data-key': 'reader.rtl', 'data-tip': 'Reading direction (for this pool)', onclick: () => toggleRtl() }, 'Left to right'),
         h('button', { 'data-key': 'reader.close', 'data-tip': 'Back to the grid', onclick: () => close() }, 'Close')),

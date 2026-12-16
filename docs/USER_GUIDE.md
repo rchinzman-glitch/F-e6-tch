@@ -12,6 +12,7 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
   - [Favorite and vote](#favorite-and-vote)
   - [Slideshow](#slideshow)
   - [Viewed posts](#viewed-posts)
+  - [Translation notes](#translation-notes)
 - [Grouping](#grouping)
 - [Saved searches and history](#saved-searches-and-history)
 - [Artist, Tags, Pool, Set, Favorites, Post](#artist-tags-pool-set-favorites-post)
@@ -145,6 +146,12 @@ A post you look at for a second or more, in the viewer or the Reader, counts as 
 The Reader always shows every page of a pool, viewed or not, and a pool's grid dims viewed pages instead of hiding them, so the pages stay in order.
 
 The app remembers viewed posts for 30 days. Change that, forget them all (with Undo), or stop keeping the list at all, in **Settings → Viewed posts** (0 days means never forget). It keeps at most the latest 100,000. The first time a post is faded, a note says why, with **Turn off**.
+
+### Translation notes
+
+Posts with translation notes show boxes over the picture, in the viewer and in the Reader. Hover a box (or Tab to it) to read its text. **Notes (n)** in the viewer's details, and in the Reader's bar, shows how many there are; click it or press **N** to hide or show them. Thumbnails never show notes.
+
+Notes are only asked for posts e621 marks as having them, at a low priority, and kept a day; the Reader asks for the pages around the one you're on ahead of time. When you save a post its notes go into the folder's `_posts.json`, so they show offline too, and **Compact** copies them into `_archive.json`. Bold, italics, underline, strike-through and spoilers in a note show as such; anything else is shown as plain text.
 
 ## Grouping
 
@@ -421,6 +428,7 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 | <kbd>F</kbd> | Favorite or unfavorite on e621 (signed in) |
 | <kbd>+</kbd> or <kbd>=</kbd> | Vote up on e621 (again to take it back) |
 | <kbd>−</kbd> | Vote down on e621 (again to take it back) |
+| <kbd>N</kbd> | Show or hide translation notes |
 
 **Reader**
 
@@ -433,6 +441,7 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 | <kbd>Home</kbd> | First page |
 | <kbd>End</kbd> | Last page |
 | <kbd>M</kbd> | Fit page, fit width, or scroll |
+| <kbd>N</kbd> | Show or hide translation notes |
 | <kbd>R</kbd> | Reading direction |
 | <kbd>Esc</kbd> | Close the Reader (move the mouse to show its bar) |
 
