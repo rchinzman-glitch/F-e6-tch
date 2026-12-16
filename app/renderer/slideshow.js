@@ -51,7 +51,11 @@ const Slideshow = (() => {
     fromGrid = sel.length < 2;
     if (sel.length === 1 && !fromId) fromId = sel[0].id;
     let posts = (fromGrid ? grid : sel).filter(showable);
-    if (!posts.length) { toast('Nothing to play: there are no pictures or videos in the grid. Blacklisted posts and Flash are skipped.', 'err'); return; }
+    if (!posts.length) {
+      toast(fromGrid ? 'Nothing to play: there are no pictures or videos in the grid. Blacklisted posts and Flash are skipped.'
+        : 'Nothing to play: none of the selected posts is a picture or video that can be shown (blacklisted posts and Flash are skipped).', 'err');
+      return;
+    }
     if (S.settings.slideShuffle) {
       posts = shuffled(posts);
       if (fromId) { const i = posts.findIndex((p) => p.id === fromId); if (i > 0) posts.unshift(...posts.splice(i, 1)); }
@@ -67,7 +71,7 @@ const Slideshow = (() => {
 
   function build() {
     root()?.remove();
-    const sel = /** @type {HTMLSelectElement} */ (h('select', { title: 'Seconds per picture', 'aria-label': 'Seconds per picture' },
+    const sel = /** @type {HTMLSelectElement} */ (h('select', { title: 'Seconds per picture (videos and GIFs play to the end)', 'aria-label': 'Seconds per picture' },
       ...[2, 3, 4, 6, 8, 10, 15, 20, 30, 45, 60].map((n) => h('option', { value: String(n), selected: n === Math.round(interval() / 1000) }, `${n} s`))));
     sel.onchange = () => store({ slideInterval: Number(sel.value) }).then(() => { if (playing) schedule(); });
     const shuf = /** @type {HTMLInputElement} */ (h('input', { type: 'checkbox', checked: S.settings.slideShuffle }));
@@ -174,12 +178,17 @@ const Slideshow = (() => {
   }
 
   /** At the end of the list: the grid's next page, if there is one. @returns {Promise<boolean>} whether more came */
+  /** Why the last more() added nothing: the results ended, or the next page didn't load. */
+  let moreFailed = false;
   async function more() {
+    moreFailed = false;
     if (!fromGrid || S.done) return false;
     const have = new Set(list.map((p) => p.id));
-    await loadMore();
+    $('#ssCount').textContent = `${idx + 1} of ${list.length} · loading the next page…`;
+    try { await loadMore(); } catch { /* counted as not loaded below */ }
     const add = visiblePosts().filter((p) => showable(p) && !have.has(p.id));
-    if (!add.length) return false;
+    if (isOpen()) paintBar();
+    if (!add.length) { moreFailed = !S.done; return false; }
     list.push(...(S.settings.slideShuffle ? shuffled(add) : add));
     return true;
   }
@@ -189,10 +198,11 @@ const Slideshow = (() => {
     if (idx + 1 >= list.length && await more() && my !== gen) return;
     if (my !== gen || !isOpen()) return;
     if (idx + 1 < list.length) idx++;
-    else if (S.settings.slideLoop) idx = 0;
+    else if (S.settings.slideLoop && !moreFailed) idx = 0;
     else {
       playing = false; paintBar();
-      toast(fromGrid ? 'End of the slideshow: that was every post in the results.' : 'End of the slideshow: that was every selected post.', 'ok');
+      toast(moreFailed ? 'The next page didn\'t load, so the slideshow stopped here. Press → to try again.'
+        : fromGrid ? 'End of the slideshow: that was every post in the results.' : 'End of the slideshow: that was every selected post.', moreFailed ? 'err' : 'ok');
       return;
     }
     show();
@@ -247,8 +257,16 @@ const Slideshow = (() => {
     Keys.on('slideshow.toggle', () => toggle());
     Keys.on('slideshow.next', () => { step(1); });
     Keys.on('slideshow.prev', () => { step(-1); });
-    Keys.on('slideshow.close', () => close());
-    Keys.on('slideshow.save', () => { const p = list[idx]; if (p) Dialogs.save([p.id]); });
+    // In full screen, Esc only leaves full screen.
+    Keys.on('slideshow.close', () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => { /* already out */ }); else close(); });
+    // Save: out of full screen (the dialog isn't drawn there) and paused while it's open.
+    Keys.on('slideshow.save', () => {
+      const p = list[idx];
+      if (!p) return;
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => { /* already out */ });
+      pause();
+      Dialogs.save([p.id]);
+    });
     Keys.on('slideshow.favorite', () => { const p = list[idx]; if (p) Actions.favoritePost(p); });
     $('#ssStart').addEventListener('click', () => start());
     $('#vSlides').addEventListener('click', () => start(currentPost()?.id));

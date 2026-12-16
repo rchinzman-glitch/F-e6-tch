@@ -28,4 +28,11 @@ module.exports = [
     },
     rules: { ...rules, 'no-unused-vars': ['error', { vars: 'local', args: 'none', caughtErrors: 'none' }], 'no-redeclare': 'off' },
   },
+  {
+    // End-to-end tests: Node scripts whose page.evaluate() callbacks run in the window and
+    // use its globals, so undefined names aren't checked here.
+    files: ['test/**/*.js'],
+    languageOptions: { sourceType: 'commonjs', globals: { ...globals.node, ...globals.browser } },
+    rules: { ...rules, 'no-undef': 'off', 'no-unused-vars': 'off', 'no-empty': 'off', 'no-empty-pattern': 'off', eqeqeq: 'off', 'prefer-const': 'off' },
+  },
 ];

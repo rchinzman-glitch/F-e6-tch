@@ -19,6 +19,7 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
 - [Library](#library)
   - [Removing posts](#removing-posts)
   - [Tidy up](#tidy-up)
+    - [Check and repair](#check-and-repair)
 - [Following](#following)
 - [Reading a pool](#reading-a-pool)
 - [Browse mode](#browse-mode)
@@ -217,11 +218,24 @@ Copies inside compacted archives are never changed. A post that is also in an ar
 
 ### Tidy up
 
-**Library → Tidy up…** has three tabs.
+**Library → Tidy up…** has four tabs.
 
 - **Duplicates** (offline) lists posts saved more than once: the same post in several folders, or the same file under different post ids. Each group shows its folders, sizes and the space you'd free. **Keep this one** moves the other loose copies to the trash. **Keep the first in each** does every group at once, keeping the copy in the first of Pool, Artist, Set, Favorites, Tag. You always confirm first, with the file count and size. Copies inside archives get a note and are never touched.
 - **Better versions** asks e621 about everything you've saved when you click **Check**: about one request per 100 posts at the lowest priority, plus one pass for parents and children. Answers are kept for a day, and **Stop** stops after the current batch. It flags posts deleted on e621 ("you may hold the only copy"), and posts whose parent or child has at least 20% more pixels, shown side by side. **Replace** saves the better one into the folder shown (checked against its MD5, even if Settings say to skip posts saved elsewhere), then moves that copy of the old one to the trash; copies in other folders stay, and the message says where everything is. **Keep both** opens the other post so you can save it too, and **Ignore** stops suggesting it. Replace is off for posts inside archives.
 - **Removed** lists the posts you removed, newest first. **Allow saving again** clears the record for one, so it can be saved again (its old file stays in the system trash; restore it from there if you want it back). The list shows the newest 1000. Better versions keeps its last result while the app is open.
+- **Check and repair**: see below.
+
+#### Check and repair
+
+Pick **All folders** or one folder and click **Check**. The check works offline and changes nothing. It reads each folder's `_posts.json`, checks every saved file against the MD5 e621 gave for its post, and looks inside the folder's archives. Big libraries take a while (progress is under **Jobs**); **Stop** stops after the current file. Tick **Also test every archive** to unpack each archive and test it too, which is slower. Results are grouped:
+
+- **Missing files**: posts listed in `_posts.json` with no file in the folder or its archives. **Download again** saves them into their folder.
+- **Damaged files**: files that aren't the file e621 has for the post (cut short, damaged, or another file under that name). **Download again** downloads each one under the same name, checks it, and only then moves the damaged one to the system trash.
+- **Not in _posts.json**: media files the folder's list doesn't have, so the app shows no tags or details for them. **Add to _posts.json** asks e621 for each post and adds it. A file that isn't its post's file is left out, and if e621 knows the file, the message says which post it really is.
+- **_posts.json problems**: a folder with no `_posts.json`, or one that can't be read. **Rebuild _posts.json** asks e621 for every post in the folder (files and archives) and writes a new list.
+- **Archive problems**: a listed archive that's gone, one that can't be read or lacks files, or an `archive-NNN` file that `_archive.json` doesn't list. These are only reported; the app never changes archives.
+
+Repairs use the network at the lowest priority and show under **Jobs**. Posts you removed are skipped, and posts deleted on e621 are reported (you may hold the only copy). Before `_posts.json` is rewritten, the old one is kept as `_posts.json.bak` (the last three are kept: `.bak`, `.bak2`, `.bak3`). **Copy report** and **Save report…** give the results as text. Check again after a repair to see what's left.
 
 ## Following
 
@@ -336,7 +350,7 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 
 | Keys | Does |
 |---|---|
-| <kbd>P</kbd> | Slideshow of the selection, or of every post shown |
+| <kbd>P</kbd> | Slideshow of the selected posts (2 or more), or of every post shown from the one in focus |
 | <kbd>S</kbd> | Save (the selection, or the post in focus) |
 | <kbd>←</kbd> | Move left |
 | <kbd>→</kbd> | Move right |
@@ -362,7 +376,7 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 
 | Keys | Does |
 |---|---|
-| <kbd>P</kbd> | Slideshow of the selection, or of every post shown |
+| <kbd>P</kbd> | Slideshow of the selected posts (2 or more), or of every post shown from the one in focus |
 | <kbd>S</kbd> | Save (the selection, or the post in focus) |
 | <kbd>→</kbd> or <kbd>D</kbd> | Next post |
 | <kbd>←</kbd> or <kbd>A</kbd> | Previous post |

@@ -147,6 +147,15 @@ interface E6Bridge {
     replace(oldId: number, newId: number, file: string): Promise<ReplaceResult>;
     ignore(id: number, better: number): Promise<void>;
   };
+  check: {
+    /** Offline; runs as a job (null if cancelled while queued). folder: one library folder, or null for all. */
+    run(folder: string | null, deep: boolean): Promise<CheckReport | null>;
+    redownload(items: Array<{ folder: string, id: number, file?: string }>): Promise<RepairResult | null>;
+    addUnlisted(items: Array<{ folder: string, id: number, file: string }>): Promise<RepairResult | null>;
+    rebuild(folder: string): Promise<RepairResult | null>;
+    /** Asks where, then writes the text; the path, or null if cancelled. */
+    saveReport(text: string): Promise<string | null>;
+  };
   reader: {
     progress(poolId: number): Promise<ReaderProgress | null>;
     setProgress(entry: Omit<ReaderProgress, 'updatedAt'>): Promise<ReaderProgress | null>;

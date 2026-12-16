@@ -55,21 +55,23 @@ const Tidy = (() => {
 
   // ---------- the dialog ----------
 
-  /** @param {'dups' | 'better' | 'removed'} [tab] */
+  /** @typedef {'dups' | 'better' | 'removed' | 'check'} TidyTab */
+  /** @param {TidyTab} [tab] */
   function open(tab = 'dups') {
     const body = h('div', { class: 'tidy' });
     /** @type {Record<string, HTMLButtonElement>} */
     const tabs = {};
-    /** @param {'dups' | 'better' | 'removed'} t */
+    /** @param {TidyTab} t */
     const pick = (t) => {
       for (const [k, b] of Object.entries(tabs)) b.classList.toggle('on', k === t);
       body.replaceChildren(h('div', { class: 'note' }, 'Loading…'));
-      (t === 'dups' ? dups : t === 'better' ? better : removed)(body);
+      (t === 'dups' ? dups : t === 'better' ? better : t === 'check' ? checkTab : removed)(body);
     };
-    for (const [k, label, tip] of /** @type {Array<['dups' | 'better' | 'removed', string, string]>} */ ([
+    for (const [k, label, tip] of /** @type {Array<[TidyTab, string, string]>} */ ([
       ['dups', 'Duplicates', 'Posts saved more than once (offline)'],
       ['better', 'Better versions', 'Ask e621 about deleted posts and larger versions (uses the network)'],
       ['removed', 'Removed', 'Posts you removed, which nothing fetches again on its own'],
+      ['check', 'Check and repair', 'Look for missing, damaged and unlisted files (offline); repairs use the network'],
     ])) tabs[k] = h('button', { title: tip, onclick: () => pick(k) }, label);
     Dialogs.show('Tidy up', [h('div', { class: 'tabs' }, ...Object.values(tabs)), body], [h('button', { class: 'accent', onclick: () => Dialogs.close() }, 'Close')], { wide: true });
     pick(tab);
@@ -211,6 +213,138 @@ const Tidy = (() => {
           h('span', { class: 'grow small' }, ` ${r.reason || 'removed'}${r.at ? ' · ' + new Date(r.at).toLocaleDateString() : ''}`), un);
         return row;
       })));
+  }
+
+  // ---------- Check and repair ----------
+
+  /** @type {Record<CheckIssue['kind'], 'missing' | 'corrupt' | 'unlisted' | 'posts' | 'archives'>} */
+  const GROUP_OF = {
+    missing: 'missing', corrupt: 'corrupt', unlisted: 'unlisted', 'posts-missing': 'posts', 'posts-bad': 'posts',
+    'archive-missing': 'archives', 'archive-bad': 'archives', 'archive-unlisted': 'archives', 'archive-unchecked': 'archives',
+  };
+  const GROUPS = /** @type {const} */ ([
+    ['missing', 'Missing files', 'Listed in _posts.json, but not in the folder or its archives.'],
+    ['corrupt', 'Damaged files', 'The file isn\'t the one e621 has for the post (its MD5 differs): damaged, cut short, or another file.'],
+    ['unlisted', 'Not in _posts.json', 'Media files the folder\'s _posts.json doesn\'t list, so the app has no tags or details for them.'],
+    ['posts', '_posts.json problems', 'Without a readable _posts.json the folder\'s posts have no tags or details. Rebuild asks e621 for them (the old file is kept as _posts.json.bak).'],
+    ['archives', 'Archive problems', 'Report only: the app never changes archives.'],
+  ]);
+  /** The last check, kept while the app runs. @type {CheckReport | null} */
+  let lastCheck = null;
+  /** @type {string | null} */
+  let lastFolder = null;
+
+  /** @param {CheckReport} r */
+  function reportText(r) {
+    const lines = [`F-e6-tch library check, ${new Date(r.at).toLocaleString()}`,
+      `${plural(r.folders, 'folder')}, ${plural(r.posts, 'listed post')}, ${plural(r.files, 'file')} (${fmtBytes(r.bytes)} hashed), ${plural(r.archives, 'archive')}${r.deep ? ', archives tested' : ''}.`,
+      r.issues.length ? `${plural(r.issues.length + r.more, 'problem')} found.` : 'No problems found.'];
+    if (r.stopped) lines.push(r.stopped);
+    for (const [g, title] of GROUPS) {
+      const its = r.issues.filter((i) => GROUP_OF[i.kind] === g);
+      if (!its.length) continue;
+      lines.push('', `${title} (${its.length})`);
+      for (const i of its) lines.push(`  ${i.folder}: ${i.message}`);
+    }
+    if (r.more) lines.push('', `…and ${r.more} more not listed.`);
+    return lines.join('\n');
+  }
+
+  /** @param {RepairResult | null} r @param {string} what */
+  function repairToast(r, what) {
+    if (!r) { toast('Cancelled.', 'ok'); return; }
+    const parts = [`${what}: ${r.fixed} done.`];
+    if (r.deleted.length) parts.push(`${plural(r.deleted.length, 'post')} ${r.deleted.length === 1 ? 'is' : 'are'} deleted on e621.`);
+    if (r.failed.length) parts.push(`${plural(r.failed.length, 'problem')} left: ${r.failed.slice(0, 3).map((f) => `#${f.id} ${f.message}`).join('; ')}${r.failed.length > 3 ? '; …' : ''}.`);
+    if (r.stopped) parts.push(r.stopped);
+    toast(parts.join(' ') + ' Check again to see what\'s left.', r.failed.length ? 'err' : 'ok', 12000);
+  }
+
+  /** @param {HTMLElement} body */
+  async function checkTab(body) {
+    /** @type {LibraryTarget[]} */
+    let targets = [];
+    try { targets = await e6.library.targets(); } catch { /* All folders still works */ }
+    const sel = /** @type {HTMLSelectElement} */ (h('select', { 'aria-label': 'Folder to check' }, h('option', { value: '' }, 'All folders'),
+      ...targets.sort((a, b) => `${a.category}/${a.name}`.localeCompare(`${b.category}/${b.name}`))
+        .map((t) => h('option', { value: t.folder, selected: t.folder === lastFolder }, `${t.category}/${t.name}`))));
+    const deep = /** @type {HTMLInputElement} */ (h('input', { type: 'checkbox' }));
+    const go = h('button', { class: 'accent' }, 'Check');
+    const stop = h('button', { disabled: true, title: 'Stop after the current file' }, 'Stop');
+    const status = h('div', { class: 'note' }, 'Works offline. Reads each folder\'s _posts.json, checks every file against its post\'s MD5 and looks inside the archives. Nothing is changed until you pick a repair.');
+    const out = h('div', { class: 'tidy-list' });
+    /** @type {number | null} */
+    let jobId = null;
+    const offJobs = e6.jobs.onChanged((list) => {
+      const j = list.find((x) => x.kind === 'check' && x.lane === 'local' && (x.state === 'running' || x.state === 'queued'));
+      if (j && jobId === -1) jobId = j.id;
+      if (j && j.id === jobId) status.textContent = j.state === 'queued' ? 'Waiting for other jobs…' : `Checking… ${j.done} of ${j.total || '?'} files and archives${j.bytes ? `, ${fmtBytes(j.bytes)} hashed` : ''}`;
+    });
+    stop.onclick = () => { if (jobId !== null && jobId > 0) e6.jobs.cancel(jobId); };
+    const obs = new MutationObserver(() => { if (!body.isConnected) { offJobs(); obs.disconnect(); } });
+    obs.observe($('#modal'), { childList: true, subtree: true });
+
+    /** Runs a repair, then checks again. @param {HTMLButtonElement} btn @param {() => Promise<RepairResult | null>} fn @param {string} what */
+    const repair = async (btn, fn, what) => {
+      btn.disabled = true; btn.textContent = 'Working… (see Jobs)';
+      try { repairToast(await fn(), what); } catch (e) { toast(`${what} failed: ${errText(e)}`, 'err', 10000); }
+      run();
+    };
+
+    /** @param {CheckReport} r */
+    const show = (r) => {
+      const n = r.issues.length + r.more;
+      status.textContent = `Checked ${plural(r.folders, 'folder')}: ${plural(r.files, 'file')} (${fmtBytes(r.bytes)}), ${plural(r.archives, 'archive')}${r.deep ? ' (tested)' : ''}, at ${new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. ${n ? `${plural(n, 'problem')} found.` : 'Everything checks out.'}${r.stopped ? ' ' + r.stopped : ''}`;
+      const copy = h('button', { onclick: () => navigator.clipboard.writeText(reportText(r)).then(() => toast('Report copied.', 'ok')) }, 'Copy report');
+      const save = h('button', { onclick: () => e6.check.saveReport(reportText(r)).then((f) => { if (f) toast(`Report saved: ${f}`, 'ok'); }).catch((e) => toast(errText(e), 'err')) }, 'Save report…');
+      out.replaceChildren(h('div', { class: 'row' }, copy, save));
+      for (const [g, title, note] of GROUPS) {
+        const its = r.issues.filter((i) => GROUP_OF[i.kind] === g);
+        if (!its.length) continue;
+        const acts = h('span', { class: 'acts' });
+        if (g === 'missing' || g === 'corrupt') {
+          const b = /** @type {HTMLButtonElement} */ (h('button', { class: 'accent', title: g === 'corrupt' ? 'Downloads each again under the same name; the damaged file goes to the system trash only once the new one checks out' : 'Saves each again into its folder (MD5-checked). Posts you removed are skipped' }, `Download again (${its.length})`));
+          b.onclick = () => repair(b, () => e6.check.redownload(its.map((i) => ({ folder: i.folderPath, id: /** @type {number} */ (i.id), ...(i.file ? { file: i.file } : {}) }))), 'Download again');
+          acts.append(b);
+        } else if (g === 'unlisted') {
+          const b = /** @type {HTMLButtonElement} */ (h('button', { class: 'accent', title: 'Asks e621 for each post and adds it to _posts.json (backed up first). A file that isn\'t its post\'s is left out and reported' }, `Add to _posts.json (${its.length})`));
+          b.onclick = () => repair(b, () => e6.check.addUnlisted(its.map((i) => ({ folder: i.folderPath, id: /** @type {number} */ (i.id), file: /** @type {string} */ (i.file) }))), 'Add to _posts.json');
+          acts.append(b);
+        }
+        out.append(h('div', { class: 'tidy-group' },
+          h('div', { class: 'tidy-h' }, `${title} (${its.length})`, acts),
+          h('div', { class: 'small' }, note),
+          ...its.slice(0, 300).map((i) => {
+            const row = h('div', { class: 'tidy-copy' }, h('span', { class: 'grow' }, h('b', {}, i.folder), ` ${i.message}`));
+            if (g === 'posts') {
+              const b = /** @type {HTMLButtonElement} */ (h('button', { class: 'mini' }, 'Rebuild _posts.json'));
+              b.onclick = () => repair(b, () => e6.check.rebuild(i.folderPath), 'Rebuild');
+              row.append(b);
+            }
+            if (i.id) row.append(h('button', { class: 'mini', onclick: () => e6.shell.open(`https://e621.net/posts/${i.id}`) }, 'Open on e621'));
+            return row;
+          }),
+          its.length > 300 ? h('div', { class: 'small' }, `…and ${its.length - 300} more (all are in the report).`) : null));
+      }
+    };
+
+    const run = async () => {
+      lastFolder = sel.value || null;
+      go.disabled = true; stop.disabled = false; jobId = -1;
+      status.textContent = 'Starting…';
+      try {
+        const r = await e6.check.run(sel.value || null, deep.checked);
+        if (!r) { status.textContent = 'Cancelled.'; return; }
+        lastCheck = r;
+        if (body.isConnected) show(r);
+      } catch (e) { status.textContent = 'Error: ' + errText(e); }
+      finally { go.disabled = false; stop.disabled = true; jobId = null; go.textContent = 'Check again'; }
+    };
+    go.onclick = run;
+    body.replaceChildren(
+      h('div', { class: 'row' }, h('label', {}, 'Check'), sel, h('label', { class: 'small' }, deep, ' Also test every archive (slow: unpacks them all)'), go, stop),
+      status, out);
+    if (lastCheck) { show(lastCheck); go.textContent = 'Check again'; }
   }
 
   return { open, remove };

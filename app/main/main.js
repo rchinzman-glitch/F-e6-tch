@@ -11,6 +11,7 @@ const api = require('./api');
 const fluffle = require('./fluffle');
 const backup = require('./backup');
 const lock = require('./lock');
+const check = require('./check');
 const viewed = require('./viewed');
 const media = require('./media');
 const library = require('./library');
@@ -32,13 +33,16 @@ media.registerScheme();
 /** @type {BrowserWindow | null} */
 let win = null;
 
+/** Events held back while locked: channel -> its latest payload. @type {Map<string, unknown>} */
+const held = new Map();
 /**
  * @param {string} channel
  * @param {unknown} payload
  */
 function send(channel, payload) {
-  // Locked: the window hears nothing but the lock (it catches up on unlock).
-  if (lock.isLocked() && channel !== 'lock:changed') return;
+  // Locked: the window hears nothing but the lock. The latest of each is kept and sent
+  // on unlock, so it catches up.
+  if (lock.isLocked() && channel !== 'lock:changed') { held.set(channel, payload); return; }
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
@@ -208,8 +212,8 @@ function registerIpc() {
   handle('search:setHistory', (list) => settings.setSearchHistory(list));
   ipcMain.on('reader:setProgressSync', (e, entry) => {
     e.returnValue = null;
-    if (lock.isLocked()) return;
     if (!trustedSender(e)) return;
+    if (lock.isLocked()) return;
     try { settings.setReaderProgress(entry); settings.flush(); } catch { /* best effort on quit */ }
   });
   // A save from the window runs as a job; its progress events carry the window's ref so
@@ -285,6 +289,17 @@ function registerIpc() {
   handle('tidy:removeCopies', (files) => thenChanged(library.removeCopies(files)));
   handle('tidy:better', () => jobs.submit(library.betterJob()).promise);
   handle('tidy:replace', (oldId, newId, file) => thenChanged(library.replace(oldId, newId, file)));
+  handle('check:run', (folder, deep) => jobs.submit(check.checkJob(typeof folder === 'string' ? folder : null, !!deep)).promise);
+  handle('check:redownload', (items) => thenChanged(jobs.submit(check.redownloadJob(items)).promise));
+  handle('check:addUnlisted', (items) => thenChanged(jobs.submit(check.addUnlistedJob(items)).promise));
+  handle('check:rebuild', (folder) => thenChanged(jobs.submit(check.rebuildJob(folder)).promise));
+  handle('check:saveReport', async (text) => {
+    const opts = { defaultPath: path.join(app.getPath('documents'), `F-e6-tch check ${new Date().toISOString().slice(0, 10)}.txt`), filters: [{ name: 'Text', extensions: ['txt'] }] };
+    const r = win && !win.isDestroyed() ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+    if (r.canceled || !r.filePath) return null;
+    await fsp.writeFile(r.filePath, String(text).slice(0, 50 * 1024 * 1024), 'utf8');
+    return r.filePath;
+  });
   handle('tidy:ignore', (id, better) => record.ignore(Number(id), Number(better)));
 
   handle('compact:plan', () => compact.plan());
@@ -389,7 +404,11 @@ app.whenReady().then(async () => {
       win.setTitle('F-e6-tch');
     }
     send('lock:changed', lock.status());
-    if (!locked) { send('library:changed', library.count()); send('jobs:changed', jobs.list()); send('follows:changed', null); }
+    if (!locked) {
+      const missed = [...held]; held.clear();
+      for (const [ch, p] of missed) send(ch, p);
+      send('library:changed', library.count()); send('jobs:changed', jobs.list()); send('follows:changed', null);
+    }
   });
   cache.init();
   media.install();

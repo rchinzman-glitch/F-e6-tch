@@ -126,6 +126,13 @@ const bridge = {
   search: {
     setHistory: (list) => call('search:setHistory', list),
   },
+  check: {
+    run: (folder, deep) => call('check:run', folder, deep),
+    redownload: (items) => call('check:redownload', items),
+    addUnlisted: (items) => call('check:addUnlisted', items),
+    rebuild: (folder) => call('check:rebuild', folder),
+    saveReport: (text) => call('check:saveReport', text),
+  },
   jobs: {
     list: () => call('jobs:list'),
     cancel: (id) => call('jobs:cancel', id),

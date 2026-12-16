@@ -34,6 +34,8 @@ const PinLock = (() => {
     }
   }
 
+  /** Each element's inert state before locking, put back after. @type {Map<Element, boolean>} */
+  let wasInert = new Map();
   /** While locked, keys reach only the lock screen. @param {KeyboardEvent} e */
   const guard = (e) => { if (screen && !(e.target instanceof Node && screen.contains(e.target))) { e.stopImmediatePropagation(); e.preventDefault(); } };
 
@@ -42,9 +44,12 @@ const PinLock = (() => {
     window.addEventListener('keydown', guard, true);
     Actions.closeZoom();
     if (typeof Slideshow !== 'undefined') Slideshow.pause();
+    // Full screen would hide the lock screen.
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => { /* already out */ });
     unloadMedia();
     // Everything else stays as it was (an open dialog too), out of sight and out of reach.
-    for (const el of /** @type {HTMLElement[]} */ ([...document.body.children])) el.inert = true;
+    wasInert = new Map([...document.body.children].map((el) => [el, /** @type {HTMLElement} */ (el).inert]));
+    for (const el of wasInert.keys()) /** @type {HTMLElement} */ (el).inert = true;
     document.body.classList.add('locked');
     /** When the wait after wrong PINs ends (0: no wait). */
     let waitingUntil = 0;
@@ -101,7 +106,8 @@ const PinLock = (() => {
     screen.remove();
     screen = null;
     document.body.classList.remove('locked');
-    for (const el of /** @type {HTMLElement[]} */ ([...document.body.children])) el.inert = false;
+    for (const [el, was] of wasInert) /** @type {HTMLElement} */ (el).inert = was;
+    wasInert = new Map();
     reloadMedia();
     // Pictures asked for while locked were refused: ask again. Follows caught up too.
     if (S.settings) { repaint(); Follows.refresh(); }
@@ -141,9 +147,8 @@ const PinLock = (() => {
       if (n && n !== again.value) { msg.textContent = 'The two new PINs don\'t match.'; return; }
       try {
         st = await e6.lock.setPin(cur.value, n);
-        Dialogs.close();
+        Dialogs.close(); // goes back to Settings (onClose)
         toast(n ? 'PIN set. The app will ask for it when it starts and after you\'re away.' : 'PIN removed.', 'ok', 6000);
-        done();
       } catch (e) { msg.textContent = errText(e); }
     };
     ok.onclick = () => submit(next.value);
@@ -159,7 +164,7 @@ const PinLock = (() => {
       row('New PIN again', again),
       msg,
       h('div', { class: 'note' }, 'The lock hides the app from anyone at your computer. It doesn\'t encrypt anything: your saved posts are ordinary files in your folders.'),
-    ], [h('button', { onclick: () => { Dialogs.close(); done(); } }, 'Cancel'), ...(hasPin ? [remove] : []), ok]);
+    ], [h('button', { onclick: () => Dialogs.close() }, 'Cancel'), ...(hasPin ? [remove] : []), ok], { onClose: done });
     setTimeout(() => (hasPin ? cur : next).focus(), 50);
   }
 

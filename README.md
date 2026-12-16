@@ -60,6 +60,7 @@ The full walkthrough, with screenshots, is in the **[user guide](docs/USER_GUIDE
 | Jobs | Saves, auto-saves and Compact in one list: progress, speed, time left, Cancel, Move up, Retry failed; downloads run one at a time |
 | Library | Browse what you've saved, offline, including archived posts |
 | Tidy up | Find duplicates and free the space; check e621 for deleted posts and larger versions and replace them; Remove posts so nothing fetches them again |
+| Check and repair | Find missing, damaged and unlisted files and archive problems offline; download them again, fix `_posts.json`, save a report |
 | Reader | Read a pool full-window: fit page, fit width or one long scroll, right to left, remembers your page; saved pools read offline |
 | Saved searches | Name and keep a search (tags, ratings, grouping, pool or set), history of the last 50, Ctrl+Z / Ctrl+Y for the search, export and import |
 | "Any of" tags | Shift+click (or `~tag`) for posts with at least one of several tags; the app counts tags against e621's limit of 40 |
@@ -88,6 +89,10 @@ npm start
 ```
 
 Or double-click `app\Start F-e6-tch.cmd`, which installs dependencies on first run. Started from this folder, the app saves into the `Artist`, `Tag`, `Pool`, `Favorites` and `Set` folders next to it by default.
+
+### Checks and tests
+
+`npm run check` runs the linter and the type checks. `npm test` runs the end-to-end tests: each starts the app against a mocked e621 (nothing goes to the real site) and works in a folder under the system's temp folder. `npm test -- lock tidy` runs only those whose names start that way.
 
 ### Build the installer
 
