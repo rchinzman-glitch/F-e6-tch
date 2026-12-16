@@ -29,7 +29,7 @@ const Notes = (() => {
     if (k) return Promise.resolve(k);
     let a = asking.get(p.id);
     if (!a) {
-      a = e6.notes.get([p.id]).then((r) => { const l = r[p.id] || []; known.set(p.id, l); return l; }, () => []).finally(() => asking.delete(p.id));
+      a = e6.notes.get([p.id]).then((r) => { if (!(p.id in r)) return []; known.set(p.id, r[p.id]); return r[p.id]; }, () => []).finally(() => asking.delete(p.id));
       asking.set(p.id, a);
     }
     return a;
@@ -39,7 +39,8 @@ const Notes = (() => {
   function prefetch(posts) {
     const ids = posts.filter((p) => p && p.hasNotes && !Array.isArray(p.notes) && !known.has(p.id) && !asking.has(p.id)).map((p) => p.id);
     if (!ids.length) return;
-    const a = e6.notes.get(ids).then((r) => { for (const id of ids) known.set(id, r[id] || []); }, () => { /* asked again when shown */ });
+    // Only what e621 answered is kept: ids left out (rate limited, offline) are asked again when shown.
+    const a = e6.notes.get(ids).then((r) => { for (const id of ids) if (id in r) known.set(id, r[id]); }, () => { /* asked again when shown */ });
     for (const id of ids) asking.set(id, a.then(() => known.get(id) || []).finally(() => asking.delete(id)));
   }
 
