@@ -35,3 +35,6 @@ desktop.ini
 # Documentation screenshots are kept
 !docs/images/*.png
 !app/build/*.png
+
+# Local scratch output, not part of the repo
+Claude outputs/
