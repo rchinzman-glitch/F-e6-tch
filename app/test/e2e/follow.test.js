@@ -80,7 +80,9 @@ const log = (app) => app.evaluate(() => globalThis.__log);
     const startedAt = (Date.now() - t0) / 1000;
     ok(startedAt > 25 && startedAt < 40, `start round begins about 30 s after launch (${startedAt.toFixed(1)} s)`);
     await win.waitForFunction(() => /new in Following|Saved/.test(document.querySelector('#stFollow').textContent), null, { timeout: 120000 });
-    await win.waitForTimeout(2500); // the auto-save runs after the checks
+    // The auto-save runs after the checks: wait for its file (up to 20 s).
+    for (let i = 0; i < 80 && !fs.existsSync(path.join(T, 'saves', 'Artist', 'art0', '105.png')); i++) await win.waitForTimeout(250);
+    await win.waitForTimeout(500);
     const L = await log(app);
     const checks = L.filter((x) => x.path === '/posts.json' && x.page.startsWith('a'));
     const per = {}; for (const c of checks) per[c.tags] = (per[c.tags] || 0) + 1;

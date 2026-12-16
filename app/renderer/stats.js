@@ -44,7 +44,7 @@ const Stats = (() => {
     if (!rows.length) return h('div', { class: 'st-card' }, h('h3', {}, title), h('div', { class: 'small' }, 'Nothing yet.'));
     const max = Math.max(...rows.map((r) => r.count), 1);
     const row = 22, labelW = 150, barW = 200, w = labelW + barW + 50;
-    const svg = s('svg', { viewBox: `0 0 ${w} ${rows.length * row + 4}`, width: w, role: 'img', 'aria-label': title, class: 'st-chart' });
+    const svg = s('svg', { viewBox: `0 0 ${w} ${rows.length * row + 4}`, width: '100%', preserveAspectRatio: 'xMinYMin meet', role: 'img', 'aria-label': title, class: 'st-chart' });
     rows.forEach((r, i) => {
       const y = i * row + 2;
       const len = Math.max(2, Math.round((r.count / max) * barW));
@@ -73,10 +73,11 @@ const Stats = (() => {
   /** @param {HTMLElement} body */
   async function render(body) {
     // Refresh: worked out again only if the library changed since.
-    body.replaceChildren(h('div', { class: 'note' }, 'Counting what you saved…'));
-    /** @type {LibraryStats} */
-    let st;
-    try { st = await e6.library.stats(); } catch (e) { body.replaceChildren(h('div', { class: 'note' }, 'Error: ' + errText(e))); return; }
+    body.replaceChildren(h('div', { class: 'note' }, 'Counting what you saved… (progress and Cancel under Jobs)'));
+    let got;
+    try { got = await e6.library.stats(); } catch (e) { body.replaceChildren(h('div', { class: 'note' }, 'Error: ' + errText(e))); return; }
+    if (!got) { body.replaceChildren(h('div', { class: 'note row' }, h('span', { class: 'grow' }, 'Stopped.'), h('button', { class: 'mini', onclick: () => render(body) }, 'Count again'))); return; }
+    const st = got;
     if (!body.isConnected) return;
     const t = st.totals;
     if (!t.files) { body.replaceChildren(h('div', { class: 'note' }, 'Nothing saved yet, so no stats.')); return; }

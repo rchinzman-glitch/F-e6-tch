@@ -436,7 +436,7 @@ interface BlacklistRule { all: string[]; none: string[]; any: string[] }
 
 // ---------- jobs (main/jobs.js) ----------
 
-type JobKind = 'save' | 'autosave' | 'compact' | 'repair' | 'check' | 'cbz';
+type JobKind = 'save' | 'autosave' | 'compact' | 'repair' | 'check' | 'cbz' | 'stats';
 type JobState = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 
 interface JobFailure { id: number | null; reason: string }

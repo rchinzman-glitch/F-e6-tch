@@ -14,9 +14,11 @@ const until = async (f, ms = 30000) => { const end = Date.now() + ms; while (Dat
 
 (async () => {
   const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], env: { ...process.env, F_E6_TCH_PROFILE: path.join(T, 'profile') } });
+  // No real requests, ever: a stand-in until the full mock below.
+  await app.evaluate(() => { globalThis.fetch = async () => new Response(JSON.stringify({ posts: [] }), { status: 200 }); });
   const win = await app.firstWindow();
   win.on('pageerror', (e) => { console.log('PAGEERROR', e.message); fails++; });
-  await win.waitForSelector('#grid');
+  await win.waitForSelector('#grid', { state: 'attached' });
   if (await win.locator('#dlg h2').count()) await win.keyboard.press('Escape');
   // A 600x400 picture with a transparent half
   const b64 = await win.evaluate(() => { const c = document.createElement('canvas'); c.width = 600; c.height = 400; const x = c.getContext('2d'); x.fillStyle = '#c33'; x.fillRect(0, 0, 300, 400); return c.toDataURL('image/png').split(',')[1]; });
@@ -166,8 +168,9 @@ const until = async (f, ms = 30000) => { const end = Date.now() + ms; while (Dat
   js.fluffleEnabled = 'false'; js.fluffleNsfw = 0;
   fs.writeFileSync(sf, JSON.stringify(js));
   const app2 = await _electron.launch({ executablePath: ELECTRON, args: [APP], env: { ...process.env, F_E6_TCH_PROFILE: path.join(T, 'profile') } });
+  await app2.evaluate(() => { globalThis.fetch = async () => new Response(JSON.stringify({ posts: [] }), { status: 200 }); });
   const w2 = await app2.firstWindow();
-  await w2.waitForSelector('#grid');
+  await w2.waitForSelector('#grid', { state: 'attached' });
   ok(await w2.evaluate(() => S.settings.fluffleEnabled === false && S.settings.fluffleNsfw === true), 'non-boolean consent values read as off (NSFW back to its default)');
   await app2.close();
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');

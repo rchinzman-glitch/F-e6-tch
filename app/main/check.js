@@ -39,7 +39,8 @@ async function peekJson(file) {
     const code = /** @type {NodeJS.ErrnoException} */ (e).code;
     if (code === 'ENOENT') return { state: 'missing' };
     // Locked or not allowed (another program has it open): not damaged, so nothing to rebuild.
-    return { state: 'busy', message: errorMessage(e) };
+    if (code === 'EBUSY' || code === 'EACCES' || code === 'EPERM') return { state: 'busy', message: errorMessage(e) };
+    return { state: 'bad', message: errorMessage(e) };
   }
   try { return { state: 'ok', value: JSON.parse(txt.replace(/^\uFEFF/, '')) }; } catch (e) { return { state: 'bad', message: errorMessage(e) }; }
 }

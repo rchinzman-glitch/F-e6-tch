@@ -8,6 +8,7 @@ const api = require('./api');
 const library = require('./library');
 const settings = require('./settings');
 const blacklist = require('./blacklist');
+const jobs = require('./jobs');
 const { readJson } = require('./util');
 
 /** How much JPEG XL saves on a JPEG, about: for the "still to save" estimate. */
@@ -27,19 +28,37 @@ const top = (m, n = TOP) => [...m].sort((a, b) => b[1] - a[1] || a[0].localeComp
 /** @param {Map<string, number>} m @param {string} k @param {number} [by] */
 const bump = (m, k, by = 1) => m.set(k, (m.get(k) || 0) + by);
 
-/** @returns {Promise<LibraryStats>} */
+/**
+ * The stats, worked out again only when the library changed. Runs as a job (local lane),
+ * so it shows under Jobs and Cancel stops it (then null).
+ * @returns {Promise<LibraryStats | null>}
+ */
 function get() {
   const gen = library.generation();
   if (cached && cached.gen === gen) return Promise.resolve(cached.value);
   if (!running) {
-    running = compute().then((value) => { cached = { gen, value }; return value; }).finally(() => { running = null; });
+    running = jobs.submit({ kind: 'stats', lane: 'local', label: 'Library stats', run: (ctx) => compute(ctx) }).promise
+      .then((value) => { if (value) cached = { gen, value }; return value; })
+      .finally(() => { running = null; });
   }
   return running;
 }
 
-/** @returns {Promise<LibraryStats>} */
-async function compute() {
+/** Sizes and dates of many files, a few at a time. @param {string[]} files */
+async function statAll(files) {
+  /** @type {Array<import('fs').Stats | null>} */
+  const out = new Array(files.length).fill(null);
+  let next = 0;
+  const worker = async () => { while (next < files.length) { const i = next++; try { out[i] = await fsp.stat(files[i]); } catch { /* gone since the scan */ } } };
+  await Promise.all(Array.from({ length: Math.min(16, files.length) }, worker));
+  return out;
+}
+
+/** @param {{ progress: (done: number, total: number) => void, cancelled: () => boolean }} ctx @returns {Promise<LibraryStats | null>} */
+async function compute(ctx) {
   const targets = await library.listTargets();
+  ctx.progress(0, targets.length);
+  let tDone = 0;
   const rules = blacklist.parse(settings.get().blacklist);
   /** @type {Map<number, Post>} one post per id, across folders */
   const posts = new Map();
@@ -56,17 +75,19 @@ async function compute() {
     /** @type {LibraryRecord[]} */
     const all = [];
     await library.scanFolder(t, idMap, new Map(), true, all);
+    if (ctx.cancelled()) return null;
     let fBytes = 0, fFiles = 0;
-    for (const r of all) {
+    const sts = await statAll(all.map((r) => r.file || ''));
+    for (const [i, r] of all.entries()) {
       let size = r.size || 0;
       const ext = String(r.ext || path.extname(r.file || r.entry || '').slice(1)).toLowerCase() || '?';
       if (r.file) {
-        try {
-          const st = await fsp.stat(r.file);
+        const st = sts[i];
+        if (st) {
           size = st.size;
           const d = st.mtime;
           bump(months, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
-        } catch { /* gone since the scan */ }
+        }
         if (ext === 'jpg' || ext === 'jpeg') looseJpeg += size;
       } else archived++;
       bump(types, ext === 'jpeg' ? 'jpg' : ext);
@@ -91,6 +112,7 @@ async function compute() {
     c.posts += idMap.size; c.files += fFiles; c.bytes += fBytes; c.folders++;
     files += fFiles; bytes += fBytes;
     folders.push({ category: t.category, name: t.name, posts: idMap.size, bytes: fBytes, compacted });
+    ctx.progress(++tDone, targets.length);
   }
 
   // Tags by category: as saved (grouped), else what the app already knows (no network).
@@ -101,7 +123,9 @@ async function compute() {
   /** @type {Record<string, Map<string, number>>} */
   const tags = Object.fromEntries(TAG_CATS.map((c) => [c, new Map()]));
   const ratings = new Map([['s', 0], ['q', 0], ['e', 0]]);
-  let hidden = 0, uncategorized = 0;
+  let hidden = 0;
+  /** Distinct tags whose kind isn't known offline. @type {Set<string>} */
+  const uncategorized = new Set();
   for (const p of posts.values()) {
     bump(ratings, p.rating);
     if (rules.length && blacklist.matches(rules, p)) hidden++;
@@ -110,7 +134,7 @@ async function compute() {
     } else {
       for (const tg of p.tags) {
         const c = known[tg]?.category;
-        if (!c) { uncategorized++; continue; }
+        if (!c) { uncategorized.add(tg); continue; }
         if (c in tags && (c !== 'artist' || !NOT_ARTISTS.has(tg))) bump(tags[c], tg);
       }
     }
@@ -124,7 +148,7 @@ async function compute() {
     compact: { original: compactOriginal, now: compactNow, saved: Math.max(0, compactOriginal - compactNow) },
     estimate: { looseJpeg, saving: Math.round(looseJpeg * JXL_SAVING) },
     tags: /** @type {LibraryStats['tags']} */ (Object.fromEntries(TAG_CATS.map((c) => [c, top(tags[c])]))),
-    uncategorizedTags: uncategorized,
+    uncategorizedTags: uncategorized.size,
     ratings: { s: ratings.get('s') || 0, q: ratings.get('q') || 0, e: ratings.get('e') || 0 },
     types: top(types, 12),
     months: [...months].sort((a, b) => a[0].localeCompare(b[0])).slice(-36).map(([month, count]) => ({ month, count })),

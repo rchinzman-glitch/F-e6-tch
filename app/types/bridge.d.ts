@@ -47,7 +47,7 @@ interface E6Bridge {
     posts(filter: LibraryFilter): Promise<Post[]>;
     targets(): Promise<LibraryTarget[]>;
     /** Offline; kept until the library changes. */
-    stats(): Promise<LibraryStats>;
+    stats(): Promise<LibraryStats | null>;
     /** A saved folder's posts in reading order (offline), for the Reader. */
     folderPool(target: { category: string; name: string }): Promise<FolderPool>;
     /** Runs as a job; resolves when it ends (null if cancelled before it started). */

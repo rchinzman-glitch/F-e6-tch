@@ -35,9 +35,10 @@ let allRecs = [];
 /** @typedef {{ count: number }} ScanResult */
 /** @type {Promise<ScanResult> | null} */
 let scanning = null;
-/** Finished scans: anything worked out from the library is stale once this changes. */
-let scans = 0;
-const generation = () => scans;
+/** Bumped on every change to the library (a scan, a save, a removal): anything worked out
+ * from it (Library stats) is stale once this changes. */
+let changes = 0;
+const generation = () => changes;
 /** @type {Promise<ScanResult> | null} */
 let rescan = null;
 
@@ -128,7 +129,7 @@ function scan() {
     const all = [];
     for (const t of await listTargets()) await scanFolder(t, idMap, md5Map, false, all);
     byId = idMap; byMd5 = md5Map; allRecs = all;
-    scans++;
+    changes++;
     record.setSaved(all);
     return { count: byId.size };
   })().finally(() => { scanning = null; });
@@ -351,7 +352,7 @@ async function savePosts(idList, dest, progress = () => { /* no listener */ }, {
         /** @type {LibraryRecord} */
         const rec = { id: n.id, md5: n.md5 ?? null, category: g.label.split('/')[0], target: path.basename(g.folder), folder: g.folder, file: destFile, ext: n.ext };
         byId.set(n.id, rec); if (n.md5) byMd5.set(n.md5, rec);
-        scans++; // a new file: stats and the like are stale
+        changes++; // a new file: stats and the like are stale
         summary.saved++;
         progress({ ...evt, state: 'saved', bytes: n.size || 0 });
       } catch (e) {
@@ -596,6 +597,7 @@ async function trashLoose(recs) {
  * @returns {Promise<RemoveResult>}
  */
 async function removePosts(idList) {
+  changes++;
   await scan();
   const ids = new Set((Array.isArray(idList) ? idList : []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0));
   const recs = allRecs.filter((r) => ids.has(r.id));
@@ -618,6 +620,7 @@ async function removePosts(idList) {
  * @returns {Promise<RemoveResult>}
  */
 async function removeCopies(files) {
+  changes++;
   await scan();
   const want = new Set((Array.isArray(files) ? files : []).filter((f) => typeof f === 'string'));
   const recs = allRecs.filter((r) => r.file && want.has(r.file));
@@ -743,6 +746,7 @@ function betterJob() {
  * @returns {Promise<ReplaceResult>}
  */
 async function replace(oldId, newId, file) {
+  changes++;
   await scan();
   const o = Number(oldId), n = Number(newId);
   const loc = allRecs.find((r) => r.id === o && r.file && r.file === file);
