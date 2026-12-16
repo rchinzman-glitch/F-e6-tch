@@ -36,7 +36,7 @@ const ArtistCard = (() => {
     const head = h('div', { class: 'ac-head' }, h('b', {}, prettyTag(name)));
     if (info.count !== null) head.append(h('span', { class: 'small' }, ` · ${info.count.toLocaleString()} posts on e621`));
     if (page?.locked) head.append(h('span', { class: 'ac-chip', title: 'Only staff can change this artist page' }, 'locked'));
-    if (info.offline) head.append(h('span', { class: 'ac-chip', title: info.at ? `As kept on ${new Date(info.at).toLocaleDateString()}` : '' }, 'offline'));
+    if (info.offline && info.known) head.append(h('span', { class: 'ac-chip', title: `e621 couldn't be reached: this is the copy kept on ${new Date(info.at).toLocaleDateString()}` }, 'saved copy'));
     box.append(head);
     const dnp = dnpOf(name, ctx.posts);
     if (dnp.length) {
@@ -53,9 +53,19 @@ const ArtistCard = (() => {
       const urls = [...page.urls].sort((a, b) => Number(b.active) - Number(a.active));
       if (urls.length) {
         const links = h('div', { class: 'ac-links' });
-        for (const u of urls.slice(0, ctx.compact ? 12 : 30)) {
-          links.append(h('button', { class: `ac-link${u.active ? '' : ' gone'}`, title: u.active ? u.url : `${u.url} (no longer active)`, onclick: () => e6.shell.open(u.url) }, host(u.url)));
+        // Two links on one site: the first part of the path tells them apart.
+        const hosts = new Map();
+        for (const u of urls) hosts.set(host(u.url), (hosts.get(host(u.url)) || 0) + 1);
+        const label = (/** @type {string} */ url) => {
+          const hn = host(url);
+          if ((hosts.get(hn) || 0) < 2) return hn;
+          try { const seg = new URL(url).pathname.split('/').filter(Boolean)[0]; return seg ? `${hn}/${decodeURIComponent(seg).slice(0, 24)}` : hn; } catch { return hn; }
+        };
+        const cap = ctx.compact ? 12 : 30;
+        for (const u of urls.slice(0, cap)) {
+          links.append(h('button', { class: `ac-link${u.active ? '' : ' gone'}`, title: u.active ? u.url : `${u.url} (no longer active)`, onclick: () => e6.shell.open(u.url) }, label(u.url)));
         }
+        if (urls.length > cap) links.append(h('button', { class: 'ac-link', title: 'All links are on the artist page', onclick: () => e6.shell.open(`https://e621.net/artists/show_or_new?name=${encodeURIComponent(name)}`) }, `+${urls.length - cap} more on e621`));
         box.append(links);
       }
     }
@@ -75,7 +85,18 @@ const ArtistCard = (() => {
   /** The artist the grid shows now, if any. @returns {{ name: string, offline: boolean } | null} */
   function current() {
     const s = S.source;
-    if (s.type === 'library' && s.target && s.target.category === 'Artist') return { name: s.target.name.toLowerCase().replace(/\s+/g, '_'), offline: false };
+    if (s.type === 'library' && s.target && s.target.category === 'Artist') {
+      // The folder is named after the artist, made safe for a file name: an artist tag of the
+      // posts in it that matches wins, then the folder's most common artist tag.
+      const folder = s.target.name.toLowerCase().replace(/\s+/g, '_');
+      /** @type {Map<string, number>} */
+      const n = new Map();
+      for (const p of S.posts) for (const t of p.tags) if (catOf(t, p) === 'artist') n.set(t, (n.get(t) || 0) + 1);
+      if (n.has(folder) || !n.size) return { name: folder, offline: false };
+      const safe = (/** @type {string} */ t) => t.replace(/[\\/:*?"<>|]/g, '_');
+      const match = [...n.keys()].find((t) => safe(t) === folder);
+      return { name: match || [...n].sort((a, b) => b[1] - a[1])[0][0], offline: false };
+    }
     if (s.type !== 'latest' || S.tagStates.size !== 1) return null;
     const [[t, st]] = [...S.tagStates];
     return st === 'on' && catOf(t) === 'artist' ? { name: t, offline: false } : null;
@@ -85,7 +106,13 @@ const ArtistCard = (() => {
   async function update() {
     const el = $('#artistPanel');
     const cur = current();
-    if (!cur || dismissed.has(cur.name)) { shown = ''; el.classList.add('hidden'); el.replaceChildren(); return; }
+    if (!cur) { shown = ''; el.classList.add('hidden'); el.replaceChildren(); return; }
+    if (dismissed.has(cur.name)) {
+      shown = '';
+      el.replaceChildren(h('div', { class: 'small ac-hidden' }, 'Artist info hidden. ', h('button', { class: 'link', onclick: () => { dismissed.delete(cur.name); update(); } }, 'Show it')));
+      el.classList.remove('hidden');
+      return;
+    }
     if (shown === cur.name && el.childElementCount) {
       // Same artist: only the DNP line may change as posts arrive.
       if (!el.querySelector('.ac-dnp') && dnpOf(cur.name, S.posts).length) shown = '';
@@ -95,7 +122,7 @@ const ArtistCard = (() => {
     let info;
     try { info = await e6.artist.info(cur.name); } catch (e) { info = null; if (shown === cur.name) el.replaceChildren(h('div', { class: 'small' }, `Artist info couldn't be loaded: ${errText(e)}`)); }
     if (!info || shown !== cur.name) return;
-    const close = h('button', { class: 'mini ac-close', title: 'Hide artist info for this artist until the app restarts', 'aria-label': 'Hide artist info', onclick: () => { dismissed.add(cur.name); update(); } }, '✕');
+    const close = h('button', { class: 'mini ac-close', title: 'Hide artist info for this artist (Show it brings it back)', 'aria-label': 'Hide artist info', onclick: () => { dismissed.add(cur.name); update(); } }, '✕');
     const c = card(info, { posts: S.posts, onSearch: S.source.type === 'library' ? () => { S.tagStates = new Map([[cur.name, 'on']]); setSource({ type: 'latest' }, { keepTags: true }); } : undefined });
     c.prepend(close);
     el.replaceChildren(c);

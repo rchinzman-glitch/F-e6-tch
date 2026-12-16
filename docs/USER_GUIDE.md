@@ -179,7 +179,7 @@ Each lookup button opens a small window:
 
 ### Artist info
 
-When the grid shows one artist (an artist search with all ratings, or an artist folder in **Library**), a panel above it shows the artist's e621 page: other names, group, how many posts e621 has, and their links (sites they post on, active ones first, named by site; links no longer active are crossed out). Links open in your browser. **Follow**, **Search** (from Library) and **Open on e621** are there too, and ✕ hides the panel for that artist until the app restarts. In the viewer, the **ⓘ** next to an artist tag shows the same in a small window (Esc closes it).
+When the grid shows one artist (a search for just an artist tag, or an artist folder in **Library**), a panel above it shows the artist's e621 page: other names, group, how many posts e621 has, and their links (sites they post on, active ones first, named by site; links no longer active are crossed out; two links on one site show the account too). Links open in your browser. **Follow**, **Search** (from Library) and **Open on e621** are there too, and ✕ hides the panel for that artist (**Show it** brings it back). In the viewer, the **ⓘ** next to an artist tag shows the same in a small window (Esc closes it).
 
 If the artist asked not to have their work posted on e621 (their posts carry `avoid_posting` or `conditional_dnp`), a notice says so and links e621's Avoid Posting list. An artist with no page on e621 says *No artist page on e621*.
 

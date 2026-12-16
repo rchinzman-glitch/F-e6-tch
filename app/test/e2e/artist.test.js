@@ -98,7 +98,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firs
   await search('artx');
   await win.waitForSelector('#artistPanel .artist-card');
   await win.click('#artistPanel .ac-close');
-  ok(await win.isHidden('#artistPanel'), '✕ hides it');
+  ok(await win.isVisible('#artistPanel .ac-hidden') && !(await win.$('#artistPanel .artist-card')), '✕ hides it, leaving Show it');
 
   // 6. Viewer ⓘ.
   await win.evaluate(() => openViewer(S.posts[0].id));

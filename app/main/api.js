@@ -606,7 +606,8 @@ async function findSet(input) {
  * @returns {Promise<any[]>}
  */
 async function artistSearch(name, prio = 6) {
-  const r = await request('artists.json', { query: { 'search[name]': name, limit: 1 }, prio, noCache: true });
+  // * is a wildcard there, and the exact name isn't always first: ask for a few.
+  const r = await request('artists.json', { query: { 'search[name]': name.replace(/\*/g, ''), limit: 10 }, prio, noCache: true });
   return Array.isArray(r) ? r : [];
 }
 

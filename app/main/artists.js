@@ -44,13 +44,20 @@ function load() {
   loading ||= (async () => {
     const file = path.join(app.getPath('userData'), 'artists.json');
     const r = await readJsonFile(file);
-    const raw = r.raw && typeof r.raw === 'object' ? r.raw : {};
+    const raw = r.raw && typeof r.raw === 'object' && !Array.isArray(r.raw) ? r.raw : {};
     known = new Map();
+    // The file may have been edited: an entry that doesn't fit is skipped, never fatal.
     for (const [k, v] of Object.entries(raw)) {
-      if (v && typeof v === 'object' && Number.isFinite(v.at)) known.set(norm(k), { at: v.at, info: v.info ? clean({ ...v.info, other_names: v.info.otherNames, group_name: v.info.groupName, is_locked: v.info.locked, linked_user_id: v.info.linkedUserId, urls: (v.info.urls || []).map((/** @type {any} */ u) => ({ url: u.url, is_active: u.active })) }) : null });
+      try {
+        if (!v || typeof v !== 'object' || !Number.isFinite(v.at)) continue;
+        const i = v.info && typeof v.info === 'object' ? v.info : null;
+        known.set(norm(k), { at: v.at, info: i ? clean({ ...i, other_names: i.otherNames, group_name: i.groupName, is_locked: i.locked, linked_user_id: i.linkedUserId,
+          urls: (Array.isArray(i.urls) ? i.urls : []).map((/** @type {any} */ u) => ({ url: u?.url, is_active: u?.active })) }) : null });
+      } catch { /* skipped */ }
     }
     store.open(file, r.status === 'stuck' || r.status === 'error');
   })();
+  loading.catch(() => { loading = null; }); // tried again next time
   return loading;
 }
 
