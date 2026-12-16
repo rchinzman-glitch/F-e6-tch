@@ -100,7 +100,7 @@ const PinLock = (() => {
       };
       keep.onclick = () => { box.replaceChildren(resetBtn(box)); };
       box.replaceChildren(ask);
-      go2.focus();
+      keep.focus(); // a stray Enter keeps the PIN
     };
     /** @param {HTMLElement} box */
     const resetBtn = (box) => h('button', { class: 'danger', onclick: () => resetStep(box) }, 'Sign out and remove the PIN');
