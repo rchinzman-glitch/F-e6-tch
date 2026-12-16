@@ -68,6 +68,7 @@
         <span class="selhint small">Ctrl+click to select · ? for shortcuts</span>
         <button id="selAll" title="Select every post shown">Select all</button>
         <button id="selNone" title="Clear the selection">Select none</button>
+        <button id="removeSel" class="hidden" title="Move the selected saved posts to the trash and remember them as removed">Remove</button>
         <button id="saveSel" class="accent" disabled title="Select posts first: Ctrl+click, Shift+click for a range, or the circle in a thumbnail's corner">Save selected</button>
       </div>
     </div>
@@ -105,6 +106,7 @@
         <button id="vSave" class="accent" data-key="save" data-tip="Save this post offline" title="Save this post offline">Save</button>
         <button id="vBrowse" title="Start Browse mode with tags from this post">Browse from here</button>
         <button id="vOpen" title="Open this post in your web browser">Open on e621</button>
+        <button id="vRemove" class="hidden" title="Move this post's saved copies to the trash and remember it as removed">Remove from library</button>
         <button id="vClose" title="Close (Esc)">✕</button>
       </div>
       <div class="v-info" id="vInfo"></div>
@@ -124,5 +126,6 @@
   <script src="jobs.js"></script>
   <script src="keys.js"></script>
   <script src="reader.js"></script>
+  <script src="tidy.js"></script>
 </body>
 </html>

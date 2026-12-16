@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, $$, Keys, Reader, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText */
+/* global e6, S, h, $, $$, Keys, Reader, Tidy, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText */
 
 const Dialogs = (() => {
   /** @type {(() => void) | null} */
@@ -129,7 +129,8 @@ const Dialogs = (() => {
   async function library() {
     const list = h('div', { class: 'list' }, h('div', { class: 'it' }, 'Reading folders…'));
     show('Offline library', [h('div', { class: 'note' }, 'Browse what you\'ve saved, no internet needed. Sidebar tags filter it. Click the F-e6-tch logo to go back to e621.'), list],
-      [cancelBtn(), h('button', { class: 'accent', onclick: () => { close(); setSource({ type: 'library' }); } }, 'Show everything')]);
+      [cancelBtn(), h('button', { title: 'Duplicates, better versions, and posts you removed', onclick: () => Tidy.open() }, 'Tidy up…'),
+        h('button', { class: 'accent', onclick: () => { close(); setSource({ type: 'library' }); } }, 'Show everything')]);
     try {
       const targets = await e6.library.targets();
       list.replaceChildren(...(targets.length ? targets.map((t) => h('div', { class: 'it', onclick: () => { close(); setSource({ type: 'library', target: { category: t.category, name: t.name } }); } },
@@ -172,6 +173,14 @@ const Dialogs = (() => {
     upd();
     const bar = h('div', { class: 'progress hidden' }, h('div'));
     const log = h('div', { class: 'log hidden' });
+    // Posts removed from the library before: asked once for the whole batch.
+    const againBox = h('input', { type: 'checkbox' });
+    const again = h('label', { class: 'row hidden' }, againBox, '');
+    e6.record.removedOf(ids).then((gone) => {
+      if (!gone.length) return;
+      again.lastChild && (again.lastChild.textContent = ` ${gone.length === ids.length && gone.length === 1 ? 'You removed this post before. Save it anyway' : `${gone.length} of these were removed before. Save them anyway`} (otherwise they're skipped)`);
+      again.classList.remove('hidden');
+    }).catch(() => { /* they're skipped, as by default */ });
     const goBtn = h('button', { class: 'accent' }, `Save ${ids.length} post${ids.length > 1 ? 's' : ''}`);
     const closeBtn = cancelBtn();
     goBtn.onclick = async () => {
@@ -193,9 +202,9 @@ const Dialogs = (() => {
         if (evt.state === 'saved' || evt.state === 'already') { S.saved.add(evt.id); }
       });
       try {
-        const r = await e6.library.save(ids, dest, ref);
+        const r = await e6.library.save(ids, dest, ref, { allowRemoved: againBox.checked });
         if (!r) { log.append('Cancelled before it started.\n'); return; }
-        log.append(`Done. Saved ${r.saved}, already there ${r.already}${r.noUrl ? `, no file URL ${r.noUrl}` : ''}${r.failed ? `, failed ${r.failed}` : ''}.\n`);
+        log.append(`Done. Saved ${r.saved}, already there ${r.already}${r.skipped ? `, skipped ${r.skipped} you removed before` : ''}${r.noUrl ? `, no file URL ${r.noUrl}` : ''}${r.failed ? `, failed ${r.failed}` : ''}.\n`);
         for (const f of r.folders) log.append(h('a', { href: '#', onclick: (/** @type {Event} */ e) => { e.preventDefault(); e6.shell.openPath(f).catch((er) => toast(errText(er), 'err')); } }, f), '\n');
         toast(`Saved ${r.saved} post${r.saved === 1 ? '' : 's'}${r.already ? ` (${r.already} already there)` : ''}${r.failed ? `, ${r.failed} failed` : ''}.`, r.failed ? 'err' : 'ok');
         S.selected.clear();
@@ -211,7 +220,7 @@ const Dialogs = (() => {
       h('label', { class: 'row' }, oneFolder, ' Into one folder'),
       row('Category', cat), row('Folder name', name),
       h('label', { class: 'row' }, byArtist, ' Sort into artist folders (first artist on each post; none → _unknown_artist)'),
-      where,
+      where, again,
       h('div', { class: 'note' }, 'Files are named <post id>.<ext> (pool pages 001_<post id>.<ext>) and checked against e621\'s MD5. Tags and post details go into a _posts.json file in the same folder.'),
       bar, log,
     ], [closeBtn, goBtn]);
@@ -482,6 +491,7 @@ const Dialogs = (() => {
     const maxMb = num(s.cacheMaxMB, 100, 100000);
     const perPage = num(s.postsPerPage, 20, 320);
     const followHours = num(s.followCheckHours, 1, 168);
+    const elsewhere = h('select', {}, h('option', { value: 'copy', selected: s.savedElsewhere !== 'skip' }, 'copy it here too'), h('option', { value: 'skip', selected: s.savedElsewhere === 'skip' }, 'skip it'));
     const sz = h('input', { value: s.sevenZipPath || '', placeholder: 'blank = find 7-Zip automatically', spellcheck: 'false' });
     const autoplay = h('input', { type: 'checkbox', checked: s.autoplayVideo });
     const mute = h('input', { type: 'checkbox', checked: s.muteVideo });
@@ -504,6 +514,7 @@ const Dialogs = (() => {
         autoplayVideo: autoplay.checked, muteVideo: mute.checked, sevenZipPath: sz.value.trim(),
         defaultRatings: { s: rs.s.checked, q: rs.q.checked, e: rs.e.checked },
         followCheckHours: Number(followHours.value),
+        savedElsewhere: /** @type {'copy' | 'skip'} */ (elsewhere.value === 'skip' ? 'skip' : 'copy'),
       };
       try {
         const before = S.settings;
@@ -536,6 +547,7 @@ const Dialogs = (() => {
         h('div', { class: 'note' }, `User-Agent: ${info.userAgent || ''}`)),
       h('fieldset', {}, h('legend', {}, 'Following'),
         row('Check every (hours)', followHours, h('span', { class: 'small' }, 'at least 1; also checked 30 seconds after the app starts'))),
+      h('fieldset', {}, h('legend', {}, 'Saving'), row('A post already saved in another folder', elsewhere)),
       h('fieldset', {}, h('legend', {}, 'Compact'), row('7-Zip program', sz)),
       h('fieldset', {}, h('legend', {}, 'Shortcuts (saved as you change them)'),
         h('div', { class: 'note' }, 'Changes save straight away; Cancel below doesn\'t undo them. A key can only do one thing in each place. Press ? anywhere for the list.'),

@@ -32,15 +32,15 @@ const SHORTCUTS = [
   { id: 'viewer.select', label: 'Select or unselect this post', keys: ['Space'], contexts: ['viewer'] },
   { id: 'viewer.close', label: 'Close the viewer', keys: ['Escape'], contexts: ['viewer'] },
 
-  { id: 'reader.right', label: 'Page to the right (next page, or the one before right to left)', keys: ['ArrowRight'], contexts: ['reader'] },
-  { id: 'reader.left', label: 'Page to the left', keys: ['ArrowLeft'], contexts: ['reader'] },
+  { id: 'reader.right', label: 'Page to the right (the next page; right to left, the one before)', keys: ['ArrowRight'], contexts: ['reader'] },
+  { id: 'reader.left', label: 'Page to the left (the page before; right to left, the next one)', keys: ['ArrowLeft'], contexts: ['reader'] },
   { id: 'reader.next', label: 'Down a screen, then the next page', keys: ['Space', 'PageDown'], contexts: ['reader'] },
   { id: 'reader.prev', label: 'Up a screen, then the page before', keys: ['Shift+Space', 'PageUp'], contexts: ['reader'] },
   { id: 'reader.first', label: 'First page', keys: ['Home'], contexts: ['reader'] },
   { id: 'reader.last', label: 'Last page', keys: ['End'], contexts: ['reader'] },
   { id: 'reader.fit', label: 'Fit page, fit width, or scroll', keys: ['M'], contexts: ['reader'] },
   { id: 'reader.rtl', label: 'Reading direction', keys: ['R'], contexts: ['reader'] },
-  { id: 'reader.close', label: 'Close the Reader', keys: ['Escape'], contexts: ['reader'] },
+  { id: 'reader.close', label: 'Close the Reader (move the mouse to show its bar)', keys: ['Escape'], contexts: ['reader'] },
 ];
 
 /** @type {Record<ShortcutContext, string>} */

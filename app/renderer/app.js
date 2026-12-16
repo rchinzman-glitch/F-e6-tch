@@ -103,6 +103,7 @@ const S = {
   cats: new Map(),             // tag -> category
   poolNames: new Map(),
   saved: new Set(),
+  removed: new Set(),          // posts removed from the library before (the record)
   newIds: new Set(),           // posts marked "new" (opened from Following)
   focusId: null,               // the post with the keyboard focus ring
   blRules: [], showHidden: false,
@@ -294,12 +295,16 @@ function sentinelVisible() {
   return r.top < window.innerHeight + 600;
 }
 
-/** @param {Post[]} posts */
-async function markSaved(posts) {
+/** @param {Post[]} posts @param {{ fresh?: boolean }} [opts] */
+async function markSaved(posts, { fresh = false } = {}) {
   if (!posts.length) return;
   try {
-    const ids = await e6.library.saved(posts.map((p) => p.id));
+    const all = posts.map((p) => p.id);
+    const [ids, gone] = await Promise.all([e6.library.saved(all), e6.record.removedOf(all)]);
+    // fresh: the library changed, so marks for posts no longer saved (or removed) go too.
+    if (fresh) { S.saved.clear(); S.removed.clear(); }
     for (const id of ids) S.saved.add(id);
+    for (const id of gone) S.removed.add(id);
   } catch { /* the saved marks are a nicety; posts show without them */ }
 }
 
@@ -362,6 +367,7 @@ function cellFor(p) {
     p.ext === 'swf' ? h('span', { class: 'b' }, 'SWF') : null,
     h('span', { class: 'b' }, `★${p.score}`),
     h('span', { class: 'b saved', 'data-saved': '1' }, 'saved'),
+    h('span', { class: 'b removed', 'data-removed': '1', title: 'You removed this from your library before' }, 'removed'),
     S.newIds.has(p.id) ? h('span', { class: 'b new', title: 'New since you last opened this from Following' }, 'new') : null);
   const src = thumbOf(p);
   c = h('div', { class: 'cell', 'data-id': p.id, title: `#${p.id}  ${p.tags.slice(0, 30).join(' ')}` },
@@ -378,6 +384,8 @@ function paintCell(c, p) {
   const sv = c.querySelector('[data-saved]');
   if (!(sv instanceof HTMLElement)) return;
   sv.style.display = S.saved.has(p.id) || p.local ? '' : 'none';
+  const rm = c.querySelector('[data-removed]');
+  if (rm instanceof HTMLElement) rm.style.display = S.removed.has(p.id) && !S.saved.has(p.id) && !p.local ? '' : 'none';
 }
 
 /** @param {Post} p @returns {string[]} */
@@ -442,6 +450,10 @@ function updateCounts() {
   const hidden = vis.filter(isHidden).length;
   $('#stCount').textContent = `${vis.length} posts${hidden ? ` · ${hidden} blacklisted` : ''}${S.selected.size ? ` · ${S.selected.size} selected` : ''}`;
   $('#saveSel').toggleAttribute('disabled', !S.selected.size);
+  // Remove: for saved posts (Library, or posts here that are saved).
+  const savedSel = [...S.selected].filter((id) => S.saved.has(id) || S.source.type === 'library');
+  $('#removeSel').classList.toggle('hidden', !savedSel.length);
+  $('#removeSel').textContent = `Remove (${savedSel.length})`;
   $('#saveSel').textContent = S.selected.size ? `Save selected (${S.selected.size})` : 'Save selected';
   $('#saveSel').title = S.selected.size ? 'Save the selected posts to a folder on your computer' : 'Select posts first: Ctrl+click, Shift+click for a range, or the circle in a thumbnail\'s corner';
   document.body.classList.toggle('selecting', S.selected.size > 0);
@@ -629,6 +641,7 @@ async function renderViewer() {
   $('#vSel').textContent = S.selected.has(p.id) ? 'Selected ✓' : 'Select';
   $('#vSel').classList.toggle('on', S.selected.has(p.id));
   $('#vSave').textContent = S.saved.has(p.id) || p.local ? 'Saved ✓' : 'Save';
+  $('#vRemove').classList.toggle('hidden', !(S.saved.has(p.id) || p.local));
   /** @type {Array<[string, string]>} */
   const kv = [
     ['Post', `#${p.id}${p.pending ? ' (pending)' : ''}`],
@@ -686,6 +699,10 @@ function setupViewer() {
   $('#vOpen').onclick = () => { const p = currentPost(); if (p) e6.shell.open(`https://e621.net/posts/${p.id}`); };
   $('#vSel').onclick = () => { const p = currentPost(); if (!p) return; if (S.selected.has(p.id)) S.selected.delete(p.id); else S.selected.add(p.id); repaint(); renderViewer(); };
   $('#vSave').onclick = () => { const p = currentPost(); if (p) Dialogs.save([p.id]); };
+  $('#vRemove').onclick = async () => {
+    const p = currentPost();
+    if (p && await Tidy.remove([p])) { if (S.source.type === 'library') closeViewer(); else renderViewer(); }
+  };
   $('#vBrowse').onclick = () => { const p = currentPost(); if (p) Dialogs.browse(p); };
   $('#vStage').addEventListener('click', (e) => { if (e.target === $('#vStage')) closeViewer(); });
   Keys.addContext(() => ($('#viewer').classList.contains('hidden') ? null : 'viewer'));
@@ -821,7 +838,7 @@ function setupStatus() {
 }
 async function refreshLibraryCount() {
   try { const r = await e6.library.scan(); $('#stLib').textContent = `Library: ${r.count} saved`; } catch { /* the count updates on the next scan */ }
-  await markSaved(S.posts); repaint();
+  await markSaved(S.posts, { fresh: true }); repaint();
 }
 function setUserStatus() {
   const s = S.settings;
@@ -875,6 +892,10 @@ async function init() {
   $('#selAll').onclick = () => { for (const p of visiblePosts()) S.selected.add(p.id); repaint(); };
   $('#selNone').onclick = () => { S.selected.clear(); repaint(); };
   $('#saveSel').onclick = () => Dialogs.save([...S.selected]);
+  $('#removeSel').onclick = () => {
+    const ids = new Set([...S.selected].filter((id) => S.saved.has(id) || S.source.type === 'library'));
+    Tidy.remove(S.posts.filter((p) => ids.has(p.id)));
+  };
   for (const b of $$('[data-open]')) b.addEventListener('click', () => Dialogs.open(b.dataset.open));
 
   new IntersectionObserver((ents) => { if (ents.some((e) => e.isIntersecting)) loadMore(); }, { root: $('#gridWrap'), rootMargin: '600px' }).observe($('#sentinel'));

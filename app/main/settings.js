@@ -47,6 +47,7 @@ function defaults() {
     shortcuts: {},             // action id -> keys, only where the user changed them
     readerProgress: [],        // where each pool was left in the Reader; through setReaderProgress
     followCheckHours: 4,
+    savedElsewhere: 'copy',     // a post saved in another folder: 'copy' it here too, or 'skip' it
   };
 }
 
@@ -107,6 +108,7 @@ function normalize(s) {
     postsPerPage: clamp(s.postsPerPage, 20, 320, 75),
     keyReentrySkipped: s.keyReentrySkipped === true,
     followCheckHours: Math.round(clamp(s.followCheckHours, 1, 168, 4)),
+    savedElsewhere: s.savedElsewhere === 'skip' ? 'skip' : 'copy',
     follows: normalizeFollows(s.follows),
     shortcuts: normalizeShortcuts(s.shortcuts),
     readerProgress: normalizeReaderProgress(s.readerProgress),
@@ -264,7 +266,7 @@ function normalizeFollows(list) {
 }
 
 /** @type {NodeJS.Timeout | null} */
-let followSaveTimer = null;
+let pendingSaveTimer = null;
 
 /**
  * Replaces the follows. Only main/follows.js calls this; the window can't set follows
@@ -275,7 +277,7 @@ let followSaveTimer = null;
  */
 function setFollows(list) {
   current = { ...get(), follows: normalizeFollows(list) };
-  if (!followSaveTimer) followSaveTimer = setTimeout(flush, 3000);
+  if (!pendingSaveTimer) pendingSaveTimer = setTimeout(flush, 3000);
   return current.follows;
 }
 
@@ -289,7 +291,7 @@ function setReaderProgress(entry) {
   if (!e) return null;
   e.updatedAt = Date.now();
   current = { ...get(), readerProgress: normalizeReaderProgress([e, ...get().readerProgress.filter((x) => x.poolId !== e.poolId)]) };
-  if (!followSaveTimer) followSaveTimer = setTimeout(flush, 3000);
+  if (!pendingSaveTimer) pendingSaveTimer = setTimeout(flush, 3000);
   return e;
 }
 
@@ -300,9 +302,9 @@ function readerProgress(poolId) {
 
 /** Writes changes setFollows or setReaderProgress are holding back, if any. */
 function flush() {
-  if (!followSaveTimer) return;
-  clearTimeout(followSaveTimer);
-  followSaveTimer = null;
+  if (!pendingSaveTimer) return;
+  clearTimeout(pendingSaveTimer);
+  pendingSaveTimer = null;
   save(get());
 }
 
@@ -464,7 +466,7 @@ function update(rawPatch) {
   });
   current = next;
   // This write includes any follow changes still waiting.
-  if (followSaveTimer) { clearTimeout(followSaveTimer); followSaveTimer = null; }
+  if (pendingSaveTimer) { clearTimeout(pendingSaveTimer); pendingSaveTimer = null; }
   save(next);
   return next;
 }

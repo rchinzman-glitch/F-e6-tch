@@ -122,15 +122,24 @@ async function fetchToCache(url) {
  * @param {string} entry
  * @returns {Promise<string>} the cached file
  */
-async function unpack(zip, entry) {
+const MAX_UNPACK_WAITERS = 6;
+
+/**
+ * @param {string} zip
+ * @param {string} entry
+ * @param {AbortSignal} [signal]  the request; a page skipped past is not unpacked
+ */
+async function unpack(zip, entry, signal) {
   const key = `archive:${zip}|${entry}`;
   const hit = await cache.freshMedia(key);
   if (hit) return hit.file;
   const running = unpacking.get(key);
   if (running) return running;
+  if (unpackGate.waiters.length >= MAX_UNPACK_WAITERS) throw new HttpError('busy unpacking other pages; try again', 503);
   const p = (async () => {
     await unpackGate.acquire();
     try {
+      if (signal?.aborted) throw new HttpError('no longer wanted', 499);
       return await cache.writeMedia(key, async (tmp) => {
         if (!/\.jxl$/i.test(entry)) return extractEntry(zip, entry, tmp);
         // djxl picks its output format from the extension, so decode to .jpg, then move.
@@ -169,7 +178,7 @@ async function serveSaved(rec, req) {
   if (rec.zip && rec.entry) {
     // Unpacked once into the media cache (24 h like everything else there), then served
     // from that file, so video seeking (Range) works and repeat requests cost nothing.
-    const file = await unpack(rec.zip, rec.entry);
+    const file = await unpack(rec.zip, rec.entry, req.signal);
     return serveFile(file, req, mimeOf(rec.ext));
   }
   return null;

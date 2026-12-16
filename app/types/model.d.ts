@@ -105,6 +105,8 @@ interface Settings {
   follows: Follow[];
   /** How often follows are checked, in hours (1 to 168). */
   followCheckHours: number;
+  /** Saving a post that's already in another folder: copy it here too, or skip it. */
+  savedElsewhere: 'copy' | 'skip';
   /** Keyboard shortcuts the user changed: action id -> keys (renderer/shortcuts.js has the defaults). */
   shortcuts: Record<string, string[]>;
   /** Where each pool was left in the Reader, newest first (at most 500). */
@@ -124,7 +126,7 @@ interface ReaderProgress {
 }
 
 /** A saved pool folder's posts in reading order, and the pool it holds (if known). */
-interface FolderPool { poolId: number | null; name: string; posts: Post[] }
+interface FolderPool { poolId: number | null; name: string; posts: Post[]; /** Files in the folder that _posts.json doesn't list (left out). */ unlisted: number }
 
 /** Settings as the window sees them: the API key never leaves the main process, and
  *  follows come through e6.follows. */
@@ -207,8 +209,34 @@ interface LibraryRecord {
   zip?: string;
   entry?: string;
   ext?: string;
+  /** Inside an archive: the file's size as listed in _archive.json. */
+  size?: number;
   post?: Post;
 }
+
+// ---------- the saved and removed record (main/record.js) ----------
+
+interface RecordSaved { md5: string | null; folders: string[] }
+interface RecordRemoved { md5: string | null; at: number; reason: string }
+interface RecordFile { saved: Record<string, RecordSaved>; removed: Record<string, RecordRemoved>; ignored: Record<string, number> }
+interface RemovedEntry extends RecordRemoved { id: number }
+interface RemoveResult { removed: number; files: number; bytes: number; archived: number; failed: Array<{ id: number; message: string }> }
+
+interface DuplicateCopy { id: number; category: string; target: string; file: string | null; archived: boolean; size: number }
+interface DuplicateGroup { key: string; ids: number[]; copies: DuplicateCopy[]; reclaimable: number }
+interface DuplicateReport { groups: DuplicateGroup[]; reclaimable: number }
+
+interface BetterItem {
+  kind: 'better' | 'deleted';
+  id: number;
+  folder: string;
+  archived: boolean;
+  /** The saved post as e621 has it now. */
+  post: Post;
+  better?: Post;
+  reason: string;
+}
+interface BetterReport { items: BetterItem[]; checked: number; total: number; requests: number; stopped?: string }
 
 interface LibraryFilter {
   tags?: string[];
@@ -220,7 +248,7 @@ type SaveDest =
   | { mode: 'folder'; category: string; name: string; poolId?: number }
   | { mode: 'byArtist' };
 
-type SaveState = 'saved' | 'already' | 'nourl' | 'failed';
+type SaveState = 'saved' | 'already' | 'nourl' | 'failed' | 'skipped';
 
 interface SaveProgress {
   id: number;
@@ -235,7 +263,7 @@ interface SaveProgress {
   ref?: string;
 }
 
-interface SaveSummary { saved: number; already: number; noUrl: number; failed: number; folders: string[] }
+interface SaveSummary { saved: number; already: number; noUrl: number; failed: number; /** Removed before, so left out. */ skipped: number; folders: string[] }
 
 type ArchiveFormat = '7z' | 'zip';
 

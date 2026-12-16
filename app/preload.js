@@ -52,7 +52,8 @@ const bridge = {
     posts: (f) => call('library:posts', f),
     targets: () => call('library:targets'),
     folderPool: (t) => call('library:folderPool', t),
-    save: (ids, dest, ref) => call('save:run', ids, dest, ref),
+    save: (ids, dest, ref, opts) => call('save:run', ids, dest, ref, opts),
+    remove: (ids) => call('library:remove', ids),
     onProgress: on('save:progress'),
     onChanged: on('library:changed'),
   },
@@ -77,9 +78,23 @@ const bridge = {
     onStatus: on('follows:status'),
     onChanged: on('follows:changed'),
   },
+  record: {
+    removedOf: (ids) => call('record:removedOf', ids),
+    list: () => call('record:list'),
+    unremove: (ids) => call('record:unremove', ids),
+  },
+  tidy: {
+    duplicates: () => call('tidy:duplicates'),
+    removeCopies: (files) => call('tidy:removeCopies', files),
+    better: () => call('tidy:better'),
+    replace: (oldId, newId) => call('tidy:replace', oldId, newId),
+    ignore: (id, better) => call('tidy:ignore', id, better),
+  },
   reader: {
     progress: (poolId) => call('reader:progress', poolId),
     setProgress: (entry) => call('reader:setProgress', entry),
+    // For quitting: sendSync, so it arrives before the window goes.
+    setProgressNow: (entry) => { ipcRenderer.sendSync('reader:setProgressSync', entry); },
   },
   jobs: {
     list: () => call('jobs:list'),

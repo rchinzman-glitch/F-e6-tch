@@ -35,7 +35,9 @@ interface E6Bridge {
     /** A saved folder's posts in reading order (offline), for the Reader. */
     folderPool(target: { category: string; name: string }): Promise<FolderPool>;
     /** Runs as a job; resolves when it ends (null if cancelled before it started). */
-    save(ids: number[], dest: SaveDest, ref?: string): Promise<SaveSummary | null>;
+    save(ids: number[], dest: SaveDest, ref?: string, opts?: { allowRemoved?: boolean }): Promise<SaveSummary | null>;
+    /** Moves every loose copy to the trash and records the posts as removed. */
+    remove(ids: number[]): Promise<RemoveResult>;
     onProgress: Subscribe<SaveProgress>;
     onChanged: Subscribe<{ count: number }>;
   };
@@ -66,9 +68,26 @@ interface E6Bridge {
     onStatus: Subscribe<FollowStatus>;
     onChanged: Subscribe<null>;
   };
+  record: {
+    /** Which of these ids you removed before. */
+    removedOf(ids: number[]): Promise<number[]>;
+    list(): Promise<RemovedEntry[]>;
+    /** They may be saved again. */
+    unremove(ids: number[]): Promise<number>;
+  };
+  tidy: {
+    duplicates(): Promise<DuplicateReport>;
+    removeCopies(files: string[]): Promise<RemoveResult>;
+    /** Runs as a job; null if cancelled while queued. */
+    better(): Promise<BetterReport | null>;
+    replace(oldId: number, newId: number): Promise<{ saved: boolean; bytes: number }>;
+    ignore(id: number, better: number): Promise<void>;
+  };
   reader: {
     progress(poolId: number): Promise<ReaderProgress | null>;
     setProgress(entry: Omit<ReaderProgress, 'updatedAt'>): Promise<ReaderProgress | null>;
+    /** Synchronous, for beforeunload. */
+    setProgressNow(entry: Omit<ReaderProgress, 'updatedAt'>): void;
   };
   jobs: {
     list(): Promise<JobInfo[]>;

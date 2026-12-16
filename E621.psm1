@@ -27,6 +27,32 @@ Set-StrictMode -Version Latest
 
 $script:ModuleRoot = $PSScriptRoot
 
+# Post ids removed in the F-e6-tch app (its record.json); Get-E6 skips them.
+$script:RemovedIds = [System.Collections.Generic.HashSet[long]]::new()
+
+function Get-E6DefaultRecordPath {
+    # Where the F-e6-tch app keeps record.json (its user data folder).
+    if ($IsWindows) { return Join-Path $env:APPDATA 'F-e6-tch/record.json' }
+    if ($IsMacOS) { return Join-Path $HOME 'Library/Application Support/F-e6-tch/record.json' }
+    $config = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $HOME '.config' }
+    return Join-Path $config 'F-e6-tch/record.json'
+}
+
+function Read-E6RemovedIds {
+    # The ids under "removed" in record.json; none if the file is missing or unreadable.
+    param([string]$Path)
+    $set = [System.Collections.Generic.HashSet[long]]::new()
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return , $set }
+    try {
+        $record = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable
+        if ($record -and $record['removed'] -is [System.Collections.IDictionary]) {
+            foreach ($k in $record['removed'].Keys) { $id = 0L; if ([long]::TryParse("$k", [ref]$id)) { $null = $set.Add($id) } }
+        }
+    }
+    catch { Write-Warning "Couldn't read $Path ($($_.Exception.Message)); not skipping removed posts." }
+    return , $set
+}
+
 $script:Retryable = 429, 500, 502, 503, 504, 520, 521, 522, 524
 $script:BadNameChars = [char[]]'<>:"/\|?*' + [IO.Path]::GetInvalidFileNameChars()
 # Windows device names, reserved even with an extension (con.txt); same rule as the app.
@@ -234,14 +260,21 @@ function Save-E621Post {
     }
 
     $null = New-Item -ItemType Directory -Path $Folder -Force
-    Save-E621PostsJson -Folder $Folder -Posts $Posts
+    # Posts removed in the F-e6-tch app stay out (pool numbering keeps its gaps).
+    $kept = @($Posts | Where-Object { -not $script:RemovedIds.Contains([long]$_.id) })
+    if ($kept.Count) { Save-E621PostsJson -Folder $Folder -Posts $kept }
 
-    $downloaded = 0; $skipped = 0
+    $downloaded = 0; $skipped = 0; $removedSkipped = 0
     $noUrl = [System.Collections.Generic.List[long]]::new()
     $failed = [System.Collections.Generic.List[long]]::new()
 
     for ($i = 0; $i -lt $Posts.Count; $i++) {
         $post = $Posts[$i]
+        if ($script:RemovedIds.Contains([long]$post.id)) {
+            Write-Host "  Post $($post.id) skipped (removed in F-e6-tch)" -ForegroundColor DarkGray
+            $removedSkipped++
+            continue
+        }
         $info = Get-E621FileInfo -Post $post
         $base = & $FileName $post $i
         # The extension comes from the API and ends up in a path: only plain ones are used.
@@ -286,6 +319,7 @@ function Save-E621Post {
     Write-Host "  Posts found:       $($Posts.Count)"
     Write-Host "  Downloaded:        $downloaded"
     Write-Host "  Already present:   $skipped"
+    if ($removedSkipped) { Write-Host "  Removed in app:    $removedSkipped  (skipped)" -ForegroundColor DarkGray }
     if ($noUrl.Count) {
         $why = if ($Session.LoggedIn) { 'hidden or deleted' } else { 'hidden from anonymous users; log in to get them' }
         Write-Host "  No file URL:       $($noUrl.Count)  ($why)" -ForegroundColor Yellow
@@ -465,6 +499,10 @@ function Get-E6 {
 
     .EXAMPLE
         Get-E6 -Set https://e621.net/post_sets/12345
+
+    .NOTES
+        Posts you removed in the F-e6-tch app are skipped: Get-E6 reads the app's record.json
+        (-RecordPath; pass '' to skip nothing).
     #>
     [CmdletBinding(DefaultParameterSetName = 'Artist')]
     param(
@@ -502,6 +540,9 @@ function Get-E6 {
 
         [ValidateRange(0, 10000)][int]$DownloadDelayMs = 250,
 
+        # The F-e6-tch app's record.json: posts removed there are skipped. '' to skip nothing.
+        [string]$RecordPath = (Get-E6DefaultRecordPath),
+
         # -Tag only: stop after this many posts (0 = no limit), so a broad search can't run away.
         [Parameter(ParameterSetName = 'Tag')]
         [ValidateRange(0, [int]::MaxValue)][int]$MaxPosts = 5000
@@ -511,6 +552,8 @@ function Get-E6 {
     $category = $PSCmdlet.ParameterSetName
     $root = if ($NoCategoryFolder) { $OutputRoot } else { Join-Path $OutputRoot $category }
     $session = New-E621Session -Username $Username -ApiKey $ApiKey
+    $script:RemovedIds = Read-E6RemovedIds -Path $RecordPath
+    if ($script:RemovedIds.Count) { Write-Host "Skipping $($script:RemovedIds.Count) posts removed in F-e6-tch ($RecordPath)." -ForegroundColor DarkGray }
 
     # Build the list of targets first, so one bad target doesn't stop the rest.
     $targets = switch ($category) {

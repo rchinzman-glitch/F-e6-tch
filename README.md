@@ -59,6 +59,7 @@ The full walkthrough, with screenshots, is in the **[user guide](docs/USER_GUIDE
 | Blacklist | Empty until you fill it in; e621 syntax |
 | Jobs | Saves, auto-saves and Compact in one list: progress, speed, time left, Cancel, Move up, Retry failed; downloads run one at a time |
 | Library | Browse what you've saved, offline, including archived posts |
+| Tidy up | Find duplicates and free the space; check e621 for deleted posts and larger versions and replace them; Remove posts so nothing fetches them again |
 | Reader | Read a pool full-window: fit page, fit width or one long scroll, right to left, remembers your page; saved pools read offline |
 | Following | Follow an artist, search, pool, set or favorites; checked every few hours (one request each); new posts badged; optional auto-save per follow |
 | Browse mode | Start from a post or tags; shows posts with any tag in the mix; every N posts add a related tag; **drift** sets how far afield it goes |
@@ -108,6 +109,8 @@ Get-E6 -Set https://e621.net/post_sets/12345
 ```
 
 `-Tag` downloads stop at 5000 posts by default, so a broad search can't run away; raise it with `-MaxPosts 20000`, or `-MaxPosts 0` for no limit. Artists, pools, sets and favorites have no limit.
+
+Posts you removed in the app are skipped: Get-E6 reads the app's `record.json` (`%APPDATA%\F-e6-tch\record.json`, or `~/.config/F-e6-tch/record.json` on Linux) and logs "skipped (removed in F-e6-tch)". Point it elsewhere with `-RecordPath`, or pass `-RecordPath ''` to skip nothing.
 
 Or use the wrapper in each folder, for example `.\Artist\Get-E621Artist.ps1 srvn`. Credentials come from `-Username` / `-ApiKey` or the `E621_USERNAME` / `E621_API_KEY` environment variables. Run `Get-Help Get-E6 -Full` for every option.
 

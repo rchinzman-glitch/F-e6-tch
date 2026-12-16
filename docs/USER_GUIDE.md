@@ -11,6 +11,8 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
 - [Artist, Tags, Pool, Set, Favorites, Post](#artist-tags-pool-set-favorites-post)
 - [Saving posts offline](#saving-posts-offline)
 - [Library](#library)
+  - [Removing posts](#removing-posts)
+  - [Tidy up](#tidy-up)
 - [Following](#following)
 - [Reading a pool](#reading-a-pool)
 - [Browse mode](#browse-mode)
@@ -136,6 +138,26 @@ Saves, auto-saves from Following and Compact run as jobs. **Jobs (n)** at the ri
 
 **Library** shows what you've saved, without needing the internet, either everything or one folder at a time. The sidebar tags and ratings filter it. Posts packed by Compact show up here too, and open straight from their archive.
 
+### Removing posts
+
+To get rid of saved posts, select them and click **Remove** (next to Save selected), or use **Remove from library** in the viewer. After you confirm, every saved copy goes to the system trash (Recycle Bin), the post comes out of its folder's `_posts.json` (the old one is kept as `_posts.json.bak`), and the app remembers that you removed it:
+
+- Following's auto-save never saves it again, and neither does Get-E6.
+- Saving it by hand asks first: the Save dialog shows "N of these were removed before. Save them anyway", unticked.
+- In the grid it carries a faint **removed** badge.
+
+Copies inside compacted archives are never changed. A post that is also in an archive stays saved there.
+
+**Settings → Saving** decides what happens when you save a post that's already in another folder: **copy it here too** (the default; copied from your disk, no download) or **skip it**.
+
+### Tidy up
+
+**Library → Tidy up…** has three tabs.
+
+- **Duplicates** (offline) lists posts saved more than once: the same post in several folders, or the same file under different post ids. Each group shows its folders, sizes and the space you'd free. **Keep this one** moves the other loose copies to the trash. **Keep the first in each** does every group at once, keeping the copy in the first of Pool, Artist, Set, Favorites, Tag. You always confirm first, with the file count and size. Copies inside archives get a note and are never touched.
+- **Better versions** asks e621 about everything you've saved when you click **Check**: about one request per 100 posts at the lowest priority, plus one pass for parents and children. Answers are kept for a day, and **Stop** stops after the current batch. It flags posts deleted on e621 ("you may hold the only copy"), and posts whose parent or child has at least 20% more pixels, shown side by side. **Replace** saves the better one into the same folder (checked against its MD5), then moves the old file to the trash. **Keep both** opens the other post so you can save it too, and **Ignore** stops suggesting it. Replace is off for posts inside archives.
+- **Removed** lists the posts you removed, newest first. **Un-remove** lets one be saved again (its old file stays in the system trash; restore it from there if you want it back).
+
 ## Following
 
 Follow an artist, a search, a pool, a set or someone's favorites to hear about new posts without looking.
@@ -154,10 +176,10 @@ Follow an artist, a search, a pool, a set or someone's favorites to hear about n
 
 Pools (comics and series) have a **Read** button: in the Pool lookup, next to a pool's section when you group by Pool, on the toolbar while a pool is open, and next to saved pool folders in Library. In the viewer, **Read pool from here** starts at the post you're looking at.
 
-The Reader fills the window with one page at a time. Turn pages with **←** and **→**, **Space** and **Page Down** (Shift+Space and Page Up go back), the mouse wheel, or a click on the right or left half of the page. The bar at the top shows the pool's name, the page number and a slider to jump anywhere; it hides after 2 seconds and comes back when you move the mouse. **Esc** goes back to the grid.
+The Reader fills the window with one page at a time. Turn pages with **←** and **→**, **Space** and **Page Down** (Shift+Space and Page Up go back), the mouse wheel, or a click on the right or left half of the page. The bar at the top shows the pool's name, the page number and a slider to jump anywhere; it hides after 2 seconds; move the mouse to show the bar again. **Esc** goes back to the grid. On a video page, Space plays and pauses it. Reading back up in Fit width lands at the bottom of the page before, and going past the last page says so.
 
 - **Fit page** shows the whole page; **Fit width** fills the width and scrolls down a tall page; **Scroll** puts every page in one long strip. **M** switches between them.
-- **Right to left** (or **R**) is for manga-style pools: → and the left half then go forward. Each pool remembers its direction and fit.
+- **Right to left** (or **R**) is for manga-style pools: ← and the left half then go forward. Each pool remembers its direction and fit.
 - Videos play on their page. Pages your blacklist hides show blurred, with **Show anyway**.
 - The app remembers where you stopped in each pool (the last 500). Opening it again offers **Continue from page X** or **Start over**. If you follow the pool, it opens at the first new page instead, and the pages you read stop counting as new.
 - Online, the current page loads first, then the next two and the one before, never more than 3 at once. A saved pool folder reads from your disk with no internet, compacted ones included. If e621 can't be reached, a pool you've saved opens from the saved copy.
@@ -265,15 +287,15 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 
 | Keys | Does |
 |---|---|
-| <kbd>→</kbd> | Page to the right (next page, or the one before right to left) |
-| <kbd>←</kbd> | Page to the left |
+| <kbd>→</kbd> | Page to the right (the next page; right to left, the one before) |
+| <kbd>←</kbd> | Page to the left (the page before; right to left, the next one) |
 | <kbd>Space</kbd> or <kbd>Page Down</kbd> | Down a screen, then the next page |
 | <kbd>Shift+Space</kbd> or <kbd>Page Up</kbd> | Up a screen, then the page before |
 | <kbd>Home</kbd> | First page |
 | <kbd>End</kbd> | Last page |
 | <kbd>M</kbd> | Fit page, fit width, or scroll |
 | <kbd>R</kbd> | Reading direction |
-| <kbd>Esc</kbd> | Close the Reader |
+| <kbd>Esc</kbd> | Close the Reader (move the mouse to show its bar) |
 
 <!-- /shortcuts -->
 
@@ -306,6 +328,7 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 | The app | `%LOCALAPPDATA%\Programs\F-e6-tch` (or `e6 desktop` if you upgraded from 0.1.0) |
 | Settings (API key encrypted) | `%APPDATA%\F-e6-tch\settings.json` |
 | Cache (24 h max) | `%APPDATA%\F-e6-tch\cache` |
+| Saved and removed record | `%APPDATA%\F-e6-tch\record.json` (Get-E6 reads it to skip removed posts) |
 | Saved posts | the folders in Settings |
 
 ## Questions

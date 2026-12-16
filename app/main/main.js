@@ -15,6 +15,7 @@ const sevenzip = require('./sevenzip');
 const profile = require('./profile');
 const follows = require('./follows');
 const jobs = require('./jobs');
+const record = require('./record');
 
 // A separate profile (settings + cache) can be used for testing: F_E6_TCH_PROFILE=<folder>
 // (E6_DESKTOP_PROFILE still works). Otherwise always %APPDATA%\F-e6-tch, so the dev build
@@ -192,14 +193,31 @@ function registerIpc() {
   handle('library:folderPool', (t) => library.folderPool(t));
   handle('reader:progress', (poolId) => settings.readerProgress(poolId));
   handle('reader:setProgress', (entry) => settings.setReaderProgress(entry));
+  ipcMain.on('reader:setProgressSync', (e, entry) => {
+    try { settings.setReaderProgress(entry); settings.flush(); } catch { /* best effort on quit */ }
+    e.returnValue = null;
+  });
   // A save from the window runs as a job; its progress events carry the window's ref so
   // the save dialog can follow just its own save.
-  handle('save:run', (ids, dest, ref) => {
+  handle('save:run', (ids, dest, ref, opts) => {
     const list = Array.isArray(ids) ? ids.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0) : [];
     if (!isSaveDest(dest)) throw new Error('Unknown save destination');
     const tag = typeof ref === 'string' ? ref.slice(0, 40) : '';
-    return jobs.submit(library.saveJob(list, dest, { onEvent: (evt) => send('save:progress', { ...evt, ref: tag }) })).promise;
+    const allowRemoved = !!(opts && typeof opts === 'object' && /** @type {{ allowRemoved?: unknown }} */ (opts).allowRemoved === true);
+    return jobs.submit(library.saveJob(list, dest, { allowRemoved, onEvent: (evt) => send('save:progress', { ...evt, ref: tag }) })).promise;
   });
+  // Removing posts and Tidy up. Each change rescans and tells the window.
+  /** @template T @param {Promise<T>} p @returns {Promise<T>} */
+  const thenChanged = (p) => p.then((v) => { library.scan().then((r) => send('library:changed', r)).catch(() => { /* next scan */ }); return v; });
+  handle('library:remove', (ids) => thenChanged(library.removePosts(ids)));
+  handle('record:removedOf', (ids) => record.removedOf(ids));
+  handle('record:list', () => record.listRemoved());
+  handle('record:unremove', (ids) => record.unremove(ids));
+  handle('tidy:duplicates', () => library.duplicates());
+  handle('tidy:removeCopies', (files) => thenChanged(library.removeCopies(files)));
+  handle('tidy:better', () => jobs.submit(library.betterJob()).promise);
+  handle('tidy:replace', (oldId, newId) => thenChanged(library.replace(oldId, newId)));
+  handle('tidy:ignore', (id, better) => record.ignore(Number(id), Number(better)));
 
   handle('compact:plan', () => compact.plan());
   handle('compact:run', (folders, opts) => {
@@ -285,7 +303,7 @@ app.whenReady().then(async () => {
   registerIpc();
   createWindow();
   // Leftovers of a save or Compact cut short by quitting go first, then the scan.
-  library.cleanLeftovers().catch(() => 0).then(() => library.scan()).then((r) => send('library:changed', r)).catch(() => { /* the window scans again on demand */ });
+  record.load().catch(() => { /* starts empty */ }).then(() => library.cleanLeftovers()).catch(() => 0).then(() => library.scan()).then((r) => send('library:changed', r)).catch(() => { /* the window scans again on demand */ });
   cache.purge().catch(() => { /* housekeeping only; tried again later */ });
   follows.start({ status: (s) => send('follows:status', s), changed: () => send('follows:changed', null) });
   setInterval(() => cache.purge().catch(() => { /* tried again next time */ }), 30 * 60e3);
@@ -293,4 +311,4 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => app.quit());
 // Don't leave 7-Zip running (and holding archives open) after the app is gone.
-app.on('will-quit', () => { follows.stop(); sevenzip.killAll(); });
+app.on('will-quit', () => { follows.stop(); record.flush(); sevenzip.killAll(); });

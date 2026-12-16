@@ -291,13 +291,14 @@ async function getPost(id) {
  * @param {number[]} ids
  * @param {number} [prio]
  * @returns {Promise<Post[]>}
+ * @param {number} [ttlMs]  how long the answer is cached
  */
-async function getPostsByIds(ids, prio = 1) {
+async function getPostsByIds(ids, prio = 1, ttlMs = 30 * 60e3) {
   /** @type {Post[]} */
   const out = [];
   for (let i = 0; i < ids.length; i += 100) {
     const chunk = ids.slice(i, i + 100);
-    out.push(...await searchPosts({ tags: `id:${chunk.join(',')} status:any`, limit: 100, prio, ttlMs: 30 * 60e3 }));
+    out.push(...await searchPosts({ tags: `id:${chunk.join(',')} status:any`, limit: 100, prio, ttlMs }));
   }
   const byId = new Map(out.map((p) => [p.id, p]));
   return ids.map((id) => byId.get(id)).filter(isPresent);

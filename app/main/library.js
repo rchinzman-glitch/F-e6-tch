@@ -10,6 +10,8 @@ const path = require('path');
 const settings = require('./settings');
 const api = require('./api');
 const cache = require('./cache');
+const record = require('./record');
+const { shell } = require('electron');
 const { Readable, Transform } = require('stream');
 const { pipeline } = require('stream/promises');
 const {
@@ -28,6 +30,8 @@ const isBareName = (n) => typeof n === 'string' && BARE_NAME_RE.test(n) && n !==
 let byId = new Map();
 /** @type {Map<string, LibraryRecord>} */
 let byMd5 = new Map();
+/** @type {LibraryRecord[]} every location of every saved post, from the last scan */
+let allRecs = [];
 /** @typedef {{ count: number }} ScanResult */
 /** @type {Promise<ScanResult> | null} */
 let scanning = null;
@@ -54,18 +58,20 @@ async function listTargets() {
  * @param {Map<number, LibraryRecord>} idMap
  * @param {Map<string, LibraryRecord>} md5Map
  * @param {boolean} withPosts  also attach each normalized post
+ * @param {LibraryRecord[]} [all]  gets every location, duplicates included
  * @returns {Promise<Map<number, RawPost>>}
  */
-async function scanFolder(t, idMap, md5Map, withPosts) {
+async function scanFolder(t, idMap, md5Map, withPosts, all) {
   const posts = await readJson(path.join(t.folder, '_posts.json'), []);
   /** @type {Map<number, RawPost>} */
   const postById = new Map();
   for (const p of Array.isArray(posts) ? posts : [posts]) if (p && p.id) postById.set(p.id, p);
   /**
    * @param {number} id
-   * @param {{ file?: string, zip?: string, entry?: string, md5?: string, ext?: string }} rec
+   * @param {{ file?: string, zip?: string, entry?: string, md5?: string, ext?: string, size?: number }} rec
    */
   const add = (id, rec) => {
+    if (all) all.push({ id, category: t.category, target: t.name, folder: t.folder, ...rec, md5: rec.md5 || (postById.get(id)?.file?.md5 ?? null) });
     const raw = postById.get(id);
     const n = raw ? api.normalizePost(raw, { remember: false }) : null;
     const md5 = rec.md5 || n?.md5 || null;
@@ -93,7 +99,7 @@ async function scanFolder(t, idMap, md5Map, withPosts) {
         const id = Number(e?.post_id);
         if (!Number.isSafeInteger(id) || id <= 0 || !isBareName(e.name)) continue;
         const ext = typeof e.ext === 'string' && /^[a-z0-9]{1,8}$/i.test(e.ext) ? e.ext.toLowerCase() : undefined;
-        add(id, { zip, entry: e.name, md5: typeof e.md5 === 'string' ? e.md5 : undefined, ext });
+        add(id, { zip, entry: e.name, md5: typeof e.md5 === 'string' ? e.md5 : undefined, ext, size: Number.isFinite(e.size) ? e.size : undefined });
       }
     }
   }
@@ -115,8 +121,11 @@ function scan() {
     const idMap = new Map();
     /** @type {Map<string, LibraryRecord>} */
     const md5Map = new Map();
-    for (const t of await listTargets()) await scanFolder(t, idMap, md5Map, false);
-    byId = idMap; byMd5 = md5Map;
+    /** @type {LibraryRecord[]} */
+    const all = [];
+    for (const t of await listTargets()) await scanFolder(t, idMap, md5Map, false, all);
+    byId = idMap; byMd5 = md5Map; allRecs = all;
+    record.setSaved(all);
     return { count: byId.size };
   })().finally(() => { scanning = null; });
   return scanning;
@@ -177,10 +186,11 @@ async function firstArtist(post) {
  * @param {number[]} idList
  * @param {SaveDest} dest
  * @param {(evt: SaveProgress) => void} [progress]
- * @param {{ cancelled?: () => boolean }} [opts]  cancelled: stop after the current file
+ * @param {{ cancelled?: () => boolean, allowRemoved?: boolean }} [opts]  cancelled: stop after the current file;
+ *   allowRemoved: save posts you removed before too (asked in the window; never for auto-save)
  * @returns {Promise<SaveSummary>}
  */
-async function savePosts(idList, dest, progress = () => { /* no listener */ }, { cancelled = () => false } = {}) {
+async function savePosts(idList, dest, progress = () => { /* no listener */ }, { cancelled = () => false, allowRemoved = false } = {}) {
   const s = settings.get();
   const ids = [...new Set((Array.isArray(idList) ? idList : []).map(Number))];
 
@@ -228,7 +238,7 @@ async function savePosts(idList, dest, progress = () => { /* no listener */ }, {
   const total = [...groups.values()].reduce((a, g) => a + g.posts.length, 0);
   let done = 0;
   /** @type {SaveSummary} */
-  const summary = { saved: 0, already: 0, noUrl: 0, failed: 0, folders: [] };
+  const summary = { saved: 0, already: 0, noUrl: 0, failed: 0, skipped: 0, folders: [] };
   const poolOrder = pool ? pool.order : null;
 
   for (const g of groups.values()) {
@@ -289,6 +299,12 @@ async function savePosts(idList, dest, progress = () => { /* no listener */ }, {
         const known = byId.get(n.id);
         if (await exists(destFile) || (known && known.folder === g.folder)) {
           summary.already++; progress({ ...evt, state: 'already' }); continue;
+        }
+        if (!allowRemoved && record.isRemoved(n.id)) {
+          summary.skipped++; progress({ ...evt, state: 'skipped', message: 'you removed it before' }); continue;
+        }
+        if (known && s.savedElsewhere === 'skip') {
+          summary.already++; progress({ ...evt, state: 'already', message: `already in ${known.category}/${known.target}` }); continue;
         }
         if (!n.fileUrl) {
           summary.noUrl++;
@@ -371,10 +387,10 @@ function destLabel(dest) {
  * A save as a job for the job manager (main/jobs.js), with Retry failed.
  * @param {number[]} ids
  * @param {SaveDest} dest
- * @param {{ kind?: JobKind, label?: string, onEvent?: (evt: SaveProgress) => void }} [opts]
+ * @param {{ kind?: JobKind, label?: string, onEvent?: (evt: SaveProgress) => void, allowRemoved?: boolean }} [opts]
  * @returns {import('./jobs').JobSpec}
  */
-function saveJob(ids, dest, { kind = 'save', label, onEvent = () => { /* no listener */ } } = {}) {
+function saveJob(ids, dest, { kind = 'save', label, onEvent = () => { /* no listener */ }, allowRemoved = false } = {}) {
   return {
     kind,
     lane: 'net',
@@ -385,8 +401,8 @@ function saveJob(ids, dest, { kind = 'save', label, onEvent = () => { /* no list
       if (evt.done !== undefined) ctx.progress(evt.done, evt.total);
       if (evt.state === 'saved' && evt.bytes) ctx.addBytes(evt.bytes);
       if (evt.state === 'failed' || evt.state === 'nourl') ctx.fail(evt.id, evt.message || evt.state);
-    }, { cancelled: ctx.cancelled }),
-    retry: (failed) => (failed.length ? saveJob(failed, dest, { kind, label: `Retry ${failed.length} failed: ${destLabel(dest)}` }) : null),
+    }, { cancelled: ctx.cancelled, allowRemoved }),
+    retry: (failed) => (failed.length ? saveJob(failed, dest, { kind, allowRemoved, label: `Retry ${failed.length} failed: ${destLabel(dest)}` }) : null),
   };
 }
 
@@ -431,6 +447,7 @@ async function folderPool(target) {
   /** @param {LibraryRecord} r */
   const fileRank = (r) => { const m = path.basename(r.file || r.entry || '').match(/^(\d+)_/); return m ? Number(m[1]) : 1e9; };
   const recs = [...idMap.values()].filter((r) => r.post);
+  const unlisted = idMap.size - recs.length;
   recs.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9) || fileRank(a) - fileRank(b) || a.id - b.id);
   const posts = recs.map((r) => ({ .../** @type {Post} */ (r.post), local: true, savedIn: `${t.category}/${t.name}`, compacted: !r.file }));
   // The pool: from the folder name (<id> - <name>, as Save and Get-E6 -Pool name them), else
@@ -441,7 +458,223 @@ async function folderPool(target) {
     const common = posts[0].pools.filter((id) => posts.every((p) => p.pools.includes(id)));
     poolId = common.length === 1 ? common[0] : null;
   }
-  return { poolId, name: m && m[2] ? m[2] : t.name, posts };
+  return { poolId, name: m && m[2] ? m[2] : t.name, posts, unlisted };
 }
 
-module.exports = { folderPool, cleanLeftovers, scan, listTargets, lookupId, lookupMd5, savedIds, savePosts, saveJob, libraryPosts, scanFolder };
+// ---------- removing, duplicates, better versions (Library → Tidy up) ----------
+
+/** Which copy "Keep the first" keeps: the first in this category order. */
+const CATEGORY_ORDER = ['Pool', 'Artist', 'Set', 'Favorites', 'Tag'];
+/** @param {LibraryRecord} r */
+const categoryRank = (r) => { const i = CATEGORY_ORDER.indexOf(r.category); return i < 0 ? CATEGORY_ORDER.length : i; };
+
+/**
+ * Moves loose files to the trash and takes their posts out of the folder's _posts.json,
+ * unless the folder still holds the post (another file, or inside an archive). Archive
+ * entries are never touched.
+ * @param {LibraryRecord[]} recs  loose locations from the index
+ * @returns {Promise<{ gone: LibraryRecord[], bytes: number, failed: Array<{ id: number, message: string }> }>}
+ */
+async function trashLoose(recs) {
+  /** @type {Map<string, LibraryRecord[]>} */
+  const byFolder = new Map();
+  for (const r of recs) if (r.file) { const l = byFolder.get(r.folder) || []; l.push(r); byFolder.set(r.folder, l); }
+  /** @type {LibraryRecord[]} */
+  const gone = [];
+  /** @type {Array<{ id: number, message: string }>} */
+  const failed = [];
+  let bytes = 0;
+  for (const [folder, list] of byFolder) {
+    await withLock(folderLockKey(folder), async () => {
+      /** @type {LibraryRecord[]} */
+      const here = [];
+      for (const r of list) {
+        try {
+          const st = await fsp.stat(/** @type {string} */ (r.file));
+          await shell.trashItem(/** @type {string} */ (r.file));
+          bytes += st.size; here.push(r);
+        } catch (e) { failed.push({ id: r.id, message: errorMessage(e) }); }
+      }
+      if (!here.length) return;
+      gone.push(...here);
+      const still = new Set(allRecs.filter((x) => x.folder === folder && !here.includes(x)).map((x) => x.id));
+      const drop = new Set(here.map((r) => r.id).filter((id) => !still.has(id)));
+      if (!drop.size) return;
+      const pfile = path.join(folder, '_posts.json');
+      const list0 = await readJson(pfile, null);
+      if (!Array.isArray(list0)) return;
+      await fsp.copyFile(pfile, pfile + '.bak').catch(() => { /* a backup is a nicety */ });
+      await writeJsonAtomic(pfile, list0.filter((p) => !(p && drop.has(p.id))));
+    });
+  }
+  allRecs = allRecs.filter((r) => !gone.includes(r));
+  return { gone, bytes, failed };
+}
+
+/**
+ * Library's Remove: every loose copy of these posts goes to the trash, and the posts are
+ * recorded as removed, so nothing fetches them again on its own. Copies inside archives
+ * stay (and those posts stay saved).
+ * @param {unknown} idList
+ * @returns {Promise<RemoveResult>}
+ */
+async function removePosts(idList) {
+  await scan();
+  const ids = new Set((Array.isArray(idList) ? idList : []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0));
+  const recs = allRecs.filter((r) => ids.has(r.id));
+  const { gone, bytes, failed } = await trashLoose(recs.filter((r) => r.file));
+  const archivedIds = new Set(recs.filter((r) => r.zip).map((r) => r.id));
+  const failedIds = new Set(failed.map((f) => f.id));
+  const removed = [...new Set(gone.map((r) => r.id))].filter((id) => !archivedIds.has(id) && !failedIds.has(id));
+  record.addRemoved(removed.map((id) => ({ id, md5: recs.find((r) => r.id === id)?.md5, reason: 'removed in Library' })));
+  await scan();
+  return { removed: removed.length, files: gone.length, bytes, archived: archivedIds.size, failed };
+}
+
+/**
+ * Tidy up's "Keep this one": removes the given loose copies (by path, which must be in the
+ * library index). A post left with no copy at all is recorded as removed.
+ * @param {unknown} files
+ * @returns {Promise<RemoveResult>}
+ */
+async function removeCopies(files) {
+  await scan();
+  const want = new Set((Array.isArray(files) ? files : []).filter((f) => typeof f === 'string'));
+  const recs = allRecs.filter((r) => r.file && want.has(r.file));
+  const { gone, bytes, failed } = await trashLoose(recs);
+  const left = new Set(allRecs.map((r) => r.id));
+  const lost = [...new Set(gone.map((r) => r.id))].filter((id) => !left.has(id));
+  record.addRemoved(lost.map((id) => ({ id, md5: gone.find((r) => r.id === id)?.md5, reason: 'duplicate removed in Tidy up' })));
+  await scan();
+  return { removed: lost.length, files: gone.length, bytes, archived: 0, failed };
+}
+
+/**
+ * Posts saved more than once: the same post in several folders, or the same file (MD5)
+ * under different post ids. Offline.
+ * @returns {Promise<DuplicateReport>}
+ */
+async function duplicates() {
+  await scan();
+  /** @type {Map<string, LibraryRecord[]>} */
+  const groups = new Map();
+  for (const r of allRecs) {
+    const k = r.md5 ? `md5:${r.md5.toLowerCase()}` : `id:${r.id}`;
+    const l = groups.get(k) || []; l.push(r); groups.set(k, l);
+  }
+  /** @type {DuplicateGroup[]} */
+  const out = [];
+  let reclaimable = 0;
+  for (const [key, recs] of groups) {
+    if (recs.length < 2) continue;
+    recs.sort((a, b) => categoryRank(a) - categoryRank(b) || a.target.localeCompare(b.target) || Number(!!a.zip) - Number(!!b.zip));
+    /** @type {DuplicateCopy[]} */
+    const copies = [];
+    for (const r of recs) {
+      const size = r.file ? (await fsp.stat(r.file).catch(() => null))?.size ?? 0 : r.size ?? 0;
+      copies.push({ id: r.id, category: r.category, target: r.target, file: r.file || null, archived: !r.file, size });
+    }
+    const loose = copies.filter((c) => !c.archived);
+    const save = loose.slice(copies[0].archived ? 0 : 1).reduce((a, c) => a + c.size, 0);
+    reclaimable += save;
+    out.push({ key, ids: [...new Set(copies.map((c) => c.id))], copies, reclaimable: save });
+  }
+  out.sort((a, b) => b.reclaimable - a.reclaimable);
+  return { groups: out, reclaimable };
+}
+
+const TIDY_PRIO = 6;             // behind everything you asked for
+const TIDY_TTL = 24 * 3600e3;    // answers kept a day
+const BETTER_AREA = 1.2;         // at least 20% more pixels
+
+/** @param {Post} p */
+const area = (p) => (p.width || 0) * (p.height || 0);
+
+/**
+ * Tidy up's "Better versions": asks e621 about every saved post, 100 at a time, at low
+ * priority. Flags posts deleted on e621, and posts with a parent or child at least 20%
+ * larger (fetched in one more pass).
+ * @param {(r: BetterReport) => void} [onDone]
+ * @returns {import('./jobs').JobSpec}
+ */
+function betterJob(onDone) {
+  return {
+    kind: 'check', lane: 'net', label: 'Check for better versions',
+    run: async (ctx) => {
+      await scan();
+      const local = new Map(allRecs.map((r) => [r.id, r]));
+      const ids = [...local.keys()].sort((a, b) => a - b);
+      ctx.progress(0, ids.length);
+      /** @type {Map<number, Post>} */
+      const remote = new Map();
+      let requests = 0;
+      /** @type {string | undefined} */
+      let stopped;
+      /** @param {number[]} list */
+      const fetchAll = async (list) => {
+        for (let i = 0; i < list.length; i += 100) {
+          if (ctx.cancelled()) { stopped = 'Stopped.'; return; }
+          const chunk = list.slice(i, i + 100);
+          try { for (const p of await api.getPostsByIds(chunk, TIDY_PRIO, TIDY_TTL)) remote.set(p.id, p); }
+          catch (e) { stopped = `e621 stopped answering (${errorMessage(e)}). What was checked is kept for a day; Check again later to go on.`; return; }
+          requests++;
+          ctx.progress(Math.min(remote.size, ids.length), ids.length);
+        }
+      };
+      await fetchAll(ids);
+      // One more pass for parents and children that aren't saved.
+      if (!stopped) {
+        const rel = new Set();
+        for (const id of ids) { const p = remote.get(id); if (!p) continue; for (const r of [p.parentId, ...p.children]) if (r && !local.has(r) && !remote.has(r)) rel.add(r); }
+        await fetchAll([...rel]);
+      }
+      /** @type {BetterItem[]} */
+      const items = [];
+      for (const id of ids) {
+        const p = remote.get(id);
+        if (!p) continue;
+        const loc = /** @type {LibraryRecord} */ (local.get(id));
+        const base = { id, folder: `${loc.category}/${loc.target}`, archived: !loc.file, post: p };
+        const cands = [p.parentId, ...p.children].map((r) => (r ? remote.get(r) : undefined))
+          .filter(/** @returns {c is Post} */ (c) => !!c && !c.deleted && !local.has(c.id) && !record.isIgnored(id, c.id));
+        const better = cands.filter((c) => area(c) >= area(p) * BETTER_AREA).sort((a, b) => area(b) - area(a))[0];
+        if (better) items.push({ ...base, kind: 'better', better, reason: `${better.id === p.parentId ? 'Its parent' : 'A child'} has ${Math.round((area(better) / Math.max(1, area(p)) - 1) * 100)}% more pixels.` });
+        else if (p.deleted) {
+          const parent = p.parentId ? remote.get(p.parentId) : undefined;
+          const repl = parent && !parent.deleted && !local.has(parent.id) && !record.isIgnored(id, parent.id) ? parent : undefined;
+          items.push({ ...base, kind: 'deleted', better: repl, reason: repl ? 'Deleted on e621; its parent may be the replacement.' : 'Deleted on e621: you may hold the only copy.' });
+        }
+      }
+      const report = { items, checked: remote.size, total: ids.length, requests, stopped };
+      onDone?.(report);
+      return report;
+    },
+  };
+}
+
+/**
+ * Replace: saves the better post into the old one's folder (MD5-checked), then moves the
+ * old file to the trash and records it as removed. Not for archived posts.
+ * @param {unknown} oldId
+ * @param {unknown} newId
+ * @returns {Promise<{ saved: boolean, bytes: number }>}
+ */
+async function replace(oldId, newId) {
+  await scan();
+  const o = Number(oldId), n = Number(newId);
+  const recs = allRecs.filter((r) => r.id === o);
+  if (!recs.length) throw new Error(`Post #${o} isn't in the library any more`);
+  if (recs.some((r) => r.zip)) throw new Error(`Post #${o} is inside an archive, so it can't be replaced here`);
+  const loc = recs[0];
+  const m = loc.category === 'Pool' ? loc.target.match(/^(\d+)(?: - |$)/) : null;
+  /** @type {SaveDest} */
+  const dest = { mode: 'folder', category: loc.category, name: loc.target, ...(m ? { poolId: Number(m[1]) } : {}) };
+  const sum = await savePosts([n], dest, () => { /* summary below */ }, { allowRemoved: true });
+  if (!sum.saved && !sum.already) throw new Error(`Couldn't save #${n}; the old post was kept`);
+  const { bytes } = await trashLoose(recs);
+  record.addRemoved([{ id: o, md5: loc.md5, reason: `replaced by #${n}` }]);
+  await scan();
+  return { saved: true, bytes };
+}
+
+module.exports = { removePosts, removeCopies, duplicates, betterJob, replace, folderPool, cleanLeftovers, scan, listTargets, lookupId, lookupMd5, savedIds, savePosts, saveJob, libraryPosts, scanFolder };

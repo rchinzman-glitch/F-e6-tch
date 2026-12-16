@@ -34,6 +34,7 @@ interface AppState {
   cats: Map<string, TagCategory>;
   poolNames: Map<number, string>;
   saved: Set<number>;
+  removed: Set<number>;
   newIds: Set<number>;
   focusId: number | null;
   blRules: BlacklistRule[];

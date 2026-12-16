@@ -31,6 +31,13 @@ const Reader = (() => {
   let hideTimer;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let saveTimer;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let settleTimer;
+  /** Counts opens, so an open that finishes after another began (or after Close) gives up. */
+  let openGen = 0;
+  // Pages near the current one start loading only once it has stayed current this long,
+  // so holding → (or a fast scroll) doesn't start a load, or an unpack, for every page passed.
+  const SETTLE_MS = 180;
 
   const root = () => $('#reader');
   const stage = () => $('#rStage');
@@ -108,7 +115,7 @@ const Reader = (() => {
   /** @param {number} i */
   function placeFailed(i) {
     if (!R) return;
-    const msg = h('div', { class: 'r-msg' }, `Page ${i + 1} didn't load. `, h('button', { onclick: () => { if (!R) return; R.loads.delete(i); pump(); } }, 'Try again'));
+    const msg = h('div', { class: 'r-msg' }, `Page ${i + 1} didn't load. `, h('button', { onclick: () => { if (!R) return; R.loads.delete(i); pump(); stage().focus(); } }, 'Try again'));
     if (R.fit === 'scroll') slotOf(i)?.replaceChildren(msg);
     else if (i === R.idx) $('#rPage')?.replaceChildren(msg);
   }
@@ -126,15 +133,17 @@ const Reader = (() => {
     if (!R) return null;
     if (!p) return h('div', { class: 'r-msg' }, `Page ${i + 1} (post #${R.ids[i]}) isn't available: it may have been deleted, or it's hidden from guests.`);
     if (isHidden(p) && !R.showAnyway.has(p.id)) {
-      const thumb = thumbOf(p);
+      // Saved pages have no small thumbnail: showing one would read (or unpack) the full file.
+      const thumb = p.local ? null : thumbOf(p);
       return h('div', { class: 'r-hidden' },
         thumb ? h('img', { src: thumb, alt: '' }) : null,
-        h('div', {}, 'Hidden by your blacklist. ', h('button', { onclick: () => { if (!R) return; R.showAnyway.add(p.id); render(); } }, 'Show anyway')));
+        h('div', {}, 'Hidden by your blacklist. ', h('button', { onclick: () => { if (!R) return; R.showAnyway.add(p.id); render(); stage().focus(); } }, 'Show anyway')));
     }
     if (p.ext === 'swf') return h('div', { class: 'r-msg' }, 'Flash page. Open it on e621 to view.');
     if (!p.local && !p.fileUrl) return h('div', { class: 'r-msg' }, 'This file is hidden from guests. Add your e621 username and API key in Settings to see it.');
     if (isVideo(p)) {
-      if (!current) return h('div', { class: 'r-msg r-vid' }, thumbOf(p) ? h('img', { src: /** @type {string} */ (thumbOf(p)), alt: '' }) : null, h('span', {}, '▶ Video'));
+      const vthumb = p.local ? null : thumbOf(p);
+      if (!current) return h('div', { class: 'r-msg r-vid' }, vthumb ? h('img', { src: vthumb, alt: '' }) : null, h('span', {}, '▶ Video'));
       const v = h('video', { src: fullOf(p), controls: true, loop: true, autoplay: S.settings.autoplayVideo, playsinline: true, class: 'r-img' });
       v.muted = !!S.settings.muteVideo;
       return v;
@@ -162,9 +171,19 @@ const Reader = (() => {
       if (sp) box.append(sp);
       else if (!R.loads.has(R.idx)) box.append(h('div', { class: 'r-msg' }, 'Loading…'));
     }
-    pump();
+    schedulePump();
     if (R.fit !== 'scroll') place(R.idx);
     pageChanged();
+  }
+
+  /** Loads the current page now (if nothing else is loading it), the others once it settles. */
+  function schedulePump() {
+    clearTimeout(settleTimer);
+    const st = R;
+    if (!st) return;
+    const busy = [...st.loads.values()].some((L) => !L.done);
+    if (!busy && isImagePage(st.idx) && !st.loads.has(st.idx)) { start(st.idx); }
+    settleTimer = setTimeout(() => { if (R === st) pump(); }, SETTLE_MS);
   }
 
   function renderStrip() {
@@ -184,7 +203,7 @@ const Reader = (() => {
       for (const e of entries) {
         if (!e.isIntersecting) continue;
         const i = Number(/** @type {HTMLElement} */ (e.target).dataset.i);
-        if (i !== R.idx) { R.idx = i; pump(); pageChanged(); }
+        if (i !== R.idx) { R.idx = i; schedulePump(); pageChanged(); }
       }
     }, { root: st, rootMargin: '-50% 0px -50% 0px' });
     for (const s of slots) obs.observe(s);
@@ -220,17 +239,30 @@ const Reader = (() => {
 
   // ---------- moving ----------
 
-  /** @param {number} i */
-  function go(i) {
+  /**
+   * @param {number} i
+   * @param {{ atBottom?: boolean, jump?: boolean }} [opts]  atBottom: show the end of a tall page
+   *   (reading upward); jump: show the bar, so the new page number is seen
+   */
+  function go(i, { atBottom = false, jump = false } = {}) {
     if (!R) return;
+    if (i >= R.pages.length && R.idx === R.pages.length - 1) { lastPage(); return; }
     i = Math.max(0, Math.min(R.pages.length - 1, i));
     if (i === R.idx) return;
     R.idx = i;
+    if (jump) showBar();
     if (R.fit === 'scroll') { slotOf(i)?.scrollIntoView({ block: 'start' }); return; }
     render();
+    if (atBottom && R.fit === 'width') { const st = stage(); const img = st.querySelector('img'); const end = () => { st.scrollTop = st.scrollHeight; }; end(); img?.addEventListener('load', end, { once: true }); }
   }
   const next = () => { if (R) go(R.idx + 1); };
-  const prev = () => { if (R) go(R.idx - 1); };
+  const prev = (/** @type {boolean} */ atBottom = false) => { if (R) go(R.idx - 1, { atBottom }); };
+
+  function lastPage() {
+    const closeBtn = h('button', { class: 'toast-btn' }, 'Close');
+    closeBtn.onclick = () => close();
+    toast(h('span', {}, 'That\'s the last page. ', closeBtn), 'ok', 4000);
+  }
 
   /** Space and Page Down: a screen further where the page is longer than the window, else the next page. @param {number} sign */
   function screenOrPage(sign) {
@@ -240,7 +272,7 @@ const Reader = (() => {
       const room = sign > 0 ? st.scrollHeight - st.clientHeight - st.scrollTop : st.scrollTop;
       if (R.fit === 'scroll' || room > 4) { st.scrollBy({ top: sign * st.clientHeight * 0.9 }); return; }
     }
-    if (sign > 0) next(); else prev();
+    if (sign > 0) next(); else prev(true);
   }
 
   /** @param {WheelEvent} e */
@@ -255,7 +287,7 @@ const Reader = (() => {
     const now = Date.now();
     if (now - R.wheelAt < 300 || Math.abs(e.deltaY) < 4) return;
     R.wheelAt = now;
-    if (e.deltaY > 0) next(); else prev();
+    if (e.deltaY > 0) next(); else prev(true);
   }
 
   /** Clicks on the left or right half turn the page (the other way round right to left). @param {MouseEvent} e */
@@ -290,6 +322,8 @@ const Reader = (() => {
    */
   async function open(opts) {
     if (R) close();
+    const gen = ++openGen;
+    const stale = () => gen !== openGen || root().classList.contains('hidden');
     if (!$('#viewer').classList.contains('hidden')) closeViewer();
     const el = root();
     el.classList.remove('hidden');
@@ -301,13 +335,19 @@ const Reader = (() => {
     /** @type {{ poolId: number | null, name: string, ids: number[], pages: Array<Post | null>, offline: boolean }} */
     let got;
     try { got = await load(opts); }
-    catch (e) { stage().replaceChildren(h('div', { class: 'r-msg' }, `Couldn't open the pool: ${errText(e)} `, h('button', { onclick: () => close() }, 'Close'))); return; }
-    if (el.classList.contains('hidden')) return; // closed while loading
+    catch (e) {
+      if (stale()) return;
+      stage().replaceChildren(h('div', { class: 'r-msg' }, `Couldn't open the pool: ${errText(e)} `, h('button', { onclick: () => close() }, 'Close')));
+      return;
+    }
+    if (stale()) return; // closed, or another pool opened, while loading
     if (!got.pages.length) { stage().replaceChildren(h('div', { class: 'r-msg' }, 'This pool has no pages. ', h('button', { onclick: () => close() }, 'Close'))); return; }
     $('#rTitle').textContent = got.name;
 
     const progress = got.poolId ? await e6.reader.progress(got.poolId).catch(() => null) : null;
+    if (stale()) return;
     const follow = got.poolId ? await followOf(got.poolId) : null;
+    if (stale()) return;
     R = {
       ...got, idx: 0, fit: progress?.fitMode || 'page', rtl: !!progress?.rtl,
       loads: new Map(), shown: new Set(), showAnyway: new Set(),
@@ -330,7 +370,8 @@ const Reader = (() => {
   function askWhere(page) {
     const cont = h('button', { class: 'accent' }, `Continue from page ${page + 1}`);
     const over = h('button', {}, 'Start over');
-    const pick = (/** @type {number} */ i) => { if (!R) return; R.idx = i; render(); stage().focus(); };
+    const st = R;
+    const pick = (/** @type {number} */ i) => { if (!R || R !== st) return; R.idx = i; render(); stage().focus(); };
     cont.onclick = () => pick(page);
     over.onclick = () => pick(0);
     stage().replaceChildren(h('div', { class: 'r-msg r-ask' }, h('div', {}, `You were on page ${page + 1} of ${R?.pages.length}.`), h('div', { class: 'row' }, cont, over)));
@@ -348,7 +389,10 @@ const Reader = (() => {
       const by = new Map(r.posts.map((p) => [p.id, p]));
       return { poolId, name: r.pool.name || `Pool #${poolId}`, ids: r.pool.order, pages: r.pool.order.map((id) => by.get(id) || null), offline: false };
     } catch (e) {
-      // e621 can't be reached: read a saved copy if there is one.
+      // e621 can't be reached (no connection, rate limit, server trouble): read a saved
+      // copy if there is one. Other answers (a deleted pool) are shown as they are.
+      const status = Number(/** @type {{ status?: unknown }} */ (e).status) || 0;
+      if (!(status === 0 || status === 429 || status >= 500)) throw e;
       const saved = (await e6.library.targets().catch(() => [])).find((t) => t.category === 'Pool' && (t.name === String(poolId) || t.name.startsWith(`${poolId} - `)));
       if (!saved) throw e;
       toast('e621 can\'t be reached, so this is your saved copy.', 'ok');
@@ -359,10 +403,13 @@ const Reader = (() => {
   /** @param {{ category: string, name: string }} target */
   async function fromFolder(target) {
     const fp = await e6.library.folderPool({ category: target.category, name: target.name });
+    if (fp.unlisted) toast(`${fp.unlisted} file${fp.unlisted === 1 ? ' isn\'t' : 's aren\'t'} in this folder's _posts.json, so ${fp.unlisted === 1 ? 'it\'s' : 'they\'re'} left out. Library check and repair can fix that.`, 'err', 8000);
     return { poolId: fp.poolId, name: fp.name, ids: fp.posts.map((p) => p.id), pages: fp.posts, offline: true };
   }
 
   function close() {
+    openGen++;
+    clearTimeout(settleTimer);
     const el = root();
     if (el.classList.contains('hidden') && !R) return;
     el.classList.add('hidden');
@@ -389,13 +436,14 @@ const Reader = (() => {
     if (!R) return;
     R.rtl = !R.rtl;
     pageChanged();
-    toast(R.rtl ? 'Right to left: → and the left half go to the next page.' : 'Left to right.', 'ok', 2500);
+    stage().focus();
+    toast(R.rtl ? 'Right to left: ← and the left half go to the next page.' : 'Left to right.', 'ok', 2500);
   }
 
   function setup() {
     const slider = h('input', { type: 'range', id: 'rSlider', min: '0', max: '0', value: '0', title: 'Go to a page', 'aria-label': 'Page' });
     slider.addEventListener('input', () => { if (R) $('#rCount').textContent = `page ${Number(slider.value) + 1} of ${R.pages.length}`; });
-    slider.addEventListener('change', () => go(Number(slider.value)));
+    slider.addEventListener('change', () => { go(Number(slider.value), { jump: true }); stage().focus(); });
     const el = h('div', { id: 'reader', class: 'reader hidden' },
       h('div', { id: 'rBar', class: 'r-bar' },
         h('span', { id: 'rTitle', class: 'r-title' }),
@@ -413,14 +461,20 @@ const Reader = (() => {
     Keys.addContext(() => (root().classList.contains('hidden') ? null : 'reader'));
     Keys.on('reader.right', () => (R?.rtl ? prev() : next()));
     Keys.on('reader.left', () => (R?.rtl ? next() : prev()));
-    Keys.on('reader.next', () => screenOrPage(1));
+    Keys.on('reader.next', (e) => {
+      // Space on a video page plays or pauses it, as in the viewer.
+      const v = /** @type {HTMLVideoElement | null} */ (R && R.fit !== 'scroll' ? stage().querySelector('video') : null);
+      if (v && e.key === ' ') { if (v.paused) v.play().catch(() => { /* blocked */ }); else v.pause(); return; }
+      screenOrPage(1);
+    });
     Keys.on('reader.prev', () => screenOrPage(-1));
-    Keys.on('reader.first', () => go(0));
-    Keys.on('reader.last', () => { if (R) go(R.pages.length - 1); });
+    Keys.on('reader.first', () => go(0, { jump: true }));
+    Keys.on('reader.last', () => { if (R) go(R.pages.length - 1, { jump: true }); });
     Keys.on('reader.fit', () => setFit());
     Keys.on('reader.rtl', () => toggleRtl());
     Keys.on('reader.close', () => close());
-    window.addEventListener('beforeunload', () => { if (R) saveProgress(); });
+    // On quit, the page is sent synchronously so it isn't lost with the window.
+    window.addEventListener('beforeunload', () => { if (R && R.poolId) e6.reader.setProgressNow({ poolId: R.poolId, page: R.idx, total: R.pages.length, rtl: R.rtl, fitMode: R.fit }); });
     Keys.refreshTooltips();
   }
 
