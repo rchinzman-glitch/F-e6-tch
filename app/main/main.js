@@ -9,6 +9,7 @@ const settings = require('./settings');
 const cache = require('./cache');
 const api = require('./api');
 const fluffle = require('./fluffle');
+const viewed = require('./viewed');
 const media = require('./media');
 const library = require('./library');
 const compact = require('./compact');
@@ -299,9 +300,13 @@ function registerIpc() {
 
   handle('reverse:fluffle', (args) => {
     const bytes = args?.bytes;
-    if (!bytes || !bytes.byteLength || bytes.byteLength > 16 * 1024 * 1024) throw new Error('The picture for Fluffle must be under 16 MB');
+    if (!bytes || !bytes.byteLength || bytes.byteLength > 4 * 1024 * 1024) throw new Error('The picture for Fluffle must be under 4 MB');
     return fluffle.search(Buffer.from(bytes));
   });
+
+  handle('viewed:list', () => viewed.list());
+  handle('viewed:mark', (ids) => viewed.mark(ids));
+  handle('viewed:clear', () => viewed.clear());
 
   handle('follows:list', () => follows.list());
   handle('follows:status', () => follows.status());
@@ -338,6 +343,7 @@ app.whenReady().then(async () => {
   registerIpc();
   createWindow();
   // Leftovers of a save or Compact cut short by quitting go first, then the scan.
+  viewed.load().catch(() => { /* starts empty */ });
   record.load().catch(() => { /* starts empty */ }).then(() => library.cleanLeftovers()).catch(() => 0).then(() => library.scan()).then((r) => send('library:changed', r)).catch(() => { /* the window scans again on demand */ });
   cache.purge().catch(() => { /* housekeeping only; tried again later */ });
   follows.start({ status: (s) => send('follows:status', s), changed: () => send('follows:changed', null) });
@@ -346,4 +352,4 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => app.quit());
 // Don't leave 7-Zip running (and holding archives open) after the app is gone.
-app.on('will-quit', () => { follows.stop(); record.flushSync(); sevenzip.killAll(); });
+app.on('will-quit', () => { follows.stop(); record.flushSync(); viewed.flushSync(); sevenzip.killAll(); });

@@ -62,7 +62,7 @@ const TagCheck = (() => {
       changed.push(`${prettyTag(t)} → ${prettyTag(to)}`);
       return /** @type {[string, TagState]} */ ([to, st]);
     });
-    if (changed.length) toast(changed.join(', '), '', 5000);
+    if (changed.length) toast(`Alias: ${changed.join(', ')} (e621 treats ${changed.length === 1 ? 'them' : 'each pair'} as the same tag).`, '', 5000);
     return out;
   }
 

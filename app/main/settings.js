@@ -50,9 +50,11 @@ function defaults() {
     searchHistory: [],         // the last 50 searches: { state, at }, newest first
     followCheckHours: 4,
     savedElsewhere: 'copy',     // a post saved in another folder: 'copy' it here too, or 'skip' it
-    keepTypedTags: false,
+    keepTypedTags: false,      // true: keep a typed alias (wolfy) instead of switching to its tag (wolf)
     fluffleEnabled: false,     // Reverse search also asks Fluffle (sends the picture to fluffle.xyz)
-    fluffleNsfw: true,      // true: keep a typed alias (wolfy) instead of switching to its tag (wolf)
+    fluffleNsfw: true,         // show Fluffle results not marked safe for work
+    viewedMode: 'dim',         // posts you've viewed: 'show' as usual, 'dim' them, or 'hide' them
+    viewedForgetDays: 30,      // forget a viewed post after this many days (0 = never)
   };
 }
 
@@ -114,6 +116,12 @@ function normalize(s) {
     keyReentrySkipped: s.keyReentrySkipped === true,
     followCheckHours: Math.round(clamp(s.followCheckHours, 1, 168, 4)),
     savedElsewhere: s.savedElsewhere === 'skip' ? 'skip' : 'copy',
+    // Consent flags count only when they're really true (a hand-edited "false" mustn't upload).
+    keepTypedTags: s.keepTypedTags === true,
+    fluffleEnabled: s.fluffleEnabled === true,
+    fluffleNsfw: s.fluffleNsfw !== false,
+    viewedMode: s.viewedMode === 'show' || s.viewedMode === 'hide' ? s.viewedMode : 'dim',
+    viewedForgetDays: Math.round(clamp(s.viewedForgetDays, 0, 365, 30)),
     follows: normalizeFollows(s.follows),
     shortcuts: normalizeShortcuts(s.shortcuts),
     readerProgress: normalizeReaderProgress(s.readerProgress),

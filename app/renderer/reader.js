@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, toast, errText, fullOf, thumbOf, isVideo, isHidden, closeViewer, Keys */
+/* global e6, S, h, $, toast, errText, fullOf, thumbOf, isVideo, isHidden, closeViewer, Keys, Viewed */
 
 // Reader: a pool full-window, a page at a time (fit page, fit width) or as one long
 // scroll. Remembers where each pool was left. Online pages come through the media cache;
@@ -238,6 +238,7 @@ const Reader = (() => {
     $('#rDir').classList.toggle('on', R.rtl);
     const id = R.ids[R.idx];
     R.shown.add(id);
+    Viewed.watch(id);
     if (R.newIds.has(id)) R.seenNew.add(id);
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveProgress, 1000);
@@ -421,6 +422,7 @@ const Reader = (() => {
 
   function close() {
     openGen++;
+    Viewed.watch(null);
     clearTimeout(settleTimer);
     const el = root();
     if (el.classList.contains('hidden') && !R) return;

@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, $$, tokenOf, parseToken, Keys, TagCheck, Reader, Tidy, Searches, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText */
+/* global e6, S, h, $, $$, tokenOf, parseToken, Keys, TagCheck, Viewed, Reader, Tidy, Searches, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText */
 
 const Dialogs = (() => {
   /** @type {(() => void) | null} */
@@ -277,39 +277,58 @@ const Dialogs = (() => {
      * @param {string | null} iqdbErr @param {string | null} flErr
      */
     function showMerged(iqdb, fl, iqdbErr, flErr) {
-      /** @type {Map<number, { post: Post, labels: string[] }>} */
+      /** @type {Map<number, { post: Post, labels: string[], rank: number }>} */
       const onE621 = new Map();
-      for (const x of iqdb || []) onE621.set(x.post.id, { post: x.post, labels: [`IQDB ${Math.round(x.score)}%`] });
+      const RANK = { exact: 1, probable: 2, unlikely: 3 };
+      for (const x of iqdb || []) onE621.set(x.post.id, { post: x.post, labels: [`IQDB ${Math.round(x.score)}%`], rank: 0 });
+      /** @type {FluffleHit[]} */
       const elsewhere = [];
       for (const x of fl || []) {
         if (x.post) {
           const had = onE621.get(x.post.id);
-          if (had) had.labels.push(`Fluffle ${MATCH[x.match]}`); else onE621.set(x.post.id, { post: x.post, labels: [`Fluffle ${MATCH[x.match]}`] });
+          if (had) { had.labels.push(`Fluffle ${MATCH[x.match]}`); had.rank = Math.min(had.rank, RANK[x.match]); }
+          else onE621.set(x.post.id, { post: x.post, labels: [`Fluffle ${MATCH[x.match]}`], rank: RANK[x.match] });
         } else elsewhere.push(x);
       }
-      const posts = [...onE621.values()].map((x) => x.post);
-      const parts = [];
-      if (onE621.size) {
-        parts.push(h('div', { class: 'cat-h' }, `On e621 (${onE621.size})`));
-        parts.push(h('div', { class: 'results' }, ...[...onE621.values()].map((x) => h('div', { class: 'result', onclick: () => { close(); openFound(x.post, posts); } },
-          h('img', { src: thumbOf(x.post) || '' }), h('div', {}, h('span', {}, `#${x.post.id}`), h('b', {}, x.labels.join(' · ')))))));
-      }
-      if (elsewhere.length) {
-        parts.push(h('div', { class: 'cat-h' }, `On other sites, from Fluffle (${elsewhere.length})`));
-        parts.push(h('div', { class: 'results' }, ...elsewhere.map((x) => h('div', { class: 'result ext', title: `${x.url}${x.distance !== null ? `\nDistance ${x.distance.toFixed(3)} (Fluffle: compare only within these results)` : ''}` },
+      // Best first; matches Fluffle calls unlikely (and nothing else found) wait behind a button.
+      const e621All = [...onE621.values()].sort((a, b) => a.rank - b.rank);
+      const e621Good = e621All.filter((x) => x.rank < 3), e621Unlikely = e621All.filter((x) => x.rank === 3);
+      const extGood = elsewhere.filter((x) => x.match !== 'unlikely'), extUnlikely = elsewhere.filter((x) => x.match === 'unlikely');
+      const posts = e621All.map((x) => x.post);
+      /** @param {{ post: Post, labels: string[] }} x */
+      const postCard = (x) => h('div', { class: 'result', onclick: () => { close(); openFound(x.post, posts); } },
+        h('img', { src: thumbOf(x.post) || '' }), h('div', {}, h('span', {}, `#${x.post.id}`), h('b', {}, x.labels.join(' · '))));
+      /** @param {FluffleHit} x */
+      const extCard = (x) => {
+        const host = new URL(x.url).hostname.replace(/^www\./, '');
+        return h('div', { class: 'result ext', title: `${x.url}${x.distance !== null ? `\nDistance ${x.distance.toFixed(3)}: lower is closer (only comparable within this search)` : ''}` },
           x.thumb ? h('img', { src: x.thumb, alt: '' }) : h('div', { class: 'nothumb' }, x.platform),
           h('div', {}, h('span', {}, x.platform), h('b', {}, MATCH[x.match])),
           x.authors.length ? h('div', { class: 'small' }, 'by ' + x.authors.join(', ')) : null,
           h('div', { class: 'acts' },
-            h('button', { class: 'mini', onclick: () => e6.shell.open(x.url).catch((e) => toast(errText(e), 'err')) }, 'Open'),
-            x.authors.length ? h('button', { class: 'mini', title: `Look for ${x.authors[0]} as an artist tag on e621`, onclick: () => artistSearch(x.authors[0]) }, 'Search e621 for this artist') : null)))));
+            h('button', { class: 'mini', title: x.url, onclick: () => e6.shell.open(x.url).catch((e) => toast(errText(e), 'err')) }, `Open (${host})`),
+            x.authors.length ? h('button', { class: 'mini', title: `Look for ${x.authors[0]} as an e621 artist tag. Names on other sites don't always match; suggestions appear if it isn't found. Replaces your current search.`, onclick: () => artistSearch(x.authors[0]) }, 'Search e621 for this artist') : null));
+      };
+      const parts = [];
+      if (e621Good.length) parts.push(h('div', { class: 'cat-h' }, `On e621 (${e621Good.length})`), h('div', { class: 'results' }, ...e621Good.map(postCard)));
+      if (extGood.length) parts.push(h('div', { class: 'cat-h' }, `On other sites, from Fluffle (${extGood.length})`), h('div', { class: 'results' }, ...extGood.map(extCard)));
+      const nUnlikely = e621Unlikely.length + extUnlikely.length;
+      if (nUnlikely) {
+        const box = h('div', { class: 'hidden' },
+          e621Unlikely.length ? h('div', { class: 'cat-h' }, `Unlikely, on e621 (${e621Unlikely.length})`) : null,
+          e621Unlikely.length ? h('div', { class: 'results' }, ...e621Unlikely.map(postCard)) : null,
+          extUnlikely.length ? h('div', { class: 'cat-h' }, `Unlikely, on other sites (${extUnlikely.length})`) : null,
+          extUnlikely.length ? h('div', { class: 'results' }, ...extUnlikely.map(extCard)) : null);
+        const label = `Show ${nUnlikely} unlikely match${nUnlikely === 1 ? '' : 'es'}`;
+        const btn = h('button', { class: 'mini unlikely-toggle', onclick: () => { const open = box.classList.toggle('hidden'); btn.textContent = open ? label : `Hide unlikely matches`; } }, label);
+        parts.push(h('div', { class: 'row' }, btn), box);
       }
       results.replaceChildren(...parts);
       const notes = [];
       if (iqdbErr) notes.push('e621 similar-image search failed: ' + iqdbErr);
       if (flErr) notes.push('Fluffle failed: ' + flErr);
-      const n = onE621.size + elsewhere.length;
-      status.textContent = n ? `${n} possible match${n > 1 ? 'es' : ''}. Click an e621 post to open it.` : (iqdbErr && (flErr || !fl) ? '' : 'No matches found.');
+      const n = e621Good.length + extGood.length;
+      status.textContent = n ? `${n} possible match${n > 1 ? 'es' : ''}. Click an e621 post to open it.` : (iqdbErr && (flErr || !fl) ? '' : nUnlikely ? 'No good matches; only unlikely ones.' : 'No matches found.');
       if (notes.length) status.append(h('div', { class: 'err' }, notes.join(' ')));
     }
 
@@ -577,6 +596,7 @@ const Dialogs = (() => {
     const autoplay = h('input', { type: 'checkbox', checked: s.autoplayVideo });
     const mute = h('input', { type: 'checkbox', checked: s.muteVideo });
     const keepTyped = h('input', { type: 'checkbox', checked: !!s.keepTypedTags });
+    const viewedPart = Viewed.settingsRows(s);
     const flOn = h('input', { type: 'checkbox', checked: !!s.fluffleEnabled });
     const flNsfw = h('input', { type: 'checkbox', checked: s.fluffleNsfw !== false });
     const rs = { s: h('input', { type: 'checkbox', checked: s.defaultRatings.s }), q: h('input', { type: 'checkbox', checked: s.defaultRatings.q }), e: h('input', { type: 'checkbox', checked: s.defaultRatings.e }) };
@@ -595,7 +615,7 @@ const Dialogs = (() => {
         blacklist: bl.value,
         requestIntervalMs: Number(interval.value), downloadDelayMs: Number(dl.value), mediaConcurrency: Number(conc.value),
         cacheHours: Number(hours.value), cacheMaxMB: Number(maxMb.value), postsPerPage: Number(perPage.value), // the main process clamps it
-        autoplayVideo: autoplay.checked, muteVideo: mute.checked, keepTypedTags: keepTyped.checked, fluffleEnabled: flOn.checked, fluffleNsfw: flNsfw.checked, sevenZipPath: sz.value.trim(),
+        autoplayVideo: autoplay.checked, muteVideo: mute.checked, keepTypedTags: keepTyped.checked, viewedForgetDays: viewedPart.value(), fluffleEnabled: flOn.checked, fluffleNsfw: flNsfw.checked, sevenZipPath: sz.value.trim(),
         defaultRatings: { s: rs.s.checked, q: rs.q.checked, e: rs.e.checked },
         followCheckHours: Number(followHours.value),
         savedElsewhere: /** @type {'copy' | 'skip'} */ (elsewhere.value === 'skip' ? 'skip' : 'copy'),
@@ -603,6 +623,7 @@ const Dialogs = (() => {
       try {
         const before = S.settings;
         applySettings(await e6.settings.set(patch));
+        if (before.viewedForgetDays !== S.settings.viewedForgetDays) Viewed.refresh();
         close();
         toast('Settings saved.', 'ok');
         if (before.username !== S.settings.username || before.hasApiKey !== S.settings.hasApiKey || patch.apiKey || before.postsPerPage !== S.settings.postsPerPage) reload();
@@ -635,6 +656,7 @@ const Dialogs = (() => {
       h('fieldset', {}, h('legend', {}, 'Typing tags'),
         h('label', { class: 'row' }, keepTyped, ' Keep the name I type when it\'s an alias (e.g. keep wolfy instead of switching to wolf)'),
         h('div', { class: 'note' }, 'e621 searches an alias as its tag either way. Tags with no posts get a red underline and suggestions; tags e621 marks as invalid get an orange one.')),
+      h('fieldset', {}, h('legend', {}, 'Viewed posts'), viewedPart.el),
       h('fieldset', {}, h('legend', {}, 'Reverse search'),
         h('label', { class: 'row' }, flOn, ' Also search Fluffle (fluffle.xyz), which covers Fur Affinity, Twitter, Bluesky, DeviantArt and more'),
         h('label', { class: 'row' }, flNsfw, ' Include results not marked safe for work (Twitter and Bluesky results are always marked so)'),

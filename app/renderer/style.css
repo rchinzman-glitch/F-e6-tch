@@ -288,3 +288,6 @@ button.mini { padding: 0 6px; font-size: 11px; margin-left: 6px; }
 .result .nothumb { aspect-ratio: 1/1; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; }
 .result .acts { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 6px 6px; justify-content: flex-start; }
 .result div.small { padding-top: 0; }
+.cell.viewed { opacity: .45; transition: opacity .15s; }
+.cell.viewed:hover, .cell.viewed.focus, .cell.viewed.sel { opacity: 1; }
+#viewedMode { margin-left: 4px; }

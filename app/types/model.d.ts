@@ -98,6 +98,10 @@ interface Settings {
   fluffleEnabled: boolean;
   /** Show Fluffle results that aren't marked safe for work. */
   fluffleNsfw: boolean;
+  /** Posts viewed for a second or more: shown as usual, dimmed or hidden. */
+  viewedMode: 'show' | 'dim' | 'hide';
+  /** Forget a viewed post after this many days; 0 = never. */
+  viewedForgetDays: number;
   browse: BrowseConfig;
   sevenZipPath: string;
   jxlDir: string;
@@ -230,7 +234,6 @@ interface FluffleHit {
   authors: string[];
   /** data: URL of Fluffle's thumbnail, for results not on e621. */
   thumb: string | null;
-  thumbUrl?: unknown;
   postId: number | null;
   post: Post | null;
 }

@@ -8,6 +8,7 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
 - [Tags: on, exclude, any of, off](#tags-on-exclude-any-of-off)
   - [Typing tags](#typing-tags)
 - [Viewing a post](#viewing-a-post)
+  - [Viewed posts](#viewed-posts)
 - [Grouping](#grouping)
 - [Saved searches and history](#saved-searches-and-history)
 - [Artist, Tags, Pool, Set, Favorites, Post](#artist-tags-pool-set-favorites-post)
@@ -104,7 +105,17 @@ Click a thumbnail to open it. Images show at a reduced size first; click the pic
 
 The side panel shows the post's details, pools, parent and child posts, sources and description, then its tags by type. Click a tag name to search for just that tag, or hover and use **+** / **−** to add it to the current search.
 
-Buttons: **‹ ›** step through posts (or use the arrow keys), **Select** (Space), **Save** (S), **Browse from here**, **Open on e621**, **✕** (Esc).
+Buttons: **‹ ›** step through posts (or use the arrow keys), **Select** (Space), **Save** (S), **Browse from here**, **Open on e621**, **✕** (Esc). The tag list's **~** adds a tag as "any of".
+
+### Viewed posts
+
+A post you look at for a second or more, in the viewer or the Reader, counts as viewed. The **Viewed** menu above the grid chooses what happens to viewed posts everywhere, Library included:
+
+- **Dim** (the default): their thumbnails are faded, and full again when you point at them;
+- **Hide**: they're left out of the grid, and the status bar says how many (`· 12 viewed, hidden`). Posts you view while in Hide stay until you leave that view, so the grid doesn't jump. When a whole page is hidden, the app simply loads the next one, as it would when you scroll;
+- **Show**: as before.
+
+The app remembers viewed posts for 30 days. Change that, or forget them all, in **Settings → Viewed posts** (0 days means never forget). It keeps at most the latest 100,000.
 
 ## Grouping
 
@@ -249,7 +260,9 @@ When it's on and e621 has no exact copy, the app sends Fluffle a small copy of t
 The results come in two groups:
 
 - **On e621**: posts either search found, labelled with what found them (for example *IQDB 91% · Fluffle exact*). Click one to open it.
-- **On other sites, from Fluffle**: Fluffle's thumbnail, the site, how close the match is (*exact*, *probable* or *unlikely*) and who posted it. **Open** shows it in your browser, and **Search e621 for this artist** tries that name as an e621 tag.
+- **On other sites, from Fluffle**: Fluffle's thumbnail, the site, how close the match is (*exact*, *probable* or *unlikely*) and who posted it. **Open** shows it in your browser (the button names the site), and **Search e621 for this artist** tries that name as an e621 artist tag, replacing your current search. Names on other sites don't always match e621's; if the tag isn't found, suggestions appear under it.
+
+The best matches come first. Matches Fluffle calls *unlikely* are tucked behind **Show N unlikely matches**: worth a look when your picture is cropped or edited.
 
 **Include results not marked safe for work** (on by default) shows everything; untick it to hide results Fluffle doesn't mark safe. Fluffle marks every Twitter and Bluesky result as not safe, since those sites don't say. A pasted URL only goes to IQDB, because Fluffle needs the picture itself.
 
@@ -373,6 +386,7 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 | Settings (API key encrypted) | `%APPDATA%\F-e6-tch\settings.json` |
 | Cache (24 h max) | `%APPDATA%\F-e6-tch\cache` |
 | Saved and removed record | `%APPDATA%\F-e6-tch\record.json` (Get-E6 reads it to skip removed posts; one that can't be read is kept as `record.json.bad-<time>`) |
+| Viewed posts | `%APPDATA%\F-e6-tch\viewed.json` (post id and when) |
 | Saved posts | the folders in Settings |
 
 ## Questions

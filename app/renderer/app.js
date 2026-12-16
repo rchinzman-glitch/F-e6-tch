@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, Blacklist, Dialogs, Browse, TagCheck */
+/* global e6, Blacklist, Dialogs, Browse, TagCheck, Viewed */
 
 // ---------- small helpers ----------
 /** The message of anything thrown. @param {unknown} e */
@@ -177,7 +177,7 @@ function passesClient(p) {
 /** @param {Post} p */
 const isHidden = (p) => Blacklist.matches(S.blRules, p);
 function visiblePosts() {
-  return S.posts.filter((p) => passesClient(p) && (S.showHidden || !isHidden(p)));
+  return S.posts.filter((p) => passesClient(p) && (S.showHidden || !isHidden(p)) && !Viewed.hidden(p.id));
 }
 
 function sourceLabel() {
@@ -213,6 +213,7 @@ function setSource(src, { keepTags = false, newIds = new Set() } = {}) {
 
 function reload() {
   S.gen++;
+  Viewed.newView();
   S.posts = []; S.postIds = new Set(); S.done = false; S.loading = false; S.emptyPages = 0;
   S.cells.clear();
   $('#grid').innerHTML = '';
@@ -419,6 +420,7 @@ function paintCell(c, p) {
   c.classList.toggle('sel', S.selected.has(p.id));
   c.classList.toggle('focus', S.focusId === p.id);
   c.classList.toggle('bl', isHidden(p));
+  c.classList.toggle('viewed', Viewed.dimmed(p.id));
   const sv = c.querySelector('[data-saved]');
   if (!(sv instanceof HTMLElement)) return;
   sv.style.display = S.saved.has(p.id) || p.local ? '' : 'none';
@@ -486,7 +488,8 @@ function repaint() {
 function updateCounts() {
   const vis = S.posts.filter(passesClient);
   const hidden = vis.filter(isHidden).length;
-  $('#stCount').textContent = `${vis.length} posts${hidden ? ` · ${hidden} blacklisted` : ''}${S.selected.size ? ` · ${S.selected.size} selected` : ''}`;
+  const seenHidden = Viewed.hiddenCount(vis);
+  $('#stCount').textContent = `${vis.length} posts${hidden ? ` · ${hidden} blacklisted` : ''}${seenHidden ? ` · ${seenHidden} viewed, hidden` : ''}${S.selected.size ? ` · ${S.selected.size} selected` : ''}`;
   $('#saveSel').toggleAttribute('disabled', !S.selected.size);
   // Remove: for saved posts (Library, or posts here that are saved).
   const savedSel = [...S.selected].filter((id) => S.saved.has(id) || S.source.type === 'library');
@@ -658,6 +661,7 @@ function openViewer(id, list) {
   renderViewer();
 }
 function closeViewer() {
+  Viewed.watch(null);
   $('#viewer').classList.add('hidden');
   const v = document.querySelector('#vStage video'); if (v instanceof HTMLVideoElement) v.pause();
   $('#vStage').replaceChildren();
@@ -680,6 +684,7 @@ function currentPost() { return S.view.list[S.view.idx]; }
 async function renderViewer() {
   const p = currentPost();
   if (!p) return closeViewer();
+  Viewed.watch(p.id);
   const stage = $('#vStage');
   const old = stage.querySelector('video'); if (old) old.pause();
   const s = S.settings;
@@ -935,6 +940,7 @@ async function init() {
   Jobs.setup();
   Reader.setup();
   Searches.setup();
+  Viewed.setup();
   $('#readBtn').addEventListener('click', readCurrent);
 
   $('#grid').addEventListener('click', onGridClick);

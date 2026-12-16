@@ -358,8 +358,10 @@ async function tagInfo(names, prio = 2) {
   if (cur.length) chunks.push(cur);
   const jobs = chunks.map((chunk) => {
     const job = tagChunk(chunk, prio);
-    for (const n of chunk) tagInflight.set(n, job.then((m) => m[n], () => undefined));
-    return job.finally(() => { for (const n of chunk) if (tagInflight.get(n)) tagInflight.delete(n); });
+    /** @type {Map<string, Promise<TagInfo | undefined>>} */
+    const mine = new Map();
+    for (const n of chunk) { const p = job.then((m) => m[n], () => undefined); mine.set(n, p); tagInflight.set(n, p); }
+    return job.finally(() => { for (const [n, p] of mine) if (tagInflight.get(n) === p) tagInflight.delete(n); });
   });
   for (const m of await Promise.all(jobs)) Object.assign(out, m);
   for (const [n, p] of waits) { const i = await p; if (i) out[n] = i; }

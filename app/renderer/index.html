@@ -66,6 +66,7 @@
       </div>
       <div class="selbar">
         <label class="small" title="Show posts your blacklist hides, blurred"><input type="checkbox" id="showHidden"> Show blacklisted</label>
+        <label class="small" title="Posts you've looked at for a second or more in the viewer or the Reader">Viewed <select id="viewedMode" aria-label="Posts you've viewed"><option value="show">Show</option><option value="dim">Dim</option><option value="hide">Hide</option></select></label>
         <input type="range" id="thumbSize" min="110" max="320" value="180" title="Thumbnail size" aria-label="Thumbnail size">
         <span class="selhint small">Ctrl+click to select · ? for shortcuts</span>
         <button id="selAll" title="Select every post shown">Select all</button>
@@ -122,6 +123,7 @@
   <script src="blacklist.js"></script>
   <script src="shortcuts.js"></script>
   <script src="tagcheck.js"></script>
+  <script src="viewed.js"></script>
   <script src="app.js"></script>
   <script src="dialogs.js"></script>
   <script src="browse.js"></script>

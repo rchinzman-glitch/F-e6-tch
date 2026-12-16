@@ -60,6 +60,7 @@ const bridge = {
     onChanged: on('library:changed'),
   },
   compact: { plan: () => call('compact:plan'), tools: () => call('compact:tools'), run: (folders, opts) => call('compact:run', folders, opts), onProgress: on('compact:progress') },
+  viewed: { list: () => call('viewed:list'), mark: (ids) => call('viewed:mark', ids), clear: () => call('viewed:clear') },
   reverse: {
     // Both give { token, name, size }; the file itself stays in the main process and is
     // read through e6media://pick/<token>.

@@ -27,14 +27,20 @@ const THUMB_MAX = 300 * 1024;
 const userAgent = () => `F-e6-tch/${pkg.version} (desktop app)`;
 
 let lastCall = 0;
-let busy = false;
+/** Searches run one after another: a second one waits its turn. @type {Promise<unknown>} */
+let chain = Promise.resolve();
+let waiting = 0;
+const MAX_SIDE = 8000;
 
 /**
  * Shrinks a picture so its shortest side is 256 px (never enlarges), as PNG.
- * @param {Buffer} buf  a picture Electron can decode (the window sends PNG)
+ * @param {Buffer} buf  a PNG (the window sends PNG); its size is checked before decoding
  * @returns {Buffer}
  */
 function prepare(buf) {
+  if (buf.length < 24 || buf.readUInt32BE(0) !== 0x89504e47 || buf.toString('latin1', 12, 16) !== 'IHDR') throw new Error('The picture for Fluffle must be a PNG');
+  const w = buf.readUInt32BE(16), hgt = buf.readUInt32BE(20);
+  if (!w || !hgt || w > MAX_SIDE || hgt > MAX_SIDE) throw new Error('This picture is too large to send to Fluffle');
   const img = nativeImage.createFromBuffer(buf);
   if (img.isEmpty()) throw new Error('This picture could not be read');
   const { width, height } = img.getSize();
@@ -75,10 +81,10 @@ async function post(png) {
   }
 }
 
-/** @param {unknown} u @returns {string | null} */
-function httpUrl(u) {
+/** Only https links are kept (results open in the browser). @param {unknown} u @returns {string | null} */
+function httpsUrl(u) {
   if (typeof u !== 'string') return null;
-  try { const x = new URL(u); return x.protocol === 'https:' || x.protocol === 'http:' ? x.toString() : null; } catch { return null; }
+  try { const x = new URL(u); return x.protocol === 'https:' ? x.toString() : null; } catch { return null; }
 }
 
 /**
@@ -88,17 +94,29 @@ function httpUrl(u) {
  * @returns {Promise<string | null>}
  */
 async function thumb(u) {
-  const url = httpUrl(u);
+  const url = httpsUrl(u);
   if (!url) return null;
   const x = new URL(url);
-  if (x.protocol !== 'https:' || !(x.hostname === 'fluffle.xyz' || x.hostname.endsWith('.fluffle.xyz'))) return null;
+  if (!(x.hostname === 'fluffle.xyz' || x.hostname.endsWith('.fluffle.xyz'))) return null;
   try {
-    const res = await fetch(url, { headers: { 'User-Agent': userAgent() }, signal: AbortSignal.timeout(15000) });
+    // No redirects: a redirect could lead off Fluffle's hosts.
+    const res = await fetch(url, { headers: { 'User-Agent': userAgent() }, redirect: 'error', signal: AbortSignal.timeout(15000) });
     const type = (res.headers.get('content-type') || '').split(';')[0].trim();
-    if (!res.ok || !/^image\/(png|jpeg|webp|gif)$/.test(type)) return null;
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > THUMB_MAX) return null;
-    return `data:${type};base64,${buf.toString('base64')}`;
+    if (!res.ok || !res.body || !/^image\/(png|jpeg|webp|gif)$/.test(type)) return null;
+    if (Number(res.headers.get('content-length')) > THUMB_MAX) { res.body.cancel().catch(() => { /* gone */ }); return null; }
+    // Read with a cap, in case the length isn't given or is wrong.
+    /** @type {Buffer[]} */
+    const parts = [];
+    let size = 0;
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > THUMB_MAX) { reader.cancel().catch(() => { /* gone */ }); return null; }
+      parts.push(Buffer.from(value));
+    }
+    return `data:${type};base64,${Buffer.concat(parts).toString('base64')}`;
   } catch { return null; }
 }
 
@@ -107,12 +125,20 @@ async function thumb(u) {
  * @param {Buffer} buf
  * @returns {Promise<FluffleHit[]>}
  */
-async function search(buf) {
+function search(buf) {
+  if (!settings.get().fluffleEnabled) return Promise.reject(new Error('Fluffle is off. Turn it on in Settings → Reverse search.'));
+  if (waiting >= 2) return Promise.reject(new Error('Two Fluffle searches are already waiting. Try again in a moment.'));
+  waiting++;
+  const run = chain.then(() => searchNow(buf)).finally(() => { waiting--; });
+  chain = run.catch(() => { /* the next one runs anyway */ });
+  return run;
+}
+
+/** @param {Buffer} buf @returns {Promise<FluffleHit[]>} */
+async function searchNow(buf) {
   const s = settings.get();
   if (!s.fluffleEnabled) throw new Error('Fluffle is off. Turn it on in Settings → Reverse search.');
-  if (busy) throw new Error('A Fluffle search is already running.');
-  busy = true;
-  try {
+  {
     const wait = lastCall + MIN_GAP_MS - Date.now();
     if (wait > 0) await sleep(wait);
     lastCall = Date.now();
@@ -122,9 +148,11 @@ async function search(buf) {
     const raw = body && Array.isArray(body.results) ? body.results : [];
     /** @type {FluffleHit[]} */
     const hits = [];
+    /** @type {Map<FluffleHit, unknown>} */
+    const thumbUrls = new Map();
     for (const r of raw) {
       if (!r || typeof r !== 'object') continue;
-      const url = httpUrl(r.url);
+      const url = httpsUrl(r.url);
       if (!url) continue;
       const isSfw = r.isSfw === true;
       // Twitter and other sites that don't say count as not safe for work (Fluffle's rule).
@@ -138,10 +166,10 @@ async function search(buf) {
         isSfw,
         authors: Array.isArray(r.authors) ? r.authors.map((/** @type {any} */ a) => (a && typeof a.name === 'string' ? a.name.trim().slice(0, 80) : '')).filter(Boolean).slice(0, 5) : [],
         thumb: null,
-        thumbUrl: r.thumbnail && typeof r.thumbnail === 'object' ? r.thumbnail.url : null,
         postId: m ? Number(m[1]) : null,
         post: null,
       });
+      thumbUrls.set(hits[hits.length - 1], r.thumbnail && typeof r.thumbnail === 'object' ? r.thumbnail.url : null);
     }
     // e621 results come back as posts (one batched lookup); the rest get Fluffle's thumbnail.
     const ids = [...new Set(hits.map((h) => h.postId).filter((x) => x !== null))];
@@ -150,10 +178,11 @@ async function search(buf) {
       const byId = new Map(got.map((p) => [p.id, p]));
       for (const h of hits) if (h.postId !== null) h.post = byId.get(h.postId) || null;
     }
-    await Promise.all(hits.filter((h) => !h.post).map(async (h) => { h.thumb = await thumb(h.thumbUrl); }));
-    for (const h of hits) delete h.thumbUrl;
-    return hits;
-  } finally { busy = false; }
+    await Promise.all(hits.filter((h) => !h.post).map(async (h) => { h.thumb = await thumb(thumbUrls.get(h)); }));
+    // Best first: exact, probable, unlikely.
+    const rank = { exact: 0, probable: 1, unlikely: 2 };
+    return hits.sort((a, b) => rank[a.match] - rank[b.match]);
+  }
 }
 
 module.exports = { search, prepare, userAgent };

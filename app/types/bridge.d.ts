@@ -53,6 +53,14 @@ interface E6Bridge {
     run(folders: string[], opts: CompactOptions): Promise<CompactResult[] | null>;
     onProgress: Subscribe<CompactProgress>;
   };
+  viewed: {
+    /** Ids of posts viewed (a second or more in the viewer or Reader), not yet forgotten. */
+    list(): Promise<number[]>;
+    /** Marks posts viewed now; how many were new. */
+    mark(ids: number[]): Promise<number>;
+    /** Forgets every viewed post; how many there were. */
+    clear(): Promise<number>;
+  };
   reverse: {
     /** Both give a token; the file itself stays in the main process (e6media://pick/<token>). */
     pick(): Promise<PickedFile | null>;
