@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, $$, Keys, Reader, Tidy, Searches, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText */
+/* global e6, S, h, $, $$, tokenOf, parseToken, Keys, Reader, Tidy, Searches, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText */
 
 const Dialogs = (() => {
   /** @type {(() => void) | null} */
@@ -57,13 +57,13 @@ const Dialogs = (() => {
   }
 
   function tagSearch() {
-    const cur = [...S.tagStates].map(([t, s]) => (s === 'ex' ? '-' : '') + t).join(' ');
+    const cur = [...S.tagStates].map(([t, s]) => tokenOf(t, s)).join(' ');
     const inp = h('textarea', { placeholder: 'river_otter rating:s -comic order:score', spellcheck: 'false', style: { minHeight: '70px' } });
     inp.value = cur;
     const go = () => {
       const toks = inp.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
       close();
-      S.tagStates = new Map(toks.map((t) => t.startsWith('-') ? [t.slice(1), 'ex'] : [t, 'on']));
+      S.tagStates = new Map(/** @type {Array<[string, TagState]>} */ (toks.map(parseToken).filter(Boolean)));
       setSource({ type: 'latest' }, { keepTags: true });
     };
     onEnter(inp, go);
@@ -144,7 +144,7 @@ const Dialogs = (() => {
   function defaultDest() {
     const s = S.source;
     const on = [...S.tagStates].filter(([, v]) => v === 'on').map(([k]) => k);
-    const query = [...S.tagStates].map(([t, v]) => (v === 'ex' ? '-' : '') + t).join(' ');
+    const query = [...S.tagStates].map(([t, v]) => tokenOf(t, v)).join(' ');
     if (s.type === 'pool') return { mode: 'folder', category: 'Pool', name: `${s.id} - ${s.name || ''}`.trim(), poolId: s.id };
     if (s.type === 'set') return { mode: 'folder', category: 'Set', name: s.shortname };
     if (s.type === 'fav') return { mode: 'folder', category: 'Favorites', name: s.user };

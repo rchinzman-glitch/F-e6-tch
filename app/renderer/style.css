@@ -273,3 +273,8 @@ button.mini { padding: 0 6px; font-size: 11px; margin-left: 6px; }
 .popover .note { padding: 8px; color: var(--muted); }
 .preset .acts .fol { padding: 0 6px; font-size: 12px; color: var(--warn); }
 .preset .acts button:disabled { opacity: .35; }
+.st-any { color: var(--accent); }
+.tag.any { background: rgba(61, 139, 253, .16); } .tag.any .mk { color: var(--accent); font-weight: 700; }
+.any-h { margin: 6px 0 2px; font-size: 11px; color: var(--accent); }
+.limit { margin: 6px 0; font-size: 12px; color: var(--warn); }
+.limit.over { color: var(--ex); font-weight: 600; }

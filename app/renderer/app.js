@@ -112,11 +112,21 @@ const S = {
 };
 
 // ---------- query ----------
+/** A tag as typed in a search: wolf, -wolf (exclude) or ~wolf (any of). @param {string} t @param {TagState} st */
+const tokenOf = (t, st) => (st === 'on' ? t : st === 'ex' ? '-' + t : '~' + t);
+/** The other way round. @param {string} tok @returns {[string, TagState] | null} */
+function parseToken(tok) {
+  const m = tok.match(/^([-~]?)(.+)$/);
+  if (!m || !m[2] || /^[-~]/.test(m[2])) return null;
+  return [m[2], m[1] === '-' ? 'ex' : m[1] === '~' ? 'any' : 'on'];
+}
 /** @returns {string[]} */
 function tagTokens() {
   /** @type {string[]} */
   const out = [];
-  for (const [t, st] of S.tagStates) out.push(st === 'on' ? t : st === 'ex' ? '-' + t : '~' + t);
+  // One "any of" tag on its own is just a tag e621 has to match.
+  const anyCount = [...S.tagStates.values()].filter((v) => v === 'any').length;
+  for (const [t, st] of S.tagStates) out.push(st === 'any' && anyCount === 1 ? t : tokenOf(t, st));
   const r = Object.entries(S.ratings).filter(([, v]) => v).map(([k]) => k);
   if (r.length === 1) out.push('rating:' + r[0]);
   else if (r.length === 2) out.push('-rating:' + /** @type {Rating[]} */ (['s', 'q', 'e']).find((x) => !S.ratings[x]));
@@ -133,13 +143,26 @@ function sourceTokens() {
 const isClientSource = () => ['pool', 'library'].includes(S.source.type);
 function queryString() { return [...sourceTokens(), ...(isClientSource() ? [] : tagTokens())].join(' '); }
 
+// e621 refuses a search with more than 40 tags (config tag_query_limit). Everything
+// counts except rating:s, status:deleted and limit: (is_unlimited_tag?).
+const TAG_LIMIT = 40;
+/** @param {string} q */
+const tagCount = (q) => q.split(' ').filter((t) => t && !/^(-?status:deleted|rating:s.*|limit:.+)$/i.test(t)).length;
+/** How many tags the search sends, or 0 when it's filtered here (pool, library). */
+const searchTagCount = () => (isClientSource() ? 0 : tagCount(queryString()));
+
 /** @param {Post} p */
 function passesClient(p) {
   if (!S.ratings[p.rating]) return false;
   if (!isClientSource()) return true;
   const ts = Blacklist.tagSetOf(p);
-  for (const [t, st] of S.tagStates) { if (st === 'on' && !ts.has(t)) return false; if (st === 'ex' && ts.has(t)) return false; }
-  return true;
+  let any = 0, anyHit = false;
+  for (const [t, st] of S.tagStates) {
+    if (st === 'on' && !ts.has(t)) return false;
+    if (st === 'ex' && ts.has(t)) return false;
+    if (st === 'any') { any++; if (ts.has(t)) anyHit = true; }
+  }
+  return !any || anyHit;
 }
 /** @param {Post} p */
 const isHidden = (p) => Blacklist.matches(S.blRules, p);
@@ -208,6 +231,11 @@ const reloadSoon = debounce(reload, 450);
 
 async function loadMore() {
   if (S.loading || S.done) return;
+  if (searchTagCount() > TAG_LIMIT) {
+    S.done = true;
+    $('#endNote').textContent = `This search has ${searchTagCount()} tags; e621 takes at most ${TAG_LIMIT}. Remove some in the sidebar to search.`;
+    return;
+  }
   S.loading = true;
   const gen = S.gen;
   $('#endNote').textContent = 'Loading…';
@@ -498,6 +526,10 @@ function cycleTag(t, to) {
   const cur = S.tagStates.get(t);
   /** @type {TagState | null} */
   const next = to !== undefined ? (cur === to ? null : to) : (!cur ? 'on' : cur === 'on' ? 'ex' : null);
+  if (next && next !== cur && searchTagCount() >= TAG_LIMIT && !cur && !isClientSource()) {
+    toast(`e621 takes at most ${TAG_LIMIT} tags in a search. Remove one first.`, 'err');
+    return;
+  }
   if (next) S.tagStates.set(t, next); else S.tagStates.delete(t);
   if (S.source.type === 'latest' || S.source.type === 'post') S.source = { type: 'latest' };
   $('#sourceLabel').textContent = sourceLabel();
@@ -511,10 +543,10 @@ function tagRow(t, count, extraCls = '') {
   const st = S.tagStates.get(t);
   const cat = catOf(t) || 'general';
   return h('div', {
-    class: `tag cat-${cat} ${st || ''} ${extraCls}`, title: `${t}${count !== null ? `\n${count} of the loaded posts have this tag` : ''}\nClick: on → exclude → off. Right-click: exclude.`,
-    onclick: () => cycleTag(t),
+    class: `tag cat-${cat} ${st || ''} ${extraCls}`, title: `${t}${count !== null ? `\n${count} of the loaded posts have this tag` : ''}\nClick: on → exclude → off. Right-click: exclude. Shift+click: any of (posts need at least one of the ~ tags).`,
+    onclick: (/** @type {MouseEvent} */ e) => cycleTag(t, e.shiftKey ? 'any' : undefined),
     oncontextmenu: (/** @type {MouseEvent} */ e) => { e.preventDefault(); cycleTag(t, 'ex'); },
-  }, h('span', { class: 'mk' }, st === 'on' ? '+' : st === 'ex' ? '−' : ''), h('span', { class: 'nm' }, prettyTag(t)), count !== null ? h('span', { class: 'ct' }, fmtNum(count)) : null);
+  }, h('span', { class: 'mk' }, st === 'on' ? '+' : st === 'ex' ? '−' : st === 'any' ? '~' : ''), h('span', { class: 'nm' }, prettyTag(t)), count !== null ? h('span', { class: 'ct' }, fmtNum(count)) : null);
 }
 
 function renderSidebar() {
@@ -524,7 +556,14 @@ function renderSidebar() {
   const saveBtn = h('button', { title: 'Save this search (where it starts, tags, ratings and grouping) to the Saved searches list', onclick: () => Searches.saveCurrent() }, 'Save search');
   if (S.tagStates.size) {
     act.append(h('div', { class: 'cat-h' }, 'Active tags', h('span', { class: 'btnpair' }, saveBtn, h('button', { onclick: () => { S.tagStates.clear(); renderSidebar(); if (isClientSource()) { renderGrid(); updateCounts(); } else reload(); } }, 'Clear'))));
-    for (const t of S.tagStates.keys()) act.append(tagRow(t, null));
+    const anyTags = [...S.tagStates].filter(([, v]) => v === 'any').map(([k]) => k);
+    for (const [t, v] of S.tagStates) if (v !== 'any') act.append(tagRow(t, null));
+    if (anyTags.length) {
+      act.append(h('div', { class: 'any-h', title: 'Posts need at least one of these' }, anyTags.length === 1 ? 'Any of (with one tag, it just has to match):' : 'Any of:'));
+      for (const t of anyTags) act.append(tagRow(t, null));
+    }
+    const n = searchTagCount();
+    if (n > TAG_LIMIT - 5) act.append(h('div', { class: `limit ${n > TAG_LIMIT ? 'over' : ''}` }, n > TAG_LIMIT ? `${n} tags: e621 takes at most ${TAG_LIMIT}. Remove ${n - TAG_LIMIT} to search.` : `${n} of e621's ${TAG_LIMIT} tags used.`));
   } else if (S.source.type !== 'latest' && S.source.type !== 'browse') {
     act.append(h('div', { class: 'cat-h' }, 'This search', saveBtn));
   }
@@ -564,11 +603,9 @@ function setupTagInput() {
   const add = (text) => {
     const raw = text.trim().toLowerCase();
     if (!raw) return;
-    for (let tok of raw.split(/\s+/)) {
-      const ex = tok.startsWith('-');
-      tok = tok.replace(/^-/, '');
-      if (!tok) continue;
-      S.tagStates.set(tok, ex ? 'ex' : 'on');
+    for (const tok of raw.split(/\s+/)) {
+      const p = parseToken(tok);
+      if (p) S.tagStates.set(p[0], p[1]);
     }
     input.value = ''; close();
     if (S.source.type === 'post') S.source = { type: 'latest' };
@@ -576,12 +613,12 @@ function setupTagInput() {
     if (isClientSource()) { renderGrid(); updateCounts(); } else reload();
   };
   const show = () => {
-    ac.replaceChildren(...items.map((it, i) => h('div', { class: i === hl ? 'hl' : '', onmousedown: (/** @type {MouseEvent} */ e) => { e.preventDefault(); add((input.value.startsWith('-') ? '-' : '') + it.name); } },
+    ac.replaceChildren(...items.map((it, i) => h('div', { class: i === hl ? 'hl' : '', onmousedown: (/** @type {MouseEvent} */ e) => { e.preventDefault(); add((input.value.match(/^[-~]/)?.[0] || '') + it.name); } },
       h('span', { class: `cat-${it.category}`, style: { color: `var(--c-${it.category})` } }, prettyTag(it.name), it.alias ? h('small', {}, ` ← ${it.alias}`) : null), h('small', {}, fmtNum(it.count)))));
     ac.classList.toggle('open', items.length > 0);
   };
   const lookup = debounce(async () => {
-    const q = input.value.trim().replace(/^-/, '').replace(/\s+/g, '_');
+    const q = input.value.trim().replace(/^[-~]/, '').replace(/\s+/g, '_');
     if (q.length < 3 || q.includes(' ')) { items = []; show(); return; }
     try { items = await e6.tags.autocomplete(q); for (const it of items) S.cats.set(it.name, it.category); } catch { items = []; }
     hl = -1; show();
@@ -591,7 +628,7 @@ function setupTagInput() {
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown') { hl = Math.min(items.length - 1, hl + 1); show(); e.preventDefault(); }
     else if (e.key === 'ArrowUp') { hl = Math.max(-1, hl - 1); show(); e.preventDefault(); }
-    else if (e.key === 'Enter') { add(hl >= 0 ? (input.value.startsWith('-') ? '-' : '') + items[hl].name : input.value); }
+    else if (e.key === 'Enter') { add(hl >= 0 ? (input.value.match(/^[-~]/)?.[0] || '') + items[hl].name : input.value); }
     else if (e.key === 'Escape') close();
   });
 }
@@ -688,11 +725,12 @@ function renderViewerTags(p) {
     for (const t of list) {
       const st = S.tagStates.get(t);
       box.append(h('div', { class: `tag cat-${c} ${st || ''}`, title: 'Click the name to search for only this tag (replaces your search). Use + or − to add it to your search instead.' },
-        h('span', { class: 'mk' }, st === 'on' ? '+' : st === 'ex' ? '−' : ''),
+        h('span', { class: 'mk' }, st === 'on' ? '+' : st === 'ex' ? '−' : st === 'any' ? '~' : ''),
         h('span', { class: 'nm', onclick: () => { closeViewer(); S.source = { type: 'latest' }; S.tagStates.clear(); S.tagStates.set(t, 'on'); reload(); } }, prettyTag(t)),
         h('span', { class: 'pm' },
           h('button', { title: 'Add to your search (posts must have it)', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); cycleTag(t, 'on'); renderViewerTags(p); } }, '+'),
-          h('button', { title: 'Exclude from your search (posts must not have it)', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); cycleTag(t, 'ex'); renderViewerTags(p); } }, '−'))));
+          h('button', { title: 'Exclude from your search (posts must not have it)', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); cycleTag(t, 'ex'); renderViewerTags(p); } }, '−'),
+          h('button', { title: 'Any of: posts need at least one of your ~ tags', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); cycleTag(t, 'any'); renderViewerTags(p); } }, '~'))));
     }
   }
 }

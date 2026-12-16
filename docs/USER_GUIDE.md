@@ -5,7 +5,7 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
 - [Installing](#installing)
 - [Connecting your e621 account](#connecting-your-e621-account)
 - [The main window](#the-main-window)
-- [Tags: on, exclude, off](#tags-on-exclude-off)
+- [Tags: on, exclude, any of, off](#tags-on-exclude-any-of-off)
 - [Viewing a post](#viewing-a-post)
 - [Grouping](#grouping)
 - [Saved searches and history](#saved-searches-and-history)
@@ -66,17 +66,21 @@ You can change or remove the key at any time in **Settings**. It's stored encryp
 - **Grid**: with nothing selected it shows the most recent posts. Scroll down to load more. Badges show the rating (S/Q/E), score, video length, GIF, and **saved** for posts you already have offline.
 - **Status bar**: whether the app is talking to e621 right now, how many posts are loaded or hidden by the blacklist, how many posts your library holds, and whether you're signed in.
 
-## Tags: on, exclude, off
+## Tags: on, exclude, any of, off
 
 ![Tags switched on and excluded](images/02-tag-states.png)
 
-Each tag has three states. Click a tag to move it along:
+Click a tag to move it along:
 
 - **on** (green **+**): posts must have this tag;
 - **exclude** (red **−**, struck through): posts must not have it;
 - **off**: removed from the search.
 
-Right-click a tag to exclude it straight away. Tags you've switched on or excluded are listed under **Active tags**, with **Clear** to reset. Type in **Add a tag…** to add one: suggestions appear after three letters, and starting with `-` adds it as excluded. **Filter tags in view…** narrows the sidebar list.
+There's a fourth state, **any of** (blue **~**): posts need at least one of your ~ tags. Shift+click a tag for it, use the **~** button next to a tag in the viewer, or type `~wolf`. `~wolf ~fox` finds posts with wolf, fox or both; a single ~ tag on its own simply has to match. In Library and pools the app applies it itself; Browse mode sets ~ tags aside, since it mixes tags its own way.
+
+Right-click a tag to exclude it straight away. Tags you've switched on, excluded or put in "any of" are listed under **Active tags**, with **Clear** to reset. Type in **Add a tag…** to add one: suggestions appear after three letters, starting with `-` adds it as excluded and `~` as "any of". The **Tags** lookup takes the same `-` and `~`, and shows your current tags that way.
+
+e621 takes at most 40 tags in a search (`rating:s` doesn't count; other ratings, `order:` and ~ tags do). The sidebar counts once you're close, and past 40 the app says how many to remove instead of sending a search e621 would refuse. **Filter tags in view…** narrows the sidebar list.
 
 ## Viewing a post
 

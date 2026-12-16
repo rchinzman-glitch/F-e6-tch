@@ -32,7 +32,7 @@
 
   <aside class="sidebar" id="sidebar">
     <div class="tagadd">
-      <input id="tagInput" placeholder="Add a tag (start with - to exclude)…" title="Suggestions appear after 3 letters. Several tags at once: separate them with spaces." autocomplete="off" spellcheck="false">
+      <input id="tagInput" placeholder="Add a tag (- to exclude, ~ for any of)…" title="Suggestions appear after 3 letters. Several tags at once: separate them with spaces. Start with - to exclude a tag, or ~ for &quot;any of&quot; (posts need at least one ~ tag)." autocomplete="off" spellcheck="false">
       <div class="ac" id="ac"></div>
     </div>
     <div class="ratings" id="ratings">
@@ -41,7 +41,7 @@
       <label><input type="checkbox" data-r="q"> Questionable</label>
       <label><input type="checkbox" data-r="e"> Explicit</label>
     </div>
-    <div class="hint">Click a tag to cycle <b class="st-on">on</b> → <b class="st-ex">exclude</b> → off. Right-click excludes. Numbers count the posts loaded here, not all of e621.</div>
+    <div class="hint">Click a tag to cycle <b class="st-on">on</b> → <b class="st-ex">exclude</b> → off. Right-click excludes. Shift+click makes it <b class="st-any">any of</b>. Numbers count the posts loaded here, not all of e621.</div>
     <div class="section" id="presetSection"></div>
     <div id="driftPanel" class="drift hidden"></div>
     <div class="section" id="activeSection"></div>

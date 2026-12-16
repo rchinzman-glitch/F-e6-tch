@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, setSource, toast, prettyTag, catOf, resolveCats, queryString, errText, Dialogs */
+/* global e6, S, h, $, setSource, toast, prettyTag, catOf, resolveCats, queryString, parseToken, errText, Dialogs */
 
 // Following: the star in the toolbar follows the current view (an artist, a search, a
 // pool, a set or someone's favorites); the Following panel lists follows with their new
@@ -128,12 +128,15 @@ const Follows = (() => {
     await toggleStar();
   }
 
+  let refreshGen = 0;
   async function refresh() {
-    try { follows = await e6.follows.list(); } catch { /* kept as it was */ }
+    // Two refreshes can overlap (a change event and a "seen"): only the newest answer counts.
+    const gen = ++refreshGen;
+    try { const list = await e6.follows.list(); if (gen !== refreshGen) return; follows = list; } catch { /* kept as it was */ }
     refreshStar();
+    paintStatus();
     if (redraw) redraw();
     Searches.renderPresets(); // their ★
-    if (redraw) redraw();
   }
 
   function paintStatus() {
@@ -178,8 +181,10 @@ const Follows = (() => {
         if (m) {
           const r = /** @type {Rating} */ (m[2]);
           if (m[1]) ratings[r] = false; else for (const k of /** @type {Rating[]} */ (['s', 'q', 'e'])) ratings[k] = k === r;
-        } else if (tok.startsWith('-') && tok.length > 1) tags.set(tok.slice(1), 'ex');
-        else if (tok) tags.set(tok, 'on');
+        } else {
+          const p = parseToken(tok);
+          if (p) tags.set(p[0], p[1]);
+        }
       }
       S.ratings = ratings;
       for (const cb of /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll('#ratings input')])) cb.checked = ratings[/** @type {Rating} */ (cb.dataset.r)];
