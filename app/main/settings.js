@@ -5,17 +5,18 @@
 const fs = require('fs');
 const path = require('path');
 const { app, safeStorage } = require('electron');
+const profile = require('./profile');
 
 const CATEGORIES = ['Artist', 'Tag', 'Pool', 'Favorites', 'Set'];
 
 /** @param {string} category */
 function defaultSaveRoot(category) {
-  // When the app sits inside an E6_fetch checkout (app\ next to Artist\, Pool\ ...),
+  // When the app sits inside an F-e6-tch checkout (app\ next to Artist\, Pool\ ...),
   // default to those folders so saves land beside the PowerShell downloader's output.
   const repoRoot = path.resolve(__dirname, '..', '..');
   const beside = path.join(repoRoot, category);
   if (fs.existsSync(beside) && fs.existsSync(path.join(repoRoot, 'E621.psm1'))) return beside;
-  return path.join(app.getPath('documents'), 'e6-desktop', category);
+  return path.join(profile.documentsDir(app.getPath('documents')), category);
 }
 
 /** @returns {Settings} */
@@ -105,10 +106,16 @@ function load() {
   let saved = {};
   const firstRun = !fs.existsSync(file);
   try { saved = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* first run */ }
+  let keyLost = false;
   if (saved.apiKeyEnc) {
     try {
       saved.apiKey = safeStorage.decryptString(Buffer.from(saved.apiKeyEnc, 'base64'));
-    } catch { saved.apiKey = ''; }
+    } catch {
+      // Can't be read any more (a new keyring entry after the rename on Linux, or a
+      // changed Windows account): ask for the key again on start.
+      saved.apiKey = '';
+      keyLost = true;
+    }
     delete saved.apiKeyEnc;
   }
   // E621_USERNAME / E621_API_KEY (in defaults) only fill in values the settings file has
@@ -135,7 +142,7 @@ function load() {
   }
   // Pin the first-run defaults (save folders etc.) so later moves of the app don't change them.
   if (firstRun || imported) save(loaded);
-  loaded.firstRun = firstRun && !imported;
+  loaded.firstRun = (firstRun || keyLost) && !imported;
   return loaded;
 }
 

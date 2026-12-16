@@ -124,7 +124,7 @@ const Dialogs = (() => {
 
   async function library() {
     const list = h('div', { class: 'list' }, h('div', { class: 'it' }, 'Reading folders…'));
-    show('Offline library', [h('div', { class: 'note' }, 'Browse what you\'ve saved, no internet needed. Sidebar tags filter it. Click the e6 logo to go back to e621.'), list],
+    show('Offline library', [h('div', { class: 'note' }, 'Browse what you\'ve saved, no internet needed. Sidebar tags filter it. Click the F-e6-tch logo to go back to e621.'), list],
       [cancelBtn(), h('button', { class: 'accent', onclick: () => { close(); setSource({ type: 'library' }); } }, 'Show everything')]);
     try {
       const targets = await e6.library.targets();
@@ -395,7 +395,8 @@ const Dialogs = (() => {
       h('option', { value: 'zip', selected: tools.defaultFormat === 'zip' }, 'zip: fast, opens anywhere'));
     const jxlBox = h('input', { type: 'checkbox', checked: !!tools.jxl, disabled: !tools.jxl });
     show('Compact saved media', [
-      h('div', { class: 'warn' }, 'After compacting, your saved files live inside archives. This app still shows them in Library, but other programs (Explorer, Photos, image viewers) can\'t open them until you extract them. A one-click Decompress is coming; until then, see "Getting files back" in the user guide.'),
+      h('div', { class: 'warn' }, 'After compacting, your saved files live inside archives. This app still shows them in Library, but other programs (Explorer, Photos, image viewers) can\'t open them until you extract them. A one-click Decompress is coming; until then, see "Getting files back" in the user guide. ',
+        h('button', { onclick: () => e6.shell.open('https://github.com/rchinzman-glitch/F-e6-tch/blob/main/docs/USER_GUIDE.md#getting-files-back') }, 'Open the guide')),
       h('div', { class: 'note' }, 'Packs each folder\'s media into archive-001.7z (or .zip), with an _archive.json listing every file, its tags and post info. Each file is checked inside the archive before the loose copy is deleted.'),
       row('Format', fmt),
       h('label', { class: 'row' }, jxlBox, tools.jxl ? ' Store JPEGs as lossless JPEG XL (about 15% smaller; each is rebuilt and checked byte for byte first, and only this app or djxl can turn it back into a JPEG)' : ' JPEG XL tools (cjxl/djxl) not found, so JPEGs are stored as they are'),
@@ -524,7 +525,7 @@ const Dialogs = (() => {
       catch (e) { toast('Could not save: ' + errText(e), 'err'); }
     };
     onEnter(key, go);
-    show('Welcome to e6 desktop', [
+    show('Welcome to F-e6-tch', [
       h('div', { class: 'note' }, 'Optional: connect your e621 account. An API key lets the app show posts hidden from guests and your private favorites. You can do this later in Settings.'),
       h('ol', {},
         h('li', {}, 'Open your e621 account page and sign in: ', h('button', { onclick: () => e6.shell.open('https://e621.net/users/home') }, 'Open e621')),

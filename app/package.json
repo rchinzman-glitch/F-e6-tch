@@ -1,6 +1,6 @@
 {
-  "name": "e6-desktop",
-  "version": "0.1.0",
+  "name": "f-e6-tch",
+  "version": "0.2.0",
   "private": true,
   "description": "Desktop client for e621: browse, filter, save offline, reverse search, drift browse.",
   "main": "main/main.js",
@@ -34,7 +34,7 @@
   },
   "build": {
     "appId": "net.e6desktop.app",
-    "productName": "e6 desktop",
+    "productName": "F-e6-tch",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -43,6 +43,7 @@
       "main/**",
       "renderer/**",
       "preload.js",
+      "build/icon.png",
       "package.json"
     ],
     "extraResources": [
@@ -65,7 +66,7 @@
         }
       ],
       "icon": "build/icon.ico",
-      "artifactName": "e6-desktop-setup-${version}.${ext}",
+      "artifactName": "F-e6-tch-setup-${version}.${ext}",
       "extraResources": [
         {
           "from": "tools",
@@ -83,7 +84,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
-      "shortcutName": "e6 desktop",
+      "shortcutName": "F-e6-tch",
       "include": "build/installer.nsh",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
@@ -102,10 +103,16 @@
       ],
       "icon": "build/icon.png",
       "category": "Graphics",
-      "executableName": "e6-desktop",
+      "executableName": "f-e6-tch",
       "maintainer": "F-e6-tch contributors <noreply@f-e6-tch.invalid>",
       "synopsis": "Desktop client for e621",
-      "artifactName": "e6-desktop_${version}_${arch}.${ext}"
+      "artifactName": "f-e6-tch_${version}_${arch}.${ext}",
+      "desktop": {
+        "entry": {
+          "Name": "F-e6-tch",
+          "StartupWMClass": "F-e6-tch"
+        }
+      }
     },
     "deb": {
       "depends": [
@@ -125,7 +132,13 @@
       "recommends": [
         "libjxl-tools"
       ],
-      "priority": "optional"
+      "priority": "optional",
+      "fpm": [
+        "--replaces",
+        "e6-desktop",
+        "--conflicts",
+        "e6-desktop"
+      ]
     }
   },
   "license": "GPL-3.0-or-later",

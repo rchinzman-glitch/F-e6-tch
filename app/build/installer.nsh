@@ -1,6 +1,6 @@
-; e6 desktop installer additions (electron-builder NSIS include).
+; F-e6-tch installer additions (electron-builder NSIS include).
 ; Adds a page that walks the user through getting an e621 API key. What is typed there
-; is handed to the app in %APPDATA%\e6-desktop\pending-credentials.json, which the app
+; is handed to the app in %APPDATA%\F-e6-tch\pending-credentials.json, which the app
 ; reads once on first start, stores encrypted (Windows DPAPI) and deletes. Until that
 ; first start the key sits in that file in plain text (the page says so).
 ; Both values are limited to printable ASCII without spaces (and ':' in the username),
@@ -22,7 +22,7 @@ Var E6Bad
 !macro customPageAfterChangeDir
   Page custom E6ApiKeyPage E6ApiKeyLeave
 Function E6ApiKeyPage
-  !insertmacro MUI_HEADER_TEXT "Connect your e621 account (optional)" "An API key lets e6 desktop show posts hidden from guests and your private favorites."
+  !insertmacro MUI_HEADER_TEXT "Connect your e621 account (optional)" "An API key lets F-e6-tch show posts hidden from guests and your private favorites."
   nsDialogs::Create 1018
   Pop $E6Dlg
   ${If} $E6Dlg == error
@@ -46,7 +46,7 @@ Function E6ApiKeyPage
   ${NSD_CreatePassword} 62u 112u 220u 13u "$E6Key"
   Pop $E6KeyField
 
-  ${NSD_CreateLabel} 0 130u 100% 20u "The key is kept in a temporary file in plain text until e6 desktop first starts, which then stores it encrypted for your Windows account and deletes that file."
+  ${NSD_CreateLabel} 0 130u 100% 20u "The key is kept in a temporary file in plain text until F-e6-tch first starts, which then stores it encrypted for your Windows account and deletes that file."
   Pop $0
 
   nsDialogs::Show
@@ -116,7 +116,7 @@ Function E6ApiKeyLeave
   ${EndIf}
   ${If} $E6User != ""
   ${AndIf} $E6Key == ""
-    MessageBox MB_ICONQUESTION|MB_YESNO "The username is only saved together with an API key, so it will not be kept. You can add both later under Settings.$\r$\n$\r$\nContinue without logging in?" IDYES +2
+    MessageBox MB_ICONQUESTION|MB_YESNO "The username is only saved together with an API key, so it will not be kept. You can add both later under Settings.$\r$\n$\r$\nContinue without signing in?" IDYES +2
     Abort
     StrCpy $E6User ""
   ${EndIf}
@@ -140,13 +140,16 @@ FunctionEnd
 !macroend
 
 !macro customInstall
+  ; The app was called "e6 desktop" before: drop that name's shortcuts so only the new ones stay.
+  Delete "$DESKTOP\e6 desktop.lnk"
+  Delete "$SMPROGRAMS\e6 desktop.lnk"
   ${If} $E6Key != ""
     ; The installer's own code may use these registers too: keep them as they were.
     Push $0
     Push $R0
     Push $R1
     Push $R2
-    CreateDirectory "$APPDATA\e6-desktop"
+    CreateDirectory "$APPDATA\F-e6-tch"
     ; Escaped here (not on the page), so going Back and Next again never escapes twice.
     StrCpy $R0 $E6User
     StrCpy $R1 1
@@ -155,7 +158,7 @@ FunctionEnd
     StrCpy $R0 $E6Key
     StrCpy $R1 0
     Call E6Check
-    FileOpen $0 "$APPDATA\e6-desktop\pending-credentials.json" w
+    FileOpen $0 "$APPDATA\F-e6-tch\pending-credentials.json" w
     FileWrite $0 '{"username":"$R2","apiKey":"$R0"}'
     FileClose $0
     Pop $R2

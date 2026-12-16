@@ -266,7 +266,7 @@ async function loadMore() {
 function emptyMessage() {
   const loaded = S.posts.filter(passesClient);
   if (loaded.length && !S.showHidden && loaded.every(isHidden)) return `Your blacklist hides all ${loaded.length} posts here. Tick "Show blacklisted" to see them blurred, or edit the blacklist in Settings.`;
-  if (S.source.type === 'library') return S.tagStates.size ? 'No saved posts match these tags. Clear the sidebar tags to see everything you saved.' : 'Nothing saved here yet. Select posts and use "Save selected", or press S in the viewer. Click the e6 logo to go back to e621.';
+  if (S.source.type === 'library') return S.tagStates.size ? 'No saved posts match these tags. Clear the sidebar tags to see everything you saved.' : 'Nothing saved here yet. Select posts and use "Save selected", or press S in the viewer. Click the F-e6-tch logo to go back to e621.';
   if (S.source.type === 'fav') return 'No favorites to show. This user may have none, or keeps them private (yours need your API key in Settings).';
   if (S.source.type === 'set') return 'This set is empty, or its posts are hidden by your ratings or tags.';
   return 'Nothing matches. Try fewer tags, untick an excluded tag, or turn on more ratings.';

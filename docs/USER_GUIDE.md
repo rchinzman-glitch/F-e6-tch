@@ -1,6 +1,6 @@
-# e6 desktop: user guide
+# F-e6-tch: user guide
 
-e6 desktop is an app for Windows and Linux (including Chromebooks) for browsing e621, saving posts to your own folders, and keeping those saves compact. This guide walks through each part of the window. All screenshots were taken with only the Safe rating switched on.
+F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e621, saving posts to your own folders, and keeping those saves compact. This guide walks through each part of the window. All screenshots were taken with only the Safe rating switched on.
 
 - [Installing](#installing)
 - [Connecting your e621 account](#connecting-your-e621-account)
@@ -22,14 +22,14 @@ e6 desktop is an app for Windows and Linux (including Chromebooks) for browsing 
 
 ## Installing
 
-Download `e6-desktop-setup-<version>.exe` from the [Releases page](https://github.com/rchinzman-glitch/F-e6-tch/releases) and run it. The installer:
+Download `F-e6-tch-setup-<version>.exe` from the [Releases page](https://github.com/rchinzman-glitch/F-e6-tch/releases) and run it. The installer:
 
-- installs for your Windows account only, under `%LOCALAPPDATA%\Programs\e6 desktop`, and never asks for administrator rights;
+- installs for your Windows account only, under `%LOCALAPPDATA%\Programs\F-e6-tch`, and never asks for administrator rights;
 - adds a desktop shortcut and a Start menu entry;
 - brings everything it needs with it: the app itself, 7-Zip, and the JPEG XL tools used by Compact. You don't need to install Node.js, 7-Zip or anything else;
 - includes a page that walks you through getting an e621 API key (see below).
 
-To remove it, use **Settings → Apps → Installed apps → e6 desktop → Uninstall**. Your settings and your saved posts are left alone.
+To remove it, use **Settings → Apps → Installed apps → F-e6-tch → Uninstall**. Your settings and your saved posts are left alone.
 
 On Linux or a Chromebook, install the `.deb` package instead. The steps are in the [README](../README.md#install-on-linux-debian-ubuntu-and-similar). Everything below works the same there.
 
@@ -165,18 +165,22 @@ Run Compact again after saving more and it adds `archive-002.7z`, and so on. Arc
 
 Compacted posts still open in **Library**: JPEGs are rebuilt on the fly. Other programs (Explorer, Photos, image viewers) can't open them until you extract them, as below. The Compact window warns about this in yellow.
 
-**Getting files back** (a one-click "Decompress" is planned): open the archive with 7-Zip and extract it. For any `.jpg.jxl` file, rebuild the exact original JPEG with the bundled tool:
+### Getting files back
+
+A one-click "Decompress" is planned. Until then: open the archive with 7-Zip and extract it. For any `.jpg.jxl` file, rebuild the exact original JPEG with the bundled tool:
 
 ```powershell
-& "$env:LOCALAPPDATA\Programs\e6 desktop\resources\tools\jxl\djxl.exe" 6930231.jpg.jxl 6930231.jpg
+& "$env:LOCALAPPDATA\Programs\F-e6-tch\resources\tools\jxl\djxl.exe" 6930231.jpg.jxl 6930231.jpg
 ```
+
+If you upgraded from 0.1.0, the app folder is still `e6 desktop` in place of `F-e6-tch`.
 
 ## Settings and blacklist
 
 ![Settings](images/12-settings.png)
 
 - **e621 account**: username and API key.
-- **Offline save folders**: one folder per category, with **Browse…** and **Open**. New installs default to `Documents\e6-desktop\<Category>`.
+- **Offline save folders**: one folder per category, with **Browse…** and **Open**. New installs default to `Documents\F-e6-tch\<Category>`.
 - **Blacklist**: empty until you fill it in. One rule per line, in e621's style. A post is hidden when it matches every word on any one line. You can use `-tag` (must not have), `~tag` (any of these), `rating:s|q|e`, `score:<0`, `type:webm`. Lines starting with `#` are notes. Hidden posts are counted in the status bar. **Show blacklisted** in the toolbar shows them blurred.
 - **Default ratings**: which ratings are ticked when the app starts.
 - **Network and cache**: spacing between requests to e621 (at least 0.5 s, 1 s by default), the pause between file downloads when saving, how many images load at once, how long the cache keeps things (up to 24 hours), cache size, posts per page, and **Clear cache**.
@@ -195,12 +199,14 @@ Compacted posts still open in **Library**: JPEGs are rebuilt on the fly. Other p
 
 | What | Where |
 |---|---|
-| The app | `%LOCALAPPDATA%\Programs\e6 desktop` |
-| Settings (API key encrypted) | `%APPDATA%\e6-desktop\settings.json` |
-| Cache (24 h max) | `%APPDATA%\e6-desktop\cache` |
+| The app | `%LOCALAPPDATA%\Programs\F-e6-tch` (or `e6 desktop` if you upgraded from 0.1.0) |
+| Settings (API key encrypted) | `%APPDATA%\F-e6-tch\settings.json` |
+| Cache (24 h max) | `%APPDATA%\F-e6-tch\cache` |
 | Saved posts | the folders in Settings |
 
 ## Questions
+
+- **I used "e6 desktop" before. Where did my settings go?** The app was renamed F-e6-tch in 0.2.0. On its first start it moves your settings, saved API key and cache from the old `e6-desktop` folder to `F-e6-tch`, and saves keep going to the folders set in Settings. On Linux the key may need typing in once more, because the keyring entry is new.
 
 - **Why does a thumbnail say "Hidden from guests"?** e621 hides some posts from people who aren't signed in. Add your username and API key in Settings.
 - **Exclude or blacklist?** Excluding a tag (red −) changes the search sent to e621 and only lasts for that search. The blacklist hides posts on your side, all the time, everywhere in the app, including Library and Browse mode.
@@ -211,7 +217,7 @@ Compacted posts still open in **Library**: JPEGs are rebuilt on the fly. Other p
 - **Can other apps open compacted files?** Not directly. Open the archive with 7-Zip to extract them, and turn `.jpg.jxl` files back into JPEGs with djxl (see [Compact](#compact)). A one-click Decompress is planned.
 - **Is my API key safe?** It's stored encrypted for your account (or, on Linux without a keyring, in a settings file only you can read), and it's only sent to e621.
 - **Why does it say e621 asked us to slow down?** e621 limits how fast apps can ask. The app waits and carries on by itself.
-- **How do I leave the Library?** Click the e6 logo, or any lookup button.
+- **How do I leave the Library?** Click the F-e6-tch logo, or any lookup button.
 - **Does grouping cover all of e621?** No, only the posts loaded so far. Scroll to load more and they're grouped too.
 
 ## Troubleshooting

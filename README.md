@@ -1,29 +1,31 @@
-# E6_fetch
+# F-e6-tch
 
 Tools for browsing and keeping posts from e621:
 
-- **e6 desktop** (`app\`): an app for Windows and Linux (including Chromebooks) to browse e621, filter with on/exclude tags, save posts to your own folders, find a picture's source, wander through related tags, and pack your saves into compact archives.
+- **F-e6-tch** (`app\`): an app for Windows and Linux (including Chromebooks) to browse e621, filter with on/exclude tags, save posts to your own folders, find a picture's source, wander through related tags, and pack your saves into compact archives.
 - **Get-E6** (`E621.psm1`): a PowerShell module that downloads every post by an artist, tag search, pool, set or someone's favorites.
 
 Both use the same folder layout, so posts saved from either one sit side by side.
 
-![e6 desktop](docs/images/01-main.png)
+![F-e6-tch](docs/images/01-main.png)
 
-## e6 desktop
+## F-e6-tch app
 
 ### Install on Windows
 
-Download `e6-desktop-setup-<version>.exe` from the [Releases page](https://github.com/rchinzman-glitch/F-e6-tch/releases) and run it (or build it yourself, see below). It installs for your Windows account only, with no administrator prompt, adds a desktop shortcut, and brings everything it needs with it, including 7-Zip and the JPEG XL tools. A page in the installer walks you through getting an e621 API key. That's optional, but without one some posts are hidden.
+Download `F-e6-tch-setup-<version>.exe` from the [Releases page](https://github.com/rchinzman-glitch/F-e6-tch/releases) and run it (or build it yourself, see below). It installs for your Windows account only, with no administrator prompt, adds a desktop shortcut, and brings everything it needs with it, including 7-Zip and the JPEG XL tools. A page in the installer walks you through getting an e621 API key. That's optional, but without one some posts are hidden.
 
 ### Install on Linux (Debian, Ubuntu and similar)
 
-There are two packages on the [Releases page](https://github.com/rchinzman-glitch/F-e6-tch/releases): `e6-desktop_<version>_amd64.deb` for most PCs and `e6-desktop_<version>_arm64.deb` for ARM machines. Download and install the one that matches yours with apt, which also pulls in 7-Zip and the JPEG XL tools:
+There are two packages on the [Releases page](https://github.com/rchinzman-glitch/F-e6-tch/releases): `f-e6-tch_<version>_amd64.deb` for most PCs and `f-e6-tch_<version>_arm64.deb` for ARM machines. Download and install the one that matches yours with apt, which also pulls in 7-Zip and the JPEG XL tools:
 
 ```bash
-sudo apt install ./e6-desktop_0.1.0_amd64.deb
+sudo apt install ./f-e6-tch_0.2.0_amd64.deb
 ```
 
-Then start **e6 desktop** from your app menu, or run `e6-desktop`. The app asks for your API key on first start. If your desktop has a keyring (GNOME Keyring or KWallet), the key is stored encrypted there. Otherwise it's kept in `~/.config/e6-desktop/settings.json`, which only your user can read. Settings tells you which. Saves default to `~/Documents/e6-desktop/<Category>`.
+Then start **F-e6-tch** from your app menu, or run `f-e6-tch`. The app asks for your API key on first start. If your desktop has a keyring (GNOME Keyring or KWallet), the key is stored encrypted there. Otherwise it's kept in `~/.config/F-e6-tch/settings.json`, which only your user can read. Settings tells you which. Saves default to `~/Documents/F-e6-tch/<Category>`.
+
+If you had the older `e6-desktop` package, this one replaces it, and your settings move across on first start.
 
 On older releases without a `7zip` package, `p7zip-full` works instead. If `libjxl-tools` isn't available, Compact still works but leaves JPEGs as they are.
 
@@ -36,10 +38,10 @@ On older releases without a `7zip` package, `p7zip-full` works instead. If `libj
 
    ```bash
    sudo apt update
-   sudo apt install ./e6-desktop_0.1.0_arm64.deb
+   sudo apt install ./f-e6-tch_0.2.0_arm64.deb
    ```
 
-5. Start **e6 desktop** from the launcher, under **Linux apps**.
+5. Start **F-e6-tch** from the launcher, under **Linux apps**.
 
 To save posts somewhere outside Linux, such as your Downloads folder, right-click it in the Files app and choose **Share with Linux**. Then pick it in Settings; shared folders appear under `/mnt/chromeos/MyFiles/`.
 
@@ -71,7 +73,7 @@ npm install
 npm start
 ```
 
-Or double-click `app\Start e6 desktop.cmd`, which installs dependencies on first run. Started from this folder, the app saves into the `Artist`, `Tag`, `Pool`, `Favorites` and `Set` folders next to it by default.
+Or double-click `app\Start F-e6-tch.cmd`, which installs dependencies on first run. Started from this folder, the app saves into the `Artist`, `Tag`, `Pool`, `Favorites` and `Set` folders next to it by default.
 
 ### Build the installer
 
@@ -80,9 +82,9 @@ cd app
 npm run dist
 ```
 
-Linux packages are built on Linux (WSL works) with `npm run dist:linux`, which makes `app/dist/e6-desktop_<version>_amd64.deb` and `_arm64.deb`. They don't bundle 7-Zip or libjxl; the packages depend on the distribution's own.
+Linux packages are built on Linux (WSL works) with `npm run dist:linux`, which makes `app/dist/f-e6-tch_<version>_amd64.deb` and `_arm64.deb`. They don't bundle 7-Zip or libjxl; the packages depend on the distribution's own.
 
-`npm run dist` runs `scripts\stage-tools.ps1` first. That copies 7-Zip and libjxl (`cjxl`/`djxl`) into `app\tools` (installing them with winget if they're missing), then builds `app\dist\e6-desktop-setup-<version>.exe` with electron-builder.
+`npm run dist` runs `scripts\stage-tools.ps1` first. That copies 7-Zip and libjxl (`cjxl`/`djxl`) into `app\tools` (installing them with winget if they're missing), then builds `app\dist\F-e6-tch-setup-<version>.exe` with electron-builder.
 
 ### Planned
 
@@ -108,7 +110,7 @@ Or use the wrapper in each folder, for example `.\Artist\Get-E621Artist.ps1 srvn
 ## Folder layout
 
 ```
-E6_fetch\
+F-e6-tch\
   Artist\<artist>\<postid>.<ext>
   Tag\<search>\<postid>.<ext>
   Pool\<id> - <name>\001_<postid>.<ext>
@@ -123,7 +125,7 @@ Each folder has a `_posts.json` with the posts' tags and details. After Compact,
 ```
 E621.psm1                 PowerShell downloader module
 Artist\ Tag\ Pool\ ...    Download folders, each with its Get-E621*.ps1 wrapper
-app\                      e6 desktop (Electron)
+app\                      F-e6-tch app (Electron)
   main\                   API client, cache, saving, compact, 7-Zip and JPEG XL
   renderer\               the window: grid, sidebar, viewer, dialogs, browse mode
   build\                  installer icon and NSIS page
@@ -135,7 +137,7 @@ docs\                     user guide and screenshots
 
 Copyright (C) 2026 the F-e6-tch contributors.
 
-e6 desktop and Get-E6 are free software under the **GNU General Public License v3.0 or later** (`LICENSE`): you may use, change and share them, and anything you distribute that's built from them must carry this license and its attribution forward.
+F-e6-tch and Get-E6 are free software under the **GNU General Public License v3.0 or later** (`LICENSE`): you may use, change and share them, and anything you distribute that's built from them must carry this license and its attribution forward.
 
 The installer bundles Electron (MIT), small zip libraries (MIT), 7-Zip (LGPL with the unRAR restriction) and the libjxl tools (BSD-3-Clause), each under its own license. All of them are listed, with full license texts, in `THIRD_PARTY_NOTICES.md`, which is installed alongside the app.
 

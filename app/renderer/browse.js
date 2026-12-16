@@ -168,7 +168,7 @@ const Browse = (() => {
       h('div', { class: 'small' }, B.drifting ? 'Adding a tag…' : `Next tag in ${left} post${left === 1 ? '' : 's'} · every ${B.cfg.every}`),
       h('div', { class: 'row' }, h('span', { class: 'small' }, 'Drift'), h('div', { class: 'slider-wrap' }, slider, h('div', { class: 'slider-ends' }, h('span', {}, 'Close'), h('span', {}, 'Loose'))), sv),
       h('div', { class: 'row' },
-        h('button', { title: 'Add a related tag right away', onclick: () => { drift(true).then(() => loadMore()).catch((e) => toast(`Drift failed: ${e.message}`, 'err')); } }, 'Drift now'),
+        h('button', { title: 'Add a related tag right away', onclick: () => { drift(true).then(() => loadMore()).catch((e) => toast(`Drift failed: ${errText(e)}`, 'err')); } }, 'Drift now'),
         h('button', { title: 'Stop browsing and go back to the latest posts', onclick: () => setSource({ type: 'latest' }) }, 'Stop')),
       log);
     log.scrollTop = log.scrollHeight;

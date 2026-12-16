@@ -10,7 +10,7 @@
         Get-E6 -Set my_set
 
     Downloads land under the folder this module lives in, one folder per category:
-        E6_fetch\
+        F-e6-tch\
             E621.psm1                       <- this file
             Artist\<artist>\
             Tag\<query>\

@@ -17,7 +17,7 @@ const TAG_CATEGORIES = { 0: 'general', 1: 'artist', 2: 'contributor', 3: 'copyri
 function userAgent() {
   // Header values must be Latin-1; the username is validated, but strip anything else anyway.
   const u = settings.get().username.replace(/[^\x20-\x7e]/g, '');
-  return `e6-desktop/${pkg.version} (${u ? `by ${u} on e621` : 'anonymous desktop client'})`;
+  return `F-e6-tch/${pkg.version} (${u ? `by ${u} on e621` : 'anonymous desktop client'})`;
 }
 
 /** @returns {string | null} */

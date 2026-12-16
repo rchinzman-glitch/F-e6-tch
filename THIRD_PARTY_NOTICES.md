@@ -1,6 +1,6 @@
 # Third-party notices
 
-e6 desktop is licensed under the GNU General Public License v3.0 or later (see `LICENSE`). The installer and the app bundle the third-party software below. Each keeps its own license, reproduced in full here. All of these licenses are compatible with GPL-3.0.
+F-e6-tch is licensed under the GNU General Public License v3.0 or later (see `LICENSE`). The installer and the app bundle the third-party software below. Each keeps its own license, reproduced in full here. All of these licenses are compatible with GPL-3.0.
 
 | Component | Used for | License |
 |---|---|---|

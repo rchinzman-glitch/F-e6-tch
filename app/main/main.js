@@ -12,11 +12,13 @@ const media = require('./media');
 const library = require('./library');
 const compact = require('./compact');
 const sevenzip = require('./sevenzip');
+const profile = require('./profile');
 
-// A separate profile (settings + cache) can be used for testing: E6_DESKTOP_PROFILE=<folder>
-// Otherwise always %APPDATA%\e6-desktop, whatever the product name, so the dev build and
-// the installed app share settings (and the installer knows where to leave credentials).
-app.setPath('userData', process.env.E6_DESKTOP_PROFILE || path.join(app.getPath('appData'), 'e6-desktop'));
+// A separate profile (settings + cache) can be used for testing: F_E6_TCH_PROFILE=<folder>
+// (E6_DESKTOP_PROFILE still works). Otherwise always %APPDATA%\F-e6-tch, so the dev build
+// and the installed app share settings (and the installer knows where to leave credentials).
+// The folder from before the rename (%APPDATA%\e6-desktop) is moved into place on first start.
+app.setPath('userData', process.env.F_E6_TCH_PROFILE || process.env.E6_DESKTOP_PROFILE || profile.userDataDir(app.getPath('appData')));
 
 media.registerScheme();
 
@@ -35,7 +37,9 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1500, height: 950, minWidth: 900, minHeight: 600,
     backgroundColor: '#14171f',
-    title: 'e6 desktop',
+    title: 'F-e6-tch',
+    // The installed app on Windows takes its icon from the .exe; this covers Linux and npm start.
+    icon: path.join(__dirname, '..', 'build', 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload.js'),
