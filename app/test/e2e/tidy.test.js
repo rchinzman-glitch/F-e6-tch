@@ -176,6 +176,10 @@ fs.mkdirSync(TRASH);
   await win.keyboard.press('Escape');
 
   // ---------- a compacted pool in the Reader ----------
+  const tools = await win.evaluate(() => e6.compact.tools());
+  const packed = !!(tools.sevenZip && tools.jxl);
+  if (!packed) console.log('SKIP compacted pool in the Reader: 7-Zip or JPEG XL tools not found');
+  if (packed) {
   const res = await win.evaluate((f) => e6.compact.run([f], { format: '7z', useJxl: true }), cdir);
   ok(res && res[0] && res[0].packed === 20, `pool compacted with JPEG XL (${JSON.stringify(res)})`);
   ok(!fs.readdirSync(cdir).some((f) => f.endsWith('.jpg')), 'no loose pages left');
@@ -206,10 +210,11 @@ fs.mkdirSync(TRASH);
   // Archive-only Remove: marked removed, no files moved, the file stays in the archive.
   const ar = await win.evaluate(() => e6.library.remove([8000]));
   ok(ar.removed === 1 && ar.files === 0 && ar.archived === 1, `archive-only post marked removed (${JSON.stringify(ar)})`);
+  }
   await win.evaluate(() => e6.tidy.ignore(1, 2));
   await app.close();
   const recFile = JSON.parse(fs.readFileSync(path.join(T, 'profile', 'record.json'), 'utf8'));
-  ok(recFile.removed && recFile.removed['1000'] && recFile.removed['8000'] && recFile.saved && recFile.saved['8000'], 'record.json written on quit: removed and saved halves');
+  ok(recFile.removed && recFile.removed['1000'] && (!packed || (recFile.removed['8000'] && recFile.saved && recFile.saved['8000'])), 'record.json written on quit: removed and saved halves');
   ok(Array.isArray(recFile.ignored) && recFile.ignored.some(([a, b]) => a === 1 && b === 2), 'ignored kept as pairs, oldest first');
   // T3: an unreadable record.json is kept aside and the window says so.
   fs.writeFileSync(path.join(T, 'profile', 'record.json'), '{"removed": {"1": tru');

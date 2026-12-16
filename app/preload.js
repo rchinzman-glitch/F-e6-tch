@@ -51,6 +51,7 @@ const bridge = {
     saved: (ids) => call('library:saved', ids),
     posts: (f) => call('library:posts', f),
     targets: () => call('library:targets'),
+    stats: () => call('library:stats'),
     folderPool: (t) => call('library:folderPool', t),
     save: (ids, dest, ref, opts) => call('save:run', ids, dest, ref, opts),
     remove: (ids) => call('library:remove', ids),
@@ -127,6 +128,7 @@ const bridge = {
     setHistory: (list) => call('search:setHistory', list),
   },
   cbz: {
+    plan: (src) => call('cbz:plan', src),
     export: (src, opts) => call('cbz:export', src, opts),
     show: (file) => call('cbz:show', file),
   },

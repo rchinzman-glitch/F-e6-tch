@@ -13,8 +13,7 @@ const backup = require('./backup');
 const lock = require('./lock');
 const check = require('./check');
 const cbz = require('./cbz');
-/** CBZ files exported this session (the only ones Show in folder will point at). @type {Set<string>} */
-const exported = new Set();
+const stats = require('./stats');
 const viewed = require('./viewed');
 const media = require('./media');
 const library = require('./library');
@@ -24,6 +23,8 @@ const profile = require('./profile');
 const follows = require('./follows');
 const jobs = require('./jobs');
 const record = require('./record');
+/** Files this app wrote this session (exports, saved reports): the only ones Show in folder will point at. @type {Set<string>} */
+const exported = new Set();
 
 // A separate profile (settings + cache) can be used for testing: F_E6_TCH_PROFILE=<folder>
 // (E6_DESKTOP_PROFILE still works). Otherwise always %APPDATA%\F-e6-tch, so the dev build
@@ -208,6 +209,7 @@ function registerIpc() {
   handle('library:saved', (ids) => library.savedIds(ids));
   handle('library:posts', (filter) => library.libraryPosts(filter));
   handle('library:targets', () => library.listTargets());
+  handle('library:stats', () => stats.get());
   handle('media:readerWanted', (ids, gen) => { media.setReaderWanted(Array.isArray(ids) ? ids.slice(0, 20) : null, Number(gen)); });
   handle('library:folderPool', (t) => library.folderPool(t));
   handle('reader:progress', (poolId) => settings.readerProgress(poolId));
@@ -297,6 +299,10 @@ function registerIpc() {
   handle('check:addUnlisted', (items) => thenChanged(jobs.submit(check.addUnlistedJob(items)).promise));
   handle('check:rebuild', (folder) => thenChanged(jobs.submit(check.rebuildJob(folder)).promise));
   // Export as CBZ: asks where (and, for "any folder", which folder), then runs as a job.
+  handle('cbz:plan', (src) => {
+    if (!src || typeof src !== 'object' || !['folder', 'dir', 'posts'].includes(src.kind)) throw new Error('Nothing to export');
+    return cbz.plan(src);
+  });
   handle('cbz:export', async (src, opts) => {
     if (!src || typeof src !== 'object' || !['folder', 'dir', 'posts'].includes(src.kind)) throw new Error('Nothing to export');
     /** @type {CbzSource} */
@@ -308,20 +314,21 @@ function registerIpc() {
       if (r.canceled || !r.filePaths[0]) return null;
       source = { kind: 'dir', dir: r.filePaths[0] };
     }
-    const so = { defaultPath: path.join(app.getPath('documents'), await cbz.suggestName(source)), filters: [{ name: 'Comic book archive', extensions: ['cbz'] }] };
+    const so = { defaultPath: path.join(app.getPath('documents'), cbz.suggestName(source)), filters: [{ name: 'Comic book archive', extensions: ['cbz'] }] };
     const r = parent ? await dialog.showSaveDialog(parent, so) : await dialog.showSaveDialog(so);
     if (r.canceled || !r.filePath) return null;
     const res = await jobs.submit(cbz.exportJob(source, r.filePath, { includeVideos: !!opts?.includeVideos })).promise;
     if (res && !res.stopped) exported.add(res.file);
     return res;
   });
-  // Show in folder: only for files this app exported.
-  handle('cbz:show', (file) => { if (exported.has(file)) shell.showItemInFolder(file); }); 
+  // Show in folder: only for files this app wrote (exports, saved reports).
+  handle('cbz:show', (file) => { if (exported.has(file)) shell.showItemInFolder(file); });
   handle('check:saveReport', async (text) => {
     const opts = { defaultPath: path.join(app.getPath('documents'), `F-e6-tch check ${new Date().toISOString().slice(0, 10)}.txt`), filters: [{ name: 'Text', extensions: ['txt'] }] };
     const r = win && !win.isDestroyed() ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
     if (r.canceled || !r.filePath) return null;
     await fsp.writeFile(r.filePath, String(text).slice(0, 50 * 1024 * 1024), 'utf8');
+    exported.add(r.filePath);
     return r.filePath;
   });
   handle('tidy:ignore', (id, better) => record.ignore(Number(id), Number(better)));
@@ -440,7 +447,7 @@ app.whenReady().then(async () => {
   createWindow();
   // Leftovers of a save or Compact cut short by quitting go first, then the scan.
   viewed.load().catch(() => { /* starts empty */ });
-  record.load().catch(() => { /* starts empty */ }).then(() => library.cleanLeftovers()).catch(() => 0).then(() => library.scan()).then((r) => send('library:changed', r)).catch(() => { /* the window scans again on demand */ });
+  record.load().catch(() => { /* starts empty */ }).then(() => library.cleanLeftovers()).catch(() => 0).then(() => cbz.cleanStale()).catch(() => 0).then(() => library.scan()).then((r) => send('library:changed', r)).catch(() => { /* the window scans again on demand */ });
   cache.purge().catch(() => { /* housekeeping only; tried again later */ });
   backup.startWeekly();
   follows.start({ status: (s) => send('follows:status', s), changed: () => send('follows:changed', null) });

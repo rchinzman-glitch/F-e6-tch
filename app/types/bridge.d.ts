@@ -46,6 +46,8 @@ interface E6Bridge {
     saved(ids: number[]): Promise<number[]>;
     posts(filter: LibraryFilter): Promise<Post[]>;
     targets(): Promise<LibraryTarget[]>;
+    /** Offline; kept until the library changes. */
+    stats(): Promise<LibraryStats>;
     /** A saved folder's posts in reading order (offline), for the Reader. */
     folderPool(target: { category: string; name: string }): Promise<FolderPool>;
     /** Runs as a job; resolves when it ends (null if cancelled before it started). */
@@ -148,6 +150,8 @@ interface E6Bridge {
     ignore(id: number, better: number): Promise<void>;
   };
   cbz: {
+    /** Counts what an export will do (pages, downloads); null for any folder. */
+    plan(src: CbzSource): Promise<CbzPlan | null>;
     /** Asks where to save (and which folder, for kind 'dir'), then exports as a job. null if cancelled. */
     export(src: CbzSource, opts: { includeVideos?: boolean }): Promise<CbzResult | null>;
     /** Shows an exported file in the file manager. */

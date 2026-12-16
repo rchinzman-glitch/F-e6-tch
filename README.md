@@ -59,6 +59,7 @@ The full walkthrough, with screenshots, is in the **[user guide](docs/USER_GUIDE
 | Blacklist | Empty until you fill it in; e621 syntax |
 | Jobs | Saves, auto-saves and Compact in one list: progress, speed, time left, Cancel, Move up, Retry failed; downloads run one at a time |
 | Library | Browse what you've saved, offline, including archived posts |
+| Library stats | Totals, biggest folders, Compact savings, and charts of your most saved artists, species, characters and tags; click a bar to filter |
 | Tidy up | Find duplicates and free the space; check e621 for deleted posts and larger versions and replace them; Remove posts so nothing fetches them again |
 | Check and repair | Find missing, damaged and unlisted files and archive problems offline; download them again, fix `_posts.json`, save a report |
 | Reader | Read a pool full-window: fit page, fit width or one long scroll, right to left, remembers your page; saved pools read offline |

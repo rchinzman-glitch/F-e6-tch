@@ -35,6 +35,9 @@ let allRecs = [];
 /** @typedef {{ count: number }} ScanResult */
 /** @type {Promise<ScanResult> | null} */
 let scanning = null;
+/** Finished scans: anything worked out from the library is stale once this changes. */
+let scans = 0;
+const generation = () => scans;
 /** @type {Promise<ScanResult> | null} */
 let rescan = null;
 
@@ -125,6 +128,7 @@ function scan() {
     const all = [];
     for (const t of await listTargets()) await scanFolder(t, idMap, md5Map, false, all);
     byId = idMap; byMd5 = md5Map; allRecs = all;
+    scans++;
     record.setSaved(all);
     return { count: byId.size };
   })().finally(() => { scanning = null; });
@@ -347,6 +351,7 @@ async function savePosts(idList, dest, progress = () => { /* no listener */ }, {
         /** @type {LibraryRecord} */
         const rec = { id: n.id, md5: n.md5 ?? null, category: g.label.split('/')[0], target: path.basename(g.folder), folder: g.folder, file: destFile, ext: n.ext };
         byId.set(n.id, rec); if (n.md5) byMd5.set(n.md5, rec);
+        scans++; // a new file: stats and the like are stale
         summary.saved++;
         progress({ ...evt, state: 'saved', bytes: n.size || 0 });
       } catch (e) {
@@ -359,6 +364,9 @@ async function savePosts(idList, dest, progress = () => { /* no listener */ }, {
 
 const NET_CODES = new Set(['ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ECONNREFUSED', 'ECONNABORTED', 'ENETUNREACH', 'EHOSTUNREACH', 'EAI_AGAIN', 'ENOTFOUND']);
 
+const DL_FIRST_MS = 30000;
+const DL_STALL_MS = 60000;
+
 /**
  * Downloads url into file, retrying network errors and transient statuses. When the
  * post's size is known, a response that runs well past it is cut off.
@@ -369,10 +377,16 @@ const NET_CODES = new Set(['ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ECONNREFUSED', '
 async function download(url, file, expectSize) {
   const limit = expectSize && expectSize > 0 ? expectSize + 1024 * 1024 : Infinity;
   await withRetry(async () => {
+    // A server that never answers, or stops sending, gives up (and is retried) instead of
+    // holding the job forever.
+    const ac = new AbortController();
+    let timer = setTimeout(() => ac.abort(new Error('no answer in 30 s')), DL_FIRST_MS);
+    const kick = () => { clearTimeout(timer); timer = setTimeout(() => ac.abort(new Error('the download stalled for 60 s')), DL_STALL_MS); };
     try {
       let res;
-      try { res = await fetch(url, { headers: { 'User-Agent': api.userAgent() } }); }
-      catch (e) { throw new HttpError(`Network error: ${errorMessage(e)}`, 0); }
+      try { res = await fetch(url, { headers: { 'User-Agent': api.userAgent() }, signal: ac.signal }); }
+      catch (e) { throw new HttpError(`Network error: ${errorMessage(ac.signal.aborted ? ac.signal.reason : e)}`, 0); }
+      kick();
       if (!res.ok || !res.body) {
         await res.body?.cancel().catch(() => { /* already closed */ }); // free the connection before retrying
         throw new HttpError(`HTTP ${res.status}`, res.status);
@@ -380,6 +394,7 @@ async function download(url, file, expectSize) {
       let got = 0;
       const cap = new Transform({
         transform(chunk, _enc, cb) {
+          kick();
           got += chunk.length;
           cb(got > limit ? new Error(`download is larger than the post's ${expectSize} bytes`) : null, chunk);
         },
@@ -390,12 +405,12 @@ async function download(url, file, expectSize) {
         const code = /** @type {{ code?: unknown }} */ (e).code;
         const network = typeof code === 'string' && (NET_CODES.has(code) || code.startsWith('UND_ERR'));
         const local = typeof code === 'string' && /^E[A-Z]+$/.test(code) && !network;
-        throw (local || /larger than/.test(errorMessage(e))) ? e : new HttpError(`Network error: ${errorMessage(e)}`, 0);
+        throw (local || /larger than/.test(errorMessage(e))) ? e : new HttpError(`Network error: ${errorMessage(ac.signal.aborted ? ac.signal.reason : e)}`, 0);
       }
     } catch (e) {
       await fsp.unlink(file).catch(() => { /* nothing written */ });
       throw e;
-    }
+    } finally { clearTimeout(timer); }
   }, 4, (attempt) => 2000 * 2 ** (attempt - 1));
 }
 
@@ -514,7 +529,8 @@ async function backupPosts(pfile) {
       await fsp.rename(from, `${pfile}.bak${n}`).catch(() => { /* not there yet */ });
     }
     await fsp.copyFile(pfile, `${pfile}.bak`);
-  } catch { /* a backup is a nicety */ }
+    return true;
+  } catch { return false; } // callers that rewrite the whole list refuse to go on without one
 }
 
 /**
@@ -744,4 +760,4 @@ async function replace(oldId, newId, file) {
   return { folder: `${loc.category}/${loc.target}`, bytes, others };
 }
 
-module.exports = { folderPages, download, backupPosts, isBareName, count, copiesOf, removePosts, removeCopies, duplicates, betterJob, replace, folderPool, cleanLeftovers, scan, listTargets, lookupId, lookupMd5, savedIds, savePosts, saveJob, libraryPosts, scanFolder };
+module.exports = { generation, folderPages, download, backupPosts, isBareName, count, copiesOf, removePosts, removeCopies, duplicates, betterJob, replace, folderPool, cleanLeftovers, scan, listTargets, lookupId, lookupMd5, savedIds, savePosts, saveJob, libraryPosts, scanFolder };

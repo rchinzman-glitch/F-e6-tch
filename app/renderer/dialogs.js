@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, $$, tokenOf, parseToken, Keys, TagCheck, Viewed, Reader, Tidy, Searches, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText, Backup, PinLock, Cbz */
+/* global e6, S, h, $, $$, tokenOf, parseToken, Keys, TagCheck, Viewed, Reader, Tidy, Searches, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText, Backup, PinLock, Cbz, Stats */
 
 const Dialogs = (() => {
   /** @type {(() => void) | null} */
@@ -140,12 +140,26 @@ const Dialogs = (() => {
       [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Go')]);
   }
 
-  async function library() {
+  /** @param {'folders' | 'stats'} [tab] */
+  async function library(tab = 'folders') {
     const list = h('div', { class: 'list' }, h('div', { class: 'it' }, 'Reading folders…'));
-    show('Offline library', [h('div', { class: 'note' }, 'Browse what you\'ve saved, no internet needed. Sidebar tags filter it. Click the F-e6-tch logo to go back to e621.'), list],
+    const statsBody = h('div', { class: 'stats hidden' });
+    const intro = h('div', { class: 'note' }, 'Browse what you\'ve saved, no internet needed. Sidebar tags filter it. Click the F-e6-tch logo to go back to e621.');
+    const tFolders = h('button', {}, 'Folders');
+    const tStats = h('button', { title: 'What you\'ve saved, in numbers and charts (offline)' }, 'Stats');
+    const pick = (/** @type {'folders' | 'stats'} */ t) => {
+      tFolders.classList.toggle('on', t === 'folders'); tStats.classList.toggle('on', t === 'stats');
+      list.classList.toggle('hidden', t !== 'folders'); intro.classList.toggle('hidden', t !== 'folders'); statsBody.classList.toggle('hidden', t !== 'stats');
+      $('#dlg').classList.toggle('wide', t === 'stats');
+      if (t === 'stats' && !statsBody.childElementCount) Stats.render(statsBody);
+    };
+    tFolders.onclick = () => pick('folders');
+    tStats.onclick = () => pick('stats');
+    show('Offline library', [h('div', { class: 'tabs' }, tFolders, tStats), intro, list, statsBody],
       [cancelBtn(), h('button', { title: 'Pick any folder of pictures and export it as a comic archive', onclick: () => Cbz.open({ kind: 'dir' }, 'A folder of your choice') }, 'Folder to CBZ…'),
         h('button', { title: 'Duplicates, better versions, posts you removed, and Check and repair', onclick: () => Tidy.open() }, 'Tidy up…'),
         h('button', { class: 'accent', onclick: () => { close(); setSource({ type: 'library' }); } }, 'Show everything')]);
+    pick(tab);
     try {
       const targets = await e6.library.targets();
       list.replaceChildren(...(targets.length ? targets.map((t) => h('div', { class: 'it', onclick: () => { close(); setSource({ type: 'library', target: { category: t.category, name: t.name } }); } },
@@ -721,6 +735,6 @@ const Dialogs = (() => {
   return {
     /** @param {string | undefined} k */
     open: (k) => { if (k && Object.hasOwn(table, k)) table[/** @type {keyof typeof table} */ (k)](); },
-    save, browse, close, welcome, show, confirm: confirmBox,
+    save, browse, close, welcome, show, confirm: confirmBox, library,
   };
 })();

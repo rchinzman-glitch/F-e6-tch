@@ -493,7 +493,7 @@ interface BackupSummary {
 
 /** One problem Check and repair found. */
 interface CheckIssue {
-  kind: 'missing' | 'corrupt' | 'unlisted' | 'posts-missing' | 'posts-bad' | 'archive-missing' | 'archive-bad' | 'archive-unlisted' | 'archive-unchecked';
+  kind: 'missing' | 'corrupt' | 'unlisted' | 'posts-missing' | 'posts-bad' | 'busy' | 'archive-missing' | 'archive-bad' | 'archive-unlisted' | 'archive-unchecked';
   /** Category/target. */
   folder: string;
   folderPath: string;
@@ -514,6 +514,8 @@ interface CheckReport {
   bytes: number;
   deep: boolean;
   stopped?: string;
+  /** Posts still listed whose files you removed (expected; not a problem). */
+  removedListed: number;
   at: number;
 }
 
@@ -529,7 +531,7 @@ interface RepairResult {
 type CbzSource =
   | { kind: 'folder', category: string, name: string }
   | { kind: 'dir', dir?: string }
-  | { kind: 'posts', ids: number[], name?: string, poolId?: number | null };
+  | { kind: 'posts', ids: number[], name?: string, poolId?: number | null, rtl?: boolean };
 
 interface CbzResult {
   file: string;
@@ -538,4 +540,39 @@ interface CbzResult {
   failed: Array<{ id: number | null, message: string }>;
   bytes: number;
   stopped?: boolean;
+}
+
+interface StatCount { name: string; count: number }
+interface LibraryStats {
+  at: number;
+  totals: { posts: number, files: number, bytes: number, folders: number, archived: number };
+  byCategory: Record<string, { posts: number, files: number, bytes: number, folders: number }>;
+  /** The 20 biggest folders. */
+  folders: Array<{ category: string, name: string, posts: number, bytes: number, compacted: boolean }>;
+  compact: { original: number, now: number, saved: number };
+  /** Loose JPEG bytes, and about what Compact with JPEG XL would save on them. */
+  estimate: { looseJpeg: number, saving: number };
+  tags: Record<'artist' | 'species' | 'character' | 'copyright' | 'general', StatCount[]>;
+  /** Tags whose category isn't known offline (left out of the tag charts). */
+  uncategorizedTags: number;
+  ratings: { s: number, q: number, e: number };
+  types: StatCount[];
+  months: Array<{ month: string, count: number }>;
+  blacklisted: number;
+}
+
+/** What a CBZ export will do, shown before it starts. */
+interface CbzPlan {
+  name: string;
+  /** Pictures and videos (videos go in only if asked). */
+  pages: number;
+  saved: number;
+  /** Saved inside a compacted archive. */
+  packed: number;
+  download: number;
+  downloadBytes: number;
+  videos: number;
+  flash: number;
+  /** Not a picture, or hidden from you on e621. */
+  unavailable: number;
 }

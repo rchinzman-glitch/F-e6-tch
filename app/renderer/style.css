@@ -326,3 +326,24 @@ button.mini { padding: 0 6px; font-size: 11px; margin-left: 6px; }
 body.locked > :not(.lock-screen) { visibility: hidden; }
 .lock-sub { color: var(--muted); }
 .tidy-h .acts { margin-left: 10px; }
+/* Library stats */
+.st-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin: 8px 0 12px; }
+.st-tile { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.st-big { font-size: 20px; font-weight: 600; margin: 2px 0; }
+.st-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 10px; }
+.st-card { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; overflow-x: auto; }
+.st-card h3 { margin: 0 0 6px; font-size: 14px; }
+.st-chart { max-width: 100%; height: auto; }
+.st-label, .st-num { fill: var(--text); font-size: 12px; }
+.st-num { fill: var(--muted); }
+.st-fill { fill: var(--accent); opacity: .85; }
+.st-bar.click { cursor: pointer; }
+.st-bar.click:hover .st-fill, .st-bar.click:focus .st-fill { opacity: 1; }
+.st-bar:focus { outline: none; }
+.st-bar.click:focus .st-label { text-decoration: underline; }
+.st-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.st-table td { padding: 3px 4px; border-bottom: 1px solid var(--line); }
+.st-table tr.click { cursor: pointer; }
+.st-table tr.click:hover { background: var(--panel); }
+.st-tag { margin-left: 6px; font-size: 11px; padding: 0 5px; border-radius: 6px; background: var(--panel); color: var(--muted); border: 1px solid var(--line); }
+.stats { max-height: 70vh; overflow-y: auto; }

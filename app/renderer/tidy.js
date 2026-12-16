@@ -217,17 +217,18 @@ const Tidy = (() => {
 
   // ---------- Check and repair ----------
 
-  /** @type {Record<CheckIssue['kind'], 'missing' | 'corrupt' | 'unlisted' | 'posts' | 'archives'>} */
+  /** @type {Record<CheckIssue['kind'], 'missing' | 'corrupt' | 'unlisted' | 'posts' | 'busy' | 'archives'>} */
   const GROUP_OF = {
-    missing: 'missing', corrupt: 'corrupt', unlisted: 'unlisted', 'posts-missing': 'posts', 'posts-bad': 'posts',
+    missing: 'missing', corrupt: 'corrupt', unlisted: 'unlisted', 'posts-missing': 'posts', 'posts-bad': 'posts', busy: 'busy',
     'archive-missing': 'archives', 'archive-bad': 'archives', 'archive-unlisted': 'archives', 'archive-unchecked': 'archives',
   };
   const GROUPS = /** @type {const} */ ([
-    ['missing', 'Missing files', 'Listed in _posts.json, but not in the folder or its archives.'],
-    ['corrupt', 'Damaged files', 'The file isn\'t the one e621 has for the post (its MD5 differs): damaged, cut short, or another file.'],
-    ['unlisted', 'Not in _posts.json', 'Media files the folder\'s _posts.json doesn\'t list, so the app has no tags or details for them.'],
-    ['posts', '_posts.json problems', 'Without a readable _posts.json the folder\'s posts have no tags or details. Rebuild asks e621 for them (the old file is kept as _posts.json.bak).'],
-    ['archives', 'Archive problems', 'Report only: the app never changes archives.'],
+    ['missing', 'Missing files', 'In the folder\'s post list, but not in the folder or its archives.'],
+    ['corrupt', 'Damaged files', 'The file doesn\'t match e621\'s copy of the post: damaged, cut short, or another file.'],
+    ['unlisted', 'Files with no post details', 'Media files this folder\'s post list (_posts.json) doesn\'t include, so the app has no tags or details for them.'],
+    ['posts', 'Post list missing or unreadable', 'Without a readable post list (_posts.json) the folder\'s posts have no tags or details. Rebuild asks e621 for them (the old list is kept as _posts.json.bak).'],
+    ['busy', 'Files in use', 'Another program has these open, so they couldn\'t be read. Close it and check again.'],
+    ['archives', 'Archive problems', 'Report only: the app never changes archives. To fix one, restore it from your own copy; or move it out of the folder, check again, and use Download again on the posts it held. If 7-Zip isn\'t found, set it in Settings → Compact.'],
   ]);
   /** The last check, kept while the app runs. @type {CheckReport | null} */
   let lastCheck = null;
@@ -257,7 +258,7 @@ const Tidy = (() => {
     if (r.deleted.length) parts.push(`${plural(r.deleted.length, 'post')} ${r.deleted.length === 1 ? 'is' : 'are'} deleted on e621.`);
     if (r.failed.length) parts.push(`${plural(r.failed.length, 'problem')} left: ${r.failed.slice(0, 3).map((f) => `#${f.id} ${f.message}`).join('; ')}${r.failed.length > 3 ? '; …' : ''}.`);
     if (r.stopped) parts.push(r.stopped);
-    toast(parts.join(' ') + ' Check again to see what\'s left.', r.failed.length ? 'err' : 'ok', 12000);
+    toast(parts.join(' ') + ' Checking again…', r.failed.length ? 'err' : 'ok', 12000);
   }
 
   /** @param {HTMLElement} body */
@@ -289,29 +290,37 @@ const Tidy = (() => {
 
     /** Runs a repair, then checks again. @param {HTMLButtonElement} btn @param {() => Promise<RepairResult | null>} fn @param {string} what */
     const repair = async (btn, fn, what) => {
+      // One thing at a time: the other repairs and Check wait for this one.
+      const others = /** @type {HTMLButtonElement[]} */ ([...out.querySelectorAll('button.repair'), go]).filter((b) => b !== btn && !b.disabled);
+      for (const b of others) { b.disabled = true; b.title = 'A repair is running (see Jobs)'; }
       btn.disabled = true; btn.textContent = 'Working… (see Jobs)';
       try { repairToast(await fn(), what); } catch (e) { toast(`${what} failed: ${errText(e)}`, 'err', 10000); }
+      for (const b of others) { b.disabled = false; b.title = ''; }
       run();
     };
 
-    /** @param {CheckReport} r */
-    const show = (r) => {
+    /** @param {CheckReport} r @param {boolean} fresh  false: the kept report from earlier, whose repairs wait for a new check */
+    const show = (r, fresh) => {
       const n = r.issues.length + r.more;
-      status.textContent = `Checked ${plural(r.folders, 'folder')}: ${plural(r.files, 'file')} (${fmtBytes(r.bytes)}), ${plural(r.archives, 'archive')}${r.deep ? ' (tested)' : ''}, at ${new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. ${n ? `${plural(n, 'problem')} found.` : 'Everything checks out.'}${r.stopped ? ' ' + r.stopped : ''}`;
-      const copy = h('button', { onclick: () => navigator.clipboard.writeText(reportText(r)).then(() => toast('Report copied.', 'ok'), (e) => toast('Couldn\'t copy: ' + errText(e), 'err')) }, 'Copy report');
-      const save = h('button', { onclick: () => e6.check.saveReport(reportText(r)).then((f) => { if (f) toast(`Report saved: ${f}`, 'ok'); }).catch((e) => toast(errText(e), 'err')) }, 'Save report…');
+      const at = new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      status.textContent = `Checked ${plural(r.folders, 'folder')}: ${plural(r.files, 'file')} (${fmtBytes(r.bytes)}), ${plural(r.archives, 'archive')}${r.deep ? ' (tested)' : ''}, at ${at}. ${n ? `${plural(n, 'problem')} found.` : 'Everything checks out.'}${r.stopped ? ' ' + r.stopped : ''}${!fresh && n ? ` (From ${at}: Check again for a fresh one before repairing.)` : ''}`;
+      const copy = h('button', { title: 'Copies the report as text. It lists your folder and file names.', onclick: () => navigator.clipboard.writeText(reportText(r)).then(() => toast('Report copied.', 'ok'), (e) => toast('Couldn\'t copy: ' + errText(e), 'err')) }, 'Copy report');
+      const save = h('button', { title: 'Saves the report as a text file. It lists your folder and file names.', onclick: () => e6.check.saveReport(reportText(r)).then((f) => {
+        if (f) toast(h('span', {}, `Report saved as ${f.split(/[\\/]/).pop()}. `, h('button', { class: 'toast-btn', onclick: () => e6.cbz.show(f) }, 'Show in folder')), 'ok', 8000);
+      }).catch((e) => toast(errText(e), 'err')) }, 'Save report…');
       out.replaceChildren(h('div', { class: 'row' }, copy, save));
+      if (r.removedListed) out.append(h('div', { class: 'small' }, `${plural(r.removedListed, 'post')} you removed ${r.removedListed === 1 ? 'is' : 'are'} still in the post lists. That's expected: the details stay so the app remembers them.`));
       for (const [g, title, note] of GROUPS) {
         const its = r.issues.filter((i) => GROUP_OF[i.kind] === g);
         if (!its.length) continue;
         const acts = h('span', { class: 'acts' });
         if (g === 'missing' || g === 'corrupt') {
-          const b = /** @type {HTMLButtonElement} */ (h('button', { class: 'accent', title: g === 'corrupt' ? 'Downloads each again under the same name; the damaged file goes to the system trash only once the new one checks out' : 'Saves each again into its folder (MD5-checked). Posts you removed are skipped' }, `Download again (${its.length})`));
+          const b = /** @type {HTMLButtonElement} */ (h('button', { class: 'accent repair', disabled: !fresh, title: g === 'corrupt' ? 'Downloads each again under the same name; the damaged file goes to the system trash only once the new one checks out' : 'Saves each again into its folder (checked against e621\'s copy)' }, `Download again (${its.length})`));
           b.onclick = () => repair(b, () => e6.check.redownload(its.map((i) => ({ folder: i.folderPath, id: /** @type {number} */ (i.id), ...(i.file ? { file: i.file } : {}) }))), 'Download again');
           acts.append(b);
         } else if (g === 'unlisted') {
-          const b = /** @type {HTMLButtonElement} */ (h('button', { class: 'accent', title: 'Asks e621 for each post and adds it to _posts.json (backed up first). A file that isn\'t its post\'s is left out and reported' }, `Add to _posts.json (${its.length})`));
-          b.onclick = () => repair(b, () => e6.check.addUnlisted(its.map((i) => ({ folder: i.folderPath, id: /** @type {number} */ (i.id), file: /** @type {string} */ (i.file) }))), 'Add to _posts.json');
+          const b = /** @type {HTMLButtonElement} */ (h('button', { class: 'accent repair', disabled: !fresh, title: 'Asks e621 for each post and adds it to the folder\'s post list (backed up first). A file that isn\'t its post\'s is left out and reported' }, `Add their details (${its.length})`));
+          b.onclick = () => repair(b, () => e6.check.addUnlisted(its.map((i) => ({ folder: i.folderPath, id: /** @type {number} */ (i.id), file: /** @type {string} */ (i.file) }))), 'Add their details');
           acts.append(b);
         }
         out.append(h('div', { class: 'tidy-group' },
@@ -320,7 +329,7 @@ const Tidy = (() => {
           ...its.slice(0, 300).map((i) => {
             const row = h('div', { class: 'tidy-copy' }, h('span', { class: 'grow' }, h('b', {}, i.folder), ` ${i.message}`));
             if (g === 'posts') {
-              const b = /** @type {HTMLButtonElement} */ (h('button', { class: 'mini' }, 'Rebuild _posts.json'));
+              const b = /** @type {HTMLButtonElement} */ (h('button', { class: 'mini repair', disabled: !fresh, title: 'Asks e621 for the details of every post in the folder (the old list is kept as _posts.json.bak)' }, 'Rebuild post list'));
               b.onclick = () => repair(b, () => e6.check.rebuild(i.folderPath), 'Rebuild');
               row.append(b);
             }
@@ -341,7 +350,7 @@ const Tidy = (() => {
         const r = await e6.check.run(sel.value || null, deep.checked);
         if (!r) { status.textContent = 'Cancelled.'; return; }
         lastCheck = r;
-        if (body.isConnected) show(r);
+        if (body.isConnected) show(r, true);
       } catch (e) { status.textContent = 'Error: ' + errText(e); }
       finally { go.disabled = false; stop.disabled = true; jobId = null; go.textContent = 'Check again'; }
     };
@@ -349,7 +358,7 @@ const Tidy = (() => {
     body.replaceChildren(
       h('div', { class: 'row' }, h('label', {}, 'Check'), sel, h('label', { class: 'small' }, deep, ' Also test every archive (slow: unpacks them all)'), go, stop),
       status, out);
-    if (lastCheck) { show(lastCheck); go.textContent = 'Check again'; }
+    if (lastCheck) { show(lastCheck, false); go.textContent = 'Check again'; }
   }
 
   return { open, remove };

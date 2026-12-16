@@ -330,6 +330,21 @@ function rememberTag(n, info) {
   if (tagMem.size > TAG_MEM_MAX) tagMem.delete(/** @type {string} */ (tagMem.keys().next().value)); // oldest first
 }
 /**
+ * Tag categories the app already knows (memory or the cache, however old): no network.
+ * @param {string[]} names
+ * @returns {Promise<Record<string, TagInfo>>}
+ */
+async function cachedTagInfo(names) {
+  /** @type {Record<string, TagInfo>} */
+  const out = {};
+  for (const n of new Set(names.filter(Boolean))) {
+    const known = tagMem.get(n) || await cache.getApi('tag:' + n, Infinity);
+    if (known) out[n] = known;
+  }
+  return out;
+}
+
+/**
  * Tag info (category, count, related tags) with a per-tag cache.
  * @param {string[]} names
  * @param {number} [prio]
@@ -742,6 +757,6 @@ async function vote(id, score) {
 module.exports = {
   setFavorite, vote,
   searchPosts, getPost, getPostsByIds, getRawPost, normalizePost,
-  tagInfo, autocomplete, aliases, suggestTags, editDistance, pools, findPool, poolPosts, findSet, md5Lookup, iqdb,
+  cachedTagInfo, tagInfo, autocomplete, aliases, suggestTags, editDistance, pools, findPool, poolPosts, findSet, md5Lookup, iqdb,
   userAgent, onStatus, TAG_CATEGORIES,
 };

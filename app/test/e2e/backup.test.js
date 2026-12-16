@@ -140,7 +140,8 @@ const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
   await win.evaluate((t) => e6.backup.restore(t, { mode: 'merge' }), sk.token);
   s = await S0();
   ok(s.hasApiKey && s.username === 'tester', 'restored with the key: signed in again');
-  ok(!fs.readFileSync(path.join(P, 'settings.json'), 'utf8').includes(KEY), 'the key is stored encrypted, as usual');
+  // Without a keyring (some Linux setups) the key can't be encrypted; the app says so in Settings.
+  if ((await win.evaluate(() => e6.app.info())).keyStorage !== 'none') ok(!fs.readFileSync(path.join(P, 'settings.json'), 'utf8').includes(KEY), 'the key is stored encrypted, as usual');
 
   // ---- bad files
   const bad = async (content, re, what) => {

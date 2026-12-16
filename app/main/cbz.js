@@ -20,6 +20,7 @@ const cache = require('./cache');
 const library = require('./library');
 const compact = require('./compact');
 const jxl = require('./jxl');
+const settings = require('./settings');
 const { md5File, parseMediaName, isVideoExt, errorMessage, isLocalPath } = require('./util');
 
 const MAX_PAGES = 5000;
@@ -40,7 +41,19 @@ const RATING_RANK = /** @type {Record<string, number>} */ ({ s: 0, q: 1, e: 2 })
  */
 
 /** @param {string} s */
-const xml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ''); // eslint-disable-line no-control-regex
+const xml = (s) => String(s)
+  .replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+  // Characters XML can't hold: controls, U+FFFE/U+FFFF and unpaired surrogates.
+  .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, ''); // eslint-disable-line no-control-regex
+
+/** A pool description as plain text: DText markup taken out, links kept as their text. @param {string} s */
+const plainText = (s) => String(s || '')
+  .replace(/"([^"]+)":\[?(https?:\/\/[^\s\]]+)\]?/g, '$1')
+  .replace(/\[url=[^\]]*\]([\s\S]*?)\[\/url\]/gi, '$1')
+  .replace(/\[\/?(?:b|i|u|s|sup|sub|spoiler|color(?:=[^\]]*)?|quote|code|section(?:,expanded)?(?:=[^\]]*)?|tn|url)\]/gi, '')
+  .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, a, b) => b || a.replace(/_/g, ' '))
+  .replace(/^h[1-6]\.\s*/gm, '')
+  .replace(/\r\n/g, '\n').trim();
 
 /** Natural order for file names: 2 before 10. */
 const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
@@ -55,6 +68,7 @@ async function pagesOf(src) {
     const t = (await library.listTargets()).find((x) => x.category === src.category && x.name === src.name);
     if (!t) throw new Error('That folder is no longer in the library');
     const fp = await library.folderPages(t);
+    if (fp.recs.length > MAX_PAGES) throw new Error(`Too many pages for one CBZ (${fp.recs.length}; at most ${MAX_PAGES})`);
     return { name: fp.name, poolId: fp.poolId, pages: fp.recs.map((r) => ({ post: r.post || null, ext: String(r.ext || '').toLowerCase(), file: r.file, zip: r.zip, entry: r.entry, md5: r.md5 || null })) };
   }
   if (src.kind === 'dir') {
@@ -70,6 +84,7 @@ async function pagesOf(src) {
       const post = m ? posts.get(m.id) || null : null;
       pages.push({ post, ext, file: path.join(src.dir, n), md5: post?.md5 || null });
     }
+    if (pages.length > MAX_PAGES) throw new Error(`Too many pages for one CBZ (${pages.length}; at most ${MAX_PAGES})`);
     return { name: path.basename(src.dir), poolId: null, pages };
   }
   // Posts: the selection, or a pool from the Reader.
@@ -92,7 +107,9 @@ async function pagesOf(src) {
     else pages.push({ post: p || null, ext: '', md5: null }); // reported as not available
   }
   const poolId = Number(src.poolId) || null;
-  return { name: typeof src.name === 'string' && src.name.trim() ? src.name.trim() : `Posts ${ids[0] || ''}`, poolId, pages };
+  let name = typeof src.name === 'string' && src.name.trim() ? src.name.trim() : '';
+  if (!name && poolId) { try { name = String((await api.findPool(String(poolId)))[0]?.name || '').replace(/_/g, ' '); } catch { /* offline */ } }
+  return { name: name || (poolId ? `Pool ${poolId}` : `Posts ${ids[0] || ''}`), poolId, pages };
 }
 
 /** @param {string} file @returns {Promise<Map<number, Post>>} */
@@ -163,7 +180,7 @@ async function categorize(posts) {
 
 /**
  * ComicInfo.xml (Anansi v2.0).
- * @param {{ name: string, poolId: number | null, pages: Array<Page & { bytes: number }>, summary: string }} b
+ * @param {{ name: string, poolId: number | null, pages: Array<Page & { bytes: number }>, summary: string, rtl?: boolean }} b
  */
 async function comicInfo(b) {
   const posts = /** @type {Post[]} */ (b.pages.map((p) => p.post).filter(Boolean));
@@ -172,15 +189,18 @@ async function comicInfo(b) {
   const rating = posts.reduce((r, p) => (RATING_RANK[p.rating] > RATING_RANK[r] ? p.rating : r), 's');
   const web = b.poolId ? `https://e621.net/pools/${b.poolId}` : posts[0] ? `https://e621.net/posts/${posts[0].id}` : '';
   const el = (/** @type {string} */ k, /** @type {string | number} */ v) => (v === '' || v === undefined ? '' : `  <${k}>${xml(String(v))}</${k}>\n`);
-  const pages = b.pages.map((p, i) => `    <Page Image="${i}"${i === 0 ? ' Type="FrontCover"' : ''} ImageSize="${p.bytes}"${p.post?.width ? ` ImageWidth="${p.post.width}" ImageHeight="${p.post.height}"` : ''} />\n`).join('');
+  const int = (/** @type {unknown} */ v) => Math.max(0, Math.floor(Number(v) || 0));
+  const pages = b.pages.map((p, i) => `    <Page Image="${i}"${i === 0 ? ' Type="FrontCover"' : ''} ImageSize="${int(p.bytes)}"${int(p.post?.width) ? ` ImageWidth="${int(p.post?.width)}" ImageHeight="${int(p.post?.height)}"` : ''} />\n`).join('');
   return '<?xml version="1.0" encoding="utf-8"?>\n' +
     '<ComicInfo xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n' +
-    el('Title', b.name) + el('Series', b.name) + el('Number', 1) + el('Summary', b.summary) +
+    // In the schema's xs:sequence order: strict readers refuse anything else.
+    el('Title', b.name) + el('Series', b.name) + el('Number', 1) + el('Summary', plainText(b.summary)) +
     el('Writer', artists.join(', ')) + el('Penciller', artists.join(', ')) +
-    el('PageCount', b.pages.length) + el('LanguageISO', '') +
-    el('Characters', cats.list('character').join(', ')) +
     el('Tags', [...cats.list('species'), ...cats.list('general')].slice(0, 100).join(', ')) +
-    el('Web', web) + el('AgeRating', posts.length ? AGE[rating] : '') +
+    el('Web', web) + el('PageCount', b.pages.length) +
+    el('Characters', cats.list('character').join(', ')) +
+    el('Manga', b.rtl ? 'YesAndRightToLeft' : '') +
+    el('AgeRating', posts.length ? AGE[rating] : '') +
     `  <Pages>\n${pages}  </Pages>\n</ComicInfo>\n`;
 }
 
@@ -193,6 +213,8 @@ async function comicInfo(b) {
  */
 function exportJob(src, dest, opts) {
   return {
+    // Folders run in the local lane; their only network use is the pool's description and
+    // tag kinds, which are skipped when offline.
     kind: 'cbz', lane: src.kind === 'posts' ? 'net' : 'local', label: `Export ${path.basename(dest)}`,
     run: async (ctx) => {
       const { name, poolId, pages: all } = await pagesOf(src);
@@ -205,6 +227,7 @@ function exportJob(src, dest, opts) {
         return true;
       });
       if (!pages.length) throw new Error(all.length ? 'Nothing to export: every page is a video or Flash (tick Include videos for videos)' : 'Nothing to export: no pictures here');
+      await roomFor(pages, dest);
       ctx.progress(0, pages.length);
       const tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'f-e6-tch-cbz-'));
       const part = dest + '.part';
@@ -228,7 +251,9 @@ function exportJob(src, dest, opts) {
         if (!ready.length) throw new Error('No page could be read');
         let summary = '';
         if (poolId) { try { summary = (await api.findPool(String(poolId)))[0]?.description || ''; } catch { /* offline */ } }
-        const info = await comicInfo({ name, poolId, pages: ready, summary });
+        // Read right to left in the Reader: comic readers are told so.
+        const rtl = src.kind === 'posts' && src.rtl !== undefined ? !!src.rtl : !!(poolId && settings.readerProgress(poolId)?.rtl);
+        const info = await comicInfo({ name, poolId, pages: ready, summary, rtl });
         const width = Math.max(4, String(ready.length).length);
         const zip = new yazl.ZipFile();
         ready.forEach((p, i) => zip.addFile(p.path, `${String(i + 1).padStart(width, '0')}.${p.ext === 'jpeg' ? 'jpg' : p.ext}`, { compress: false, mtime: new Date() }));
@@ -258,14 +283,79 @@ function exportJob(src, dest, opts) {
   };
 }
 
+/** About how big a page is, without reading it. @param {Page} p */
+async function sizeOf(p) {
+  if (p.file) { try { return (await fsp.stat(p.file)).size; } catch { return 0; } }
+  return Number(p.size || p.post?.size) || 0;
+}
+
+/**
+ * Refuses to start without room: pages from archives and downloads go through the temp
+ * folder first, and the whole archive is written next to where you're saving it.
+ * @param {Page[]} pages @param {string} dest
+ */
+async function roomFor(pages, dest) {
+  let temp = 0, total = 0;
+  for (const p of pages) { const n = await sizeOf(p); total += n; if (!p.file) temp += n; }
+  const free = async (/** @type {string} */ dir) => { try { const s = await fsp.statfs(dir); return s.bavail * s.bsize; } catch { return Infinity; } };
+  const SLACK = 200 * 1024 * 1024;
+  const [ft, fd] = await Promise.all([free(os.tmpdir()), free(path.dirname(dest))]);
+  const sameDisk = path.parse(path.resolve(os.tmpdir())).root.toLowerCase() === path.parse(path.resolve(dest)).root.toLowerCase();
+  const need = (/** @type {number} */ n) => `${(n / 2 ** 30).toFixed(1)} GB`;
+  if (sameDisk ? ft < temp + total + SLACK : ft < temp + SLACK) throw new Error(`Not enough free disk space: this export needs about ${need(sameDisk ? temp + total : temp)} (temp files${sameDisk ? ' and the CBZ' : ''})`);
+  if (!sameDisk && fd < total + SLACK) throw new Error(`Not enough free space where you're saving it: the CBZ needs about ${need(total)}`);
+}
+
+/**
+ * What an export will do, for the dialog: pages, how many are saved, how many need
+ * downloading (and about how much). Not for "any folder" (picked later).
+ * @param {CbzSource} src
+ * @returns {Promise<CbzPlan | null>}
+ */
+async function plan(src) {
+  if (src.kind === 'dir') return null;
+  const { name, pages } = await pagesOf(src);
+  /** @type {CbzPlan} */
+  const out = { name, pages: 0, saved: 0, packed: 0, download: 0, downloadBytes: 0, videos: 0, flash: 0, unavailable: 0 };
+  for (const p of pages) {
+    if (p.ext === 'swf') { out.flash++; continue; }
+    if (isVideoExt(p.ext)) out.videos++;
+    else if (!IMAGE_EXT.has(p.ext)) { out.unavailable++; continue; }
+    out.pages++;
+    if (p.file) out.saved++;
+    else if (p.zip) { out.saved++; out.packed++; }
+    else if (p.url) { out.download++; out.downloadBytes += Number(p.size) || 0; }
+  }
+  return out;
+}
+
+/** Temp folders a crash left behind (older than an hour, so never a running export's). */
+async function cleanStale() {
+  const tmp = os.tmpdir();
+  /** @type {string[]} */
+  let names;
+  try { names = await fsp.readdir(tmp); } catch { return 0; }
+  let n = 0;
+  for (const d of names) {
+    if (!/^f-e6-tch-cbz-[\w-]+$/.test(d)) continue;
+    try {
+      const st = await fsp.lstat(path.join(tmp, d));
+      if (!st.isDirectory() || Date.now() - st.mtimeMs < 3600e3) continue;
+      await fsp.rm(path.join(tmp, d), { recursive: true, force: true });
+      n++;
+    } catch { /* in use or gone */ }
+  }
+  return n;
+}
+
 /** A default file name: the source's name, made safe. @param {string} name */
 const fileNameFor = (name) => `${String(name).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/[. ]+$/, '').slice(0, 120) || 'export'}.cbz`; // eslint-disable-line no-control-regex
 
 /** The name to suggest before the job runs (cheap: no files read). @param {CbzSource} src */
-async function suggestName(src) {
+function suggestName(src) {
   if (src.kind === 'folder') { const m = String(src.name).match(/^\d+ - (.+)$/); return fileNameFor(m ? m[1] : src.name); }
   if (src.kind === 'dir') return fileNameFor(path.basename(String(src.dir)));
   return fileNameFor(typeof src.name === 'string' && src.name ? src.name : 'posts');
 }
 
-module.exports = { exportJob, suggestName, pagesOf, comicInfo };
+module.exports = { exportJob, suggestName, pagesOf, comicInfo, plan, cleanStale };

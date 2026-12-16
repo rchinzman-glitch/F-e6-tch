@@ -99,6 +99,8 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firs
   await win.evaluate(() => Dialogs.open('library'));
   await win.click('#dlg .it:has-text("88 - Fox Tale") button:has-text("CBZ")');
   await win.waitForSelector('#dlg h2:has-text("Export as CBZ")');
+  await win.waitForSelector('#dlg :text("all saved: no downloads needed")');
+  ok(/3 pages, all saved/.test(await win.textContent('#dlg')) && /1 video left out/.test(await win.textContent('#dlg')) && /Saved as: Fox Tale\.cbz/.test(await win.textContent('#dlg')), 'the dialog counts the pages and names the file');
   await win.screenshot({ path: path.join(OUT, 'cbz-dialog.png') });
   await win.click('#dlg button:has-text("Export…")');
   await win.waitForSelector('#toasts :text("Exported 3 pages")', { timeout: 30000 });
@@ -113,6 +115,8 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firs
   ok(/<AgeRating>Adults Only 18\+<\/AgeRating>/.test(ci), 'ComicInfo: the strictest rating (e: Adults Only 18+)');
   ok(/<Page Image="0" Type="FrontCover"/.test(ci) && (ci.match(/<Page /g) || []).length === 3 && /<Summary>A fox &#38; a tale<\/Summary>/.test(ci), 'ComicInfo: pages with a front cover; summary escaped');
 
+  const order = ['Title', 'Series', 'Number', 'Summary', 'Writer', 'Penciller', 'Tags', 'Web', 'PageCount', 'Characters', 'AgeRating', 'Pages'].map((k) => ci.indexOf(`<${k}>`));
+  ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), `ComicInfo elements in schema order (${order})`);
   // 2. Include videos.
   const out2 = path.join(T, 'with-video.cbz');
   await set('__save', out2);
@@ -134,6 +138,8 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firs
   } else console.log('SKIP compacted pool: 7-Zip or JPEG XL tools not found');
 
   // 4. A selection: saved and not saved; Flash left out.
+  const p4 = await win.evaluate(() => e6.cbz.plan({ kind: 'posts', ids: [7004, 9001, 9002], name: 'My picks' }));
+  ok(p4.pages === 2 && p4.saved === 1 && p4.download === 1 && p4.flash === 1 && p4.downloadBytes > 0, `plan: 1 saved, 1 to download, Flash counted (${JSON.stringify(p4)})`);
   const out4 = path.join(T, 'sel.cbz');
   await set('__save', out4);
   const r4 = await win.evaluate(() => e6.cbz.export({ kind: 'posts', ids: [7004, 9001, 9002], name: 'My picks' }, {}));

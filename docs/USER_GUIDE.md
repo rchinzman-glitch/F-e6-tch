@@ -18,6 +18,7 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
 - [Saving posts offline](#saving-posts-offline)
 - [Library](#library)
   - [Removing posts](#removing-posts)
+  - [Library stats](#library-stats)
   - [Tidy up](#tidy-up)
     - [Check and repair](#check-and-repair)
 - [Following](#following)
@@ -205,6 +206,17 @@ Saves, auto-saves from Following and Compact run as jobs. **Jobs (n)** at the ri
 
 **Library** shows what you've saved, without needing the internet, either everything or one folder at a time. The sidebar tags and ratings filter it. Posts packed by Compact show up here too, and open straight from their archive.
 
+### Library stats
+
+**Library → Stats** shows what you've saved, worked out offline from your folders. It's kept until the library changes (a save, a scan, Compact or a repair).
+
+- **Totals**: saved posts (a post saved in two folders counts once), files, folders and space on disk, overall and per category.
+- **Compact**: what Compact has saved so far, and about what it might still save: 15% of the JPEGs not yet compacted. That's an estimate; real savings vary by picture.
+- **Biggest folders**: the 20 largest, with compacted ones marked. Click one to show it.
+- **Charts**: the 20 most saved artists, species, characters, copyrights and general tags, the rating mix, file types, and files saved per month (by file date; compacted files by when they were compacted). Click a bar to show those posts in Library; clicking a rating shows only that rating (tick the others in the sidebar to undo).
+
+Counts include posts your blacklist hides; the note at the top says how many. Tag kinds come from each folder's post details; for older saves without them, the app uses what it has already looked up, and the note at the bottom says how many tags were left out.
+
 ### Removing posts
 
 To get rid of saved posts, select them and click **Remove** (next to Save selected), or use **Remove from library** in the viewer. After you confirm, every saved copy goes to the system trash (Recycle Bin), the post comes out of its folder's `_posts.json` (the last three versions are kept as `_posts.json.bak`, `.bak2` and `.bak3`), and the app remembers that you removed it:
@@ -230,13 +242,14 @@ Copies inside compacted archives are never changed. A post that is also in an ar
 
 Pick **All folders** or one folder and click **Check**. The check works offline and changes nothing. It reads each folder's `_posts.json`, checks every saved file against the MD5 e621 gave for its post, and looks inside the folder's archives. Big libraries take a while (progress is under **Jobs**); **Stop** stops after the current file. While a folder is being checked, saves and Compact into that folder wait for it. Tick **Also test every archive** to unpack each archive and test it too, which is slower. Results are grouped:
 
-- **Missing files**: posts listed in `_posts.json` with no file in the folder or its archives. **Download again** saves them into their folder.
+- **Missing files**: posts in the folder's post list (`_posts.json`) with no file in the folder or its archives. **Download again** saves them into their folder. Posts you removed aren't counted as missing; a line under the summary says how many are still listed.
 - **Damaged files**: files that aren't the file e621 has for the post (cut short, damaged, or another file under that name). **Download again** downloads each one under the same name, checks it, and only then moves the damaged one to the system trash.
-- **Not in _posts.json**: media files the folder's list doesn't have, so the app shows no tags or details for them. **Add to _posts.json** asks e621 for each post and adds it. A file that isn't its post's file is left out, and if e621 knows the file, the message says which post it really is.
-- **_posts.json problems**: a folder with no `_posts.json`, or one that can't be read. **Rebuild _posts.json** asks e621 for every post in the folder (files and archives) and writes a new list.
-- **Archive problems**: a listed archive that's gone, one that can't be read or lacks files, or an `archive-NNN` file that `_archive.json` doesn't list. These are only reported; the app never changes archives.
+- **Files with no post details**: media files the folder's post list doesn't have, so the app shows no tags or details for them. **Add their details** asks e621 for each post and adds it. A file that isn't its post's file is left out, and if e621 knows the file, the message says which post it really is.
+- **Post list missing or unreadable**: a folder with no `_posts.json`, or one that can't be read. **Rebuild post list** asks e621 for every post in the folder (files and archives) and writes a new list. Posts e621 no longer has keep their old entry when the old list can still be read.
+- **Files in use**: a `_posts.json` or `_archive.json` another program has open. Close it and check again.
+- **Archive problems**: a listed archive that's gone, one that can't be read or lacks files, or an `archive-NNN` file that `_archive.json` doesn't list. These are only reported; the app never changes archives. To fix one, restore it from your own copy, or move it out of the folder, check again, and use **Download again** on the posts it held. If 7-Zip isn't found, set it in **Settings → Compact**.
 
-Repairs use the network at the lowest priority and show under **Jobs**. Posts you removed are skipped, and posts deleted on e621 are reported (you may hold the only copy). Before `_posts.json` is rewritten, the old one is kept as `_posts.json.bak` (the last three are kept: `.bak`, `.bak2`, `.bak3`). **Copy report** and **Save report…** give the results as text. Check again after a repair to see what's left.
+Repairs use the network at the lowest priority and show under **Jobs**. Posts you removed are skipped, and posts deleted on e621 are reported (you may hold the only copy). Before `_posts.json` is rewritten, the old one is kept as `_posts.json.bak` (the last three are kept: `.bak`, `.bak2`, `.bak3`). If the old list can't be backed up, it's left as it is and the repair says so. One repair runs at a time, and the check runs again by itself afterwards. A report kept from earlier shows its time; check again before its repair buttons work. **Copy report** and **Save report…** give the results as text (they list your folder and file names).
 
 ## Following
 
@@ -269,11 +282,11 @@ The Reader fills the window with one page at a time. Turn pages with **←** and
 A CBZ is a comic archive that comic readers (on a computer, phone or e-reader) open as a book. You can export:
 
 - a saved pool: **CBZ** next to it in **Library**;
-- the pool open in the Reader: **CBZ** in the Reader's bar;
-- the selected posts: **Export CBZ** above the grid, in grid order;
+- the pool open in the Reader: **Export CBZ** in the Reader's bar;
+- the selected posts: **Export CBZ** above the grid, in grid order (named after their pool when they all share one, otherwise after what is shown);
 - any folder of pictures: **Folder to CBZ…** in **Library** (pages go in by file name, 2 before 10).
 
-Choose whether to include videos (most comic readers can't play them; Flash is always left out), then where to save it. It suggests the pool's name in your Documents folder. Pages go in unchanged and in reading order, named 0001.jpg, 0002.png and so on, with a `ComicInfo.xml` that comic readers show: the title, the artists (as writer and penciller), characters, up to 100 tags, the pool's description and link, and an age rating from the strictest post (safe: Everyone, questionable: Mature 17+, explicit: Adults Only 18+). The first page is the cover.
+The dialog says how many pages there are, how many are saved and how many will be downloaded first (with about how much), and the file name it will suggest. To export everything shown, press **Select all**, then **Export CBZ**. Choose whether to include videos (most comic readers can't play them; Flash is always left out), then where to save it. A message says when it starts; it won't start without enough free space for the temp files and the CBZ. It suggests the pool's name in your Documents folder. Pages go in unchanged and in reading order, named 0001.jpg, 0002.png and so on, with a `ComicInfo.xml` that comic readers show: the title, the artists (as writer and penciller), characters, up to 100 tags, the pool's description and link, and an age rating from the strictest post (safe: Everyone, questionable: Mature 17+, explicit: Adults Only 18+). The first page is the cover.
 
 Saved posts come from your folders. Pages in a compacted folder are unpacked into the temp folder, rebuilt from JPEG XL where needed, and checked against their MD5, so each page is exactly the original file; the temp files are removed after. Posts you haven't saved are downloaded. Progress shows under **Jobs**, and **Cancel** there stops the export and removes the unfinished file. The message at the end says what was left out and has **Show in folder**.
 

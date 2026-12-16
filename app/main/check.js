@@ -31,12 +31,15 @@ const ARCHIVE_RE = /^archive-\d{3,}\.(7z|zip)$/i;
 /**
  * Reads a JSON file without changing it (readJsonFile would move a broken one aside).
  * @param {string} file
- * @returns {Promise<{ state: 'ok', value: any } | { state: 'missing' } | { state: 'bad', message: string }>}
+ * @returns {Promise<{ state: 'ok', value: any } | { state: 'missing' } | { state: 'bad' | 'busy', message: string }>}
  */
 async function peekJson(file) {
   let txt;
   try { txt = await fsp.readFile(file, 'utf8'); } catch (e) {
-    return /** @type {NodeJS.ErrnoException} */ (e).code === 'ENOENT' ? { state: 'missing' } : { state: 'bad', message: errorMessage(e) };
+    const code = /** @type {NodeJS.ErrnoException} */ (e).code;
+    if (code === 'ENOENT') return { state: 'missing' };
+    // Locked or not allowed (another program has it open): not damaged, so nothing to rebuild.
+    return { state: 'busy', message: errorMessage(e) };
   }
   try { return { state: 'ok', value: JSON.parse(txt.replace(/^\uFEFF/, '')) }; } catch (e) { return { state: 'bad', message: errorMessage(e) }; }
 }
@@ -72,6 +75,7 @@ function checkJob(folder, deep) {
       let files = 0, archives = 0, posts = 0, bytes = 0;
       /** @type {string | undefined} */
       let stopped;
+      let removedListed = 0;
 
       // First a cheap pass to count the work: loose files to hash and archives to read.
       /** @type {Array<{ t: LibraryTarget, names: string[] }>} */
@@ -101,6 +105,7 @@ function checkJob(folder, deep) {
           if (pj.state === 'ok') {
             for (const p of Array.isArray(pj.value) ? pj.value : [pj.value]) if (p && Number.isSafeInteger(p.id) && p.id > 0) listed.set(p.id, p);
           } else if (pj.state === 'bad') add({ kind: 'posts-bad', message: `_posts.json can't be read (${pj.message})` });
+          else if (pj.state === 'busy') add({ kind: 'busy', message: `_posts.json can't be opened (${pj.message})` });
           else if (media.length || names.some((n) => ARCHIVE_RE.test(n))) add({ kind: 'posts-missing', message: 'No _posts.json, so the app knows nothing about these posts' });
           posts += listed.size;
 
@@ -111,6 +116,7 @@ function checkJob(folder, deep) {
           /** @type {Set<string>} */
           const known = new Set();
           if (sj.state === 'bad') add({ kind: 'archive-bad', message: `_archive.json can't be read (${sj.message})` });
+          else if (sj.state === 'busy') add({ kind: 'busy', message: `_archive.json can't be opened (${sj.message})` });
           const parts = sj.state === 'ok' && Array.isArray(sj.value?.parts) ? sj.value.parts : [];
           for (const part of parts) {
             const name = part?.archive || part?.zip;
@@ -179,12 +185,14 @@ function checkJob(folder, deep) {
           }
           for (const id of listed.keys()) {
             if (loose.has(id) || inArchive.has(id)) continue;
-            add({ kind: 'missing', id, message: `#${id} is listed but has no file${record.isRemoved(id) ? ' (you removed it)' : ''}` });
+            // Posts you removed are gone on purpose: counted, not a problem.
+            if (record.isRemoved(id)) { removedListed++; continue; }
+            add({ kind: 'missing', id, message: `#${id} is listed but has no file` });
           }
         });
         if (ctx.cancelled()) { stopped = 'Stopped.'; break; }
       }
-      return { issues: issues.slice(0, 20000), more: Math.max(0, issues.length - 20000), folders: targets.length, files, archives, posts, bytes, deep, stopped, at: Date.now() };
+      return { issues: issues.slice(0, 20000), more: Math.max(0, issues.length - 20000), folders: targets.length, files, archives, posts, bytes, deep, stopped, removedListed, at: Date.now() };
     },
   };
 }
@@ -328,8 +336,9 @@ function addUnlistedJob(items) {
             const pfile = path.join(t.folder, '_posts.json');
             const cur = await peekJson(pfile);
             if (cur.state === 'bad') throw new Error('_posts.json can\'t be read; rebuild it first');
+            if (cur.state === 'busy') throw new Error(`_posts.json can't be opened now (${cur.message}); try again later`);
             const prev = cur.state === 'ok' ? (Array.isArray(cur.value) ? cur.value : [cur.value]) : [];
-            if (cur.state === 'ok') await library.backupPosts(pfile);
+            if (cur.state === 'ok' && !(await library.backupPosts(pfile))) throw new Error('_posts.json couldn\'t be backed up, so it was left as it is');
             const ids2 = new Set(prev.map((/** @type {any} */ p) => p?.id));
             const merged = [...prev, ...add.filter((r) => !ids2.has(r.id))];
             await writeJsonAtomic(pfile, await inFolderOrder(t, merged));
@@ -380,6 +389,7 @@ function rebuildJob(folder) {
         }
         ctx.progress(Math.min(ids.length, i + 100), ids.length);
       }
+      let kept = 0;
       await withLock(folderLockKey(t.folder), async () => {
         const pfile = path.join(t.folder, '_posts.json');
         // Posts e621 no longer returns keep their old entry, when there is a readable one.
@@ -388,14 +398,15 @@ function rebuildJob(folder) {
           const have = new Set(raws.map((r) => r.id));
           for (const p of Array.isArray(old.value) ? old.value : [old.value]) {
             if (!p || !order.has(p.id) || have.has(p.id)) continue;
-            raws.push(p); have.add(p.id);
+            raws.push(p); have.add(p.id); kept++;
             res.failed = res.failed.filter((f) => f.id !== p.id);
           }
         }
-        if (await exists(pfile)) await library.backupPosts(pfile);
+        if (old.state === 'busy') throw new Error(`_posts.json can't be opened now (${old.message}); try again later`);
+        if (await exists(pfile) && !(await library.backupPosts(pfile))) throw new Error('_posts.json couldn\'t be backed up, so it was left as it is');
         await writeJsonAtomic(pfile, await inFolderOrder(t, raws));
       });
-      res.fixed = raws.length;
+      res.fixed = raws.length - kept;
       for (const r of raws) if (r.flags?.deleted) res.deleted.push(r.id);
       await library.scan();
       return res;

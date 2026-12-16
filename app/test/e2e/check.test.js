@@ -104,7 +104,7 @@ fs.mkdirSync(TRASH);
   await win.click('#dlg .tidy button:has-text("Check")');
   await win.waitForSelector('#dlg .tidy-h:has-text("Missing files (2)")', { timeout: 30000 });
   const txt = await win.textContent('#dlg');
-  ok(/Damaged files \(1\)/.test(txt) && /Not in _posts\.json \(4\)/.test(txt) && /Archive problems \(2\)/.test(txt) && /_posts\.json problems \(2\)/.test(txt), 'the panel groups them');
+  ok(/Damaged files \(1\)/.test(txt) && /Files with no post details \(4\)/.test(txt) && /Archive problems \(2\)/.test(txt) && /Post list missing or unreadable \(2\)/.test(txt), 'the panel groups them');
   ok(await win.locator('#dlg button:has-text("Download again (2)")').count() === 1 && await win.locator('#dlg button:has-text("Download again (1)")').count() === 1, 'Download again for missing and for damaged');
   await win.screenshot({ path: path.join(OUT, 'check.png') });
   const report = await win.evaluate(() => { let t = ''; navigator.clipboard.writeText = async (s) => { t = s; }; document.querySelector('#dlg button.mini, #dlg button') && [...document.querySelectorAll('#dlg button')].find((b) => b.textContent === 'Copy report').click(); return new Promise((res) => setTimeout(() => res(t), 200)); });
