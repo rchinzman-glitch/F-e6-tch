@@ -181,7 +181,8 @@ const Dialogs = (() => {
       bar.classList.remove('hidden'); log.classList.remove('hidden');
       // Other saves may be running too: follow only this one.
       const ref = `s${Date.now()}${Math.random().toString(36).slice(2, 8)}`;
-      log.append('Queued under Jobs; starts when the saves ahead of it finish.\n');
+      const ahead = (await e6.jobs.list().catch(() => [])).some((j) => j.lane === 'net' && (j.state === 'running' || j.state === 'queued'));
+      log.append(ahead ? 'Queued under Jobs; starts when the saves ahead of it finish.\n' : 'Saving… (you can close this; it carries on under Jobs).\n');
       const off = e6.library.onProgress((evt) => {
         if (evt.ref !== ref) return;
         const fill = /** @type {HTMLElement | null} */ (bar.firstElementChild);

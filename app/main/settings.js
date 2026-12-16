@@ -162,9 +162,9 @@ function normalizeFollow(raw) {
   const f = /** @type {Record<string, unknown>} */ (raw);
   const kind = /** @type {FollowKind} */ (f.kind);
   if (typeof kind !== 'string' || !Object.hasOwn(FOLLOW_QUERY, kind)) return null;
-  let query = text(f.query, 500).replace(/\s+/g, ' ');
+  const given = text(f.query, 500).replace(/\s+/g, ' ');
   // order: would make "newest first" checks miss posts, so searches are followed without it.
-  if (kind === 'tag') query = stripOrder(query);
+  const query = kind === 'tag' ? stripOrder(given) : given;
   if (!FOLLOW_QUERY[kind].test(query)) return null;
   /** @type {FollowTarget | null} */
   let saveTarget = null;
@@ -179,6 +179,8 @@ function normalizeFollow(raw) {
       if (pid) saveTarget.poolId = pid;
     }
   }
+  // A search followed with order: before it was dropped keeps saving where it did.
+  if (!saveTarget && query !== given && kind === 'tag') saveTarget = { category: 'Tag', name: given };
   const newIds = idList(f.newIds);
   return {
     id: `${kind}:${query}`,

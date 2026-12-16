@@ -202,3 +202,4 @@ table.keys td:first-child { width: 190px; white-space: nowrap; }
 .keys-label { flex: 1; }
 .keys-now { min-width: 140px; }
 .keys-row button { padding: 1px 8px; font-size: 12px; }
+.statusbar .jobs-btn.idle { opacity: .55; }

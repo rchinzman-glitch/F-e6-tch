@@ -28,7 +28,7 @@ const KEEP_FINISHED = 50;
  * @property {(failedIds: number[]) => JobSpec | null} [retry]  the job for "Retry failed"
  */
 
-/** @typedef {JobInfo & { spec: JobSpec, cancel: boolean, promise: Promise<any>, start: () => void, settle: (v: any) => void }} Job */
+/** @typedef {JobInfo & { spec: JobSpec, cancelRequested: boolean, promise: Promise<any>, start: () => void, settle: (v: any) => void }} Job */
 
 /** @type {Job[]} */
 const jobs = [];
@@ -51,11 +51,13 @@ function changed() {
   pending = setTimeout(() => { pending = null; try { onChange(list()); } catch { /* window gone */ } }, 250);
 }
 
-/** Starts the next queued job in each lane that is free. */
+/** Starts the next queued job in each lane that is free. Saves the user started go ahead
+ *  of auto-saves; otherwise the list order (Move up) decides. */
 function pump() {
   for (const lane of ['net', 'local']) {
     if (jobs.some((j) => j.lane === lane && j.state === 'running')) continue;
-    const next = jobs.find((j) => j.lane === lane && j.state === 'queued');
+    const queued = jobs.filter((j) => j.lane === lane && j.state === 'queued');
+    const next = queued.find((j) => j.kind !== 'autosave') || queued[0];
     if (next) next.start();
   }
 }
@@ -81,7 +83,7 @@ function submit(spec) {
   const job = {
     id: nextId++, kind: spec.kind, label: spec.label, lane: spec.lane, total: spec.total || 0, done: 0,
     failed: [], failedCount: 0, bytes: 0, startedAt: 0, finishedAt: 0, state: 'queued', error: '', canRetry: false,
-    spec, cancel: false, promise, settle: resolve,
+    spec, cancelRequested: false, promise, settle: resolve,
     start: () => {
       job.state = 'running'; job.startedAt = Date.now(); changed();
       /** @type {JobContext} */
@@ -89,13 +91,14 @@ function submit(spec) {
         progress: (done, total) => { job.done = done; if (total !== undefined) job.total = total; changed(); },
         addBytes: (b) => { job.bytes += b; changed(); },
         fail: (id, reason) => { job.failed.push({ id, reason }); changed(); },
-        cancelled: () => job.cancel,
+        cancelled: () => job.cancelRequested,
       };
-      spec.run(ctx).then((v) => {
-        job.state = job.cancel ? 'cancelled' : 'done';
+      // Through a promise, so a run that throws straight away still ends the job.
+      Promise.resolve().then(() => spec.run(ctx)).then((v) => {
+        job.state = job.cancelRequested ? 'cancelled' : 'done';
         resolve(v);
       }, (e) => {
-        job.state = job.cancel ? 'cancelled' : 'failed';
+        job.state = job.cancelRequested ? 'cancelled' : 'failed';
         job.error = errorMessage(e);
         reject(e);
       }).finally(() => {
@@ -126,7 +129,7 @@ function cancel(id) {
   if (j.state === 'queued') {
     j.state = 'cancelled'; j.finishedAt = Date.now();
     j.settle(null);
-  } else if (j.state === 'running') j.cancel = true;
+  } else if (j.state === 'running') j.cancelRequested = true;
   changed();
 }
 

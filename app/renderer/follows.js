@@ -88,7 +88,7 @@ const Follows = (() => {
     undo.onclick = async () => {
       undo.disabled = true;
       try {
-        await e6.follows.add({ kind: f.kind, query: f.query, label: f.label, name: f.name, lastSeenId: f.lastSeenId, autoSave: f.autoSave });
+        await e6.follows.restore(f.id);
         await refresh();
         toast(`Following ${f.label} again.`, 'ok');
       } catch (e) { toast(errText(e), 'err'); }

@@ -69,6 +69,7 @@ const bridge = {
     status: () => call('follows:status'),
     add: (f) => call('follows:add', f),
     remove: (id) => call('follows:remove', id),
+    restore: (id) => call('follows:restore', id),
     setAutoSave: (id, on) => call('follows:autoSave', id, on),
     seen: (id, ids) => call('follows:seen', id, ids),
     checkNow: () => call('follows:checkNow'),

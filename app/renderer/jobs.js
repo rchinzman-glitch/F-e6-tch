@@ -64,6 +64,7 @@ const Jobs = (() => {
     const btn = $('#jobsBtn');
     btn.textContent = `Jobs (${n})`;
     btn.classList.toggle('busy', n > 0);
+    btn.classList.toggle('idle', n === 0);
     const run = jobs.find((j) => j.state === 'running' && j.lane === 'net') || jobs.find((j) => j.state === 'running');
     $('#stJobs').textContent = run ? `${run.label}: ${run.done}/${run.total || '?'}` : '';
     const drawer = $('#jobsDrawer');
@@ -91,6 +92,11 @@ const Jobs = (() => {
     $('#jobsBtn').onclick = () => ($('#jobsDrawer').classList.contains('hidden') ? open() : close());
     $('#jobsClose').onclick = close;
     $('#jobsClear').onclick = () => e6.jobs.clear().catch((e) => toast(errText(e), 'err'));
+    // Esc closes the drawer (before the grid or viewer sees it), unless a dialog is on top.
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || $('#jobsDrawer').classList.contains('hidden') || !$('#modal').classList.contains('hidden')) return;
+      e.preventDefault(); e.stopPropagation(); close();
+    }, true);
     e6.jobs.onChanged(update);
     e6.jobs.list().then((l) => { for (const j of l) if (!isActive(j)) finished.add(j.id); update(l); }).catch(() => { /* shown on the next change */ });
     // Speed and time left move on even when no event comes.

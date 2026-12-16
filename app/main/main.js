@@ -144,6 +144,19 @@ async function registerPick(file) {
   return { token: media.registerPick(file), name: path.basename(file), size: st.size };
 }
 
+/**
+ * A save destination from the window: by artist, or one folder in a known category.
+ * @param {unknown} d
+ * @returns {d is SaveDest}
+ */
+function isSaveDest(d) {
+  if (!d || typeof d !== 'object') return false;
+  const o = /** @type {Record<string, unknown>} */ (d);
+  if (o.mode === 'byArtist') return true;
+  return o.mode === 'folder' && typeof o.category === 'string' && settings.CATEGORIES.includes(o.category) &&
+    typeof o.name === 'string' && o.name.trim() !== '' && (o.poolId === undefined || (Number.isSafeInteger(o.poolId) && Number(o.poolId) > 0));
+}
+
 function registerIpc() {
   handle('settings:get', () => settings.forUi());
   handle('settings:set', async (patch) => {
@@ -180,8 +193,9 @@ function registerIpc() {
   // the save dialog can follow just its own save.
   handle('save:run', (ids, dest, ref) => {
     const list = Array.isArray(ids) ? ids.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0) : [];
+    if (!isSaveDest(dest)) throw new Error('Unknown save destination');
     const tag = typeof ref === 'string' ? ref.slice(0, 40) : '';
-    return jobs.submit(library.saveJob(list, /** @type {SaveDest} */ (dest), { onEvent: (evt) => send('save:progress', { ...evt, ref: tag }) })).promise;
+    return jobs.submit(library.saveJob(list, dest, { onEvent: (evt) => send('save:progress', { ...evt, ref: tag }) })).promise;
   });
 
   handle('compact:plan', () => compact.plan());
@@ -237,6 +251,7 @@ function registerIpc() {
   handle('follows:status', () => follows.status());
   handle('follows:add', (f) => follows.add(f));
   handle('follows:remove', (id) => follows.remove(id));
+  handle('follows:restore', (id) => follows.restore(id));
   handle('follows:autoSave', (id, on) => follows.setAutoSave(id, on));
   handle('follows:seen', (id, ids) => follows.markSeen(id, ids));
   handle('follows:checkNow', () => follows.checkNow());
@@ -266,7 +281,8 @@ app.whenReady().then(async () => {
   media.install();
   registerIpc();
   createWindow();
-  library.scan().then((r) => send('library:changed', r)).catch(() => { /* the window scans again on demand */ });
+  // Leftovers of a save or Compact cut short by quitting go first, then the scan.
+  library.cleanLeftovers().catch(() => 0).then(() => library.scan()).then((r) => send('library:changed', r)).catch(() => { /* the window scans again on demand */ });
   cache.purge().catch(() => { /* housekeeping only; tried again later */ });
   follows.start({ status: (s) => send('follows:status', s), changed: () => send('follows:changed', null) });
   setInterval(() => cache.purge().catch(() => { /* tried again next time */ }), 30 * 60e3);

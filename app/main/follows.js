@@ -140,10 +140,32 @@ function add(raw) {
   return forUi(f);
 }
 
+/** @type {Follow[]} the last few unfollowed, for Undo */
+const removed = [];
+
 /** @param {unknown} id */
 function remove(id) {
+  const f = settings.get().follows.find((x) => x.id === String(id));
+  if (f) { removed.unshift(f); removed.length = Math.min(removed.length, 20); }
   mutate(String(id), () => null);
   onChanged(); emit();
+}
+
+/**
+ * Undo for an unfollow: the follow comes back as it was, new markers and all.
+ * @param {unknown} id
+ */
+function restore(id) {
+  const i = removed.findIndex((f) => f.id === String(id));
+  if (i < 0) throw new Error('That follow can\'t be brought back any more; follow it again instead');
+  const [f] = removed.splice(i, 1);
+  const all = settings.get().follows;
+  if (!all.some((x) => x.id === f.id)) {
+    if (all.length >= settings.MAX_FOLLOWS) throw new Error(`You can follow up to ${settings.MAX_FOLLOWS} things. Unfollow something first.`);
+    settings.setFollows([...all, f]);
+  }
+  onChanged(); emit();
+  return forUi(f);
 }
 
 /**
@@ -252,7 +274,9 @@ async function saveNewPosts(f, posts) {
   const s = settings.get();
   const rules = blacklist.parse(s.blacklist);
   const wanted = posts.filter((p) => s.defaultRatings[p.rating] && !blacklist.matches(rules, p));
-  if (!wanted.length) return;
+  const skipped = posts.length - wanted.length;
+  const skipNote = skipped ? ` ${skipped} skipped by your blacklist or default ratings.` : '';
+  if (!wanted.length) { announce(`Auto-save: all ${skipped} new from ${f.label} skipped by your blacklist or default ratings.`, 'ok'); return; }
   // The oldest first, so what's left over is the newest, still marked new in the list.
   const ids = wanted.map((p) => p.id).sort((a, b) => a - b).slice(0, MAX_AUTOSAVE);
   const left = wanted.length - ids.length;
@@ -264,8 +288,8 @@ async function saveNewPosts(f, posts) {
       onEvent: (evt) => { if (evt.total) { saving = `Saving new from ${f.label}: ${evt.done}/${evt.total}`; emit(); } },
     })).promise;
     if (!sum) { saving = ''; emit(); return; }
-    const more = left ? ` ${left} more are waiting; open it to save them.` : '';
-    announce(`Auto-saved ${sum.saved} new post${sum.saved === 1 ? '' : 's'} from ${f.label}.${sum.failed ? ` ${sum.failed} failed (see Jobs).` : ''}${more}`, sum.failed ? 'err' : 'ok');
+    const more = left ? ` ${left} more are marked new in Following; open it and use Select all, then Save selected, to get them.` : '';
+    announce(`Auto-saved ${sum.saved} new post${sum.saved === 1 ? '' : 's'} from ${f.label}.${sum.failed ? ` ${sum.failed} failed (see Jobs).` : ''}${skipNote}${more}`, sum.failed ? 'err' : 'ok');
   } catch (e) {
     announce(`Auto-save for ${f.label} failed: ${errorMessage(e)}`, 'err');
   }
@@ -365,4 +389,4 @@ function stop() {
   settings.flush();
 }
 
-module.exports = { start, stop, list, add, remove, setAutoSave, markSeen, checkNow, status, destFor };
+module.exports = { start, stop, list, add, remove, restore, setAutoSave, markSeen, checkNow, status, destFor };

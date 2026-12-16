@@ -311,7 +311,7 @@ async function savePosts(idList, dest, progress = () => { /* no listener */ }, {
         const rec = { id: n.id, md5: n.md5 ?? null, category: g.label.split('/')[0], target: path.basename(g.folder), folder: g.folder, file: destFile, ext: n.ext };
         byId.set(n.id, rec); if (n.md5) byMd5.set(n.md5, rec);
         summary.saved++;
-        progress({ ...evt, state: 'saved', bytes: (await fsp.stat(destFile)).size });
+        progress({ ...evt, state: 'saved', bytes: n.size || 0 });
       } catch (e) {
         summary.failed++;
         progress({ ...evt, state: 'failed', message: errorMessage(e) });
@@ -371,7 +371,7 @@ function destLabel(dest) {
  * A save as a job for the job manager (main/jobs.js), with Retry failed.
  * @param {number[]} ids
  * @param {SaveDest} dest
- * @param {{ kind?: JobKind, label?: string, onEvent?: (evt: SaveProgress) => void, skip?: (id: number) => boolean }} [opts]
+ * @param {{ kind?: JobKind, label?: string, onEvent?: (evt: SaveProgress) => void }} [opts]
  * @returns {import('./jobs').JobSpec}
  */
 function saveJob(ids, dest, { kind = 'save', label, onEvent = () => { /* no listener */ } } = {}) {
@@ -390,4 +390,25 @@ function saveJob(ids, dest, { kind = 'save', label, onEvent = () => { /* no list
   };
 }
 
-module.exports = { scan, listTargets, lookupId, lookupMd5, savedIds, savePosts, saveJob, libraryPosts, scanFolder };
+/**
+ * Removes what an interrupted save or Compact leaves behind (the app quit mid-file):
+ * <file>.part downloads and archive .part/.list files. Run once at start, before any job.
+ * @returns {Promise<number>} how many were removed
+ */
+async function cleanLeftovers() {
+  let n = 0;
+  for (const t of await listTargets()) {
+    await withLock(folderLockKey(t.folder), async () => {
+      /** @type {string[]} */
+      let names;
+      try { names = await fsp.readdir(t.folder); } catch { return; }
+      for (const f of names) {
+        if (!/\.part$/i.test(f) && !/^archive-\d+\.(7z|zip)\.list$/i.test(f)) continue;
+        try { await fsp.unlink(path.join(t.folder, f)); n++; } catch { /* in use or gone: next start */ }
+      }
+    });
+  }
+  return n;
+}
+
+module.exports = { cleanLeftovers, scan, listTargets, lookupId, lookupMd5, savedIds, savePosts, saveJob, libraryPosts, scanFolder };

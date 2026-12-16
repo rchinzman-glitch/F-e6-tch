@@ -55,6 +55,8 @@ interface E6Bridge {
     status(): Promise<FollowStatus>;
     add(f: NewFollow): Promise<UiFollow>;
     remove(id: string): Promise<void>;
+    /** Undo for remove: brings the follow back as it was. */
+    restore(id: string): Promise<UiFollow>;
     setAutoSave(id: string, on: boolean): Promise<UiFollow | null>;
     /** These new posts were seen (the user left the follow's view). */
     seen(id: string, ids: number[]): Promise<void>;
