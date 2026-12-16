@@ -54,23 +54,45 @@ function send(channel, payload) {
 /** Window backgrounds by theme, so no white or black flash shows while the page loads. */
 const WINDOW_BG = { dark: '#0e1117', light: '#eef1f6' };
 
-/** Theme, font and text size, with 'system' worked out from the OS. */
+/**
+ * Whether the OS uses a dark theme. Read only while themeSource is 'system' (at start, and
+ * then from nativeTheme's 'updated' event), since a forced dark or light source hides it.
+ */
+let osDark = true;
+
+/** Theme, font and text size, with 'system' worked out from the OS. No side effects. */
 function currentAppearance() {
-  const s = settings.get();
-  // themeSource 'system' first, so shouldUseDarkColors is the OS's own choice.
-  nativeTheme.themeSource = 'system';
-  const a = settings.appearance(s, nativeTheme.shouldUseDarkColors);
-  // The window frame, native dialogs and scrollbars follow too. 'system' stays 'system',
-  // so a change in the OS comes through nativeTheme's 'updated' event.
-  if (a.theme !== 'system') nativeTheme.themeSource = a.dark ? 'dark' : 'light';
-  return a;
+  return settings.appearance(settings.get(), osDark);
+}
+
+/** The window frame, native dialogs and scrollbars follow the theme; set only when it changes. */
+function syncThemeSource() {
+  const t = settings.get().theme;
+  const want = t === 'system' ? 'system' : t === 'light' ? 'light' : 'dark';
+  if (nativeTheme.themeSource !== want) nativeTheme.themeSource = want;
+  if (want === 'system') osDark = nativeTheme.shouldUseDarkColors;
 }
 
 let lastDark = /** @type {boolean | null} */ (null);
-// The OS switched light/dark: matters only with theme 'system'.
+// The OS switched light/dark (or the source changed): matters only with theme 'system'.
 function onSystemTheme() {
-  if (settings.get().theme !== 'system' || nativeTheme.shouldUseDarkColors === lastDark) return;
-  applyAppearance();
+  if (nativeTheme.themeSource !== 'system') return;
+  osDark = nativeTheme.shouldUseDarkColors;
+  if (settings.get().theme === 'system' && osDark !== lastDark) applyAppearance();
+}
+
+/** Below this many CSS pixels of width the layout gets cramped, so a big text size gives way. */
+const MIN_LAYOUT_WIDTH = 900;
+/**
+ * The window's zoom: the chosen text size, but never so large that the page is narrower than
+ * MIN_LAYOUT_WIDTH (150% in a 900 px window would leave 600). Sizes under 100% always apply.
+ * @param {number} textScale
+ */
+function zoomFor(textScale) {
+  const want = textScale / 100;
+  if (want <= 1 || !win || win.isDestroyed()) return want;
+  const [width] = win.getContentSize();
+  return Math.max(1, Math.min(want, width / MIN_LAYOUT_WIDTH));
 }
 
 /**
@@ -78,16 +100,18 @@ function onSystemTheme() {
  * the text size is the window's zoom, so everything grows together.
  */
 function applyAppearance() {
+  syncThemeSource();
   const a = currentAppearance();
   lastDark = a.dark;
   if (!win || win.isDestroyed()) return;
   win.setBackgroundColor(a.dark ? WINDOW_BG.dark : WINDOW_BG.light);
-  win.webContents.setZoomFactor(a.textScale / 100);
+  win.webContents.setZoomFactor(zoomFor(a.textScale));
   // Sent even while locked, so the lock screen matches.
   win.webContents.send('appearance:changed', a);
 }
 
 function createWindow() {
+  syncThemeSource();
   const look = currentAppearance();
   win = new BrowserWindow({
     width: 1500, height: 950, minWidth: 900, minHeight: 600,
@@ -107,6 +131,8 @@ function createWindow() {
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   // Chromium keeps zoom per page origin; set it again once the page is in.
   win.webContents.on('did-finish-load', applyAppearance);
+  // A big text size gives way in a narrow window (see zoomFor).
+  win.on('resize', () => { if (win && !win.isDestroyed()) win.webContents.setZoomFactor(zoomFor(settings.get().textScale)); });
   win.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' }; });
   // The window is a single page: it never navigates. Web links go to the browser.
   win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); openExternal(url); });

@@ -49,6 +49,15 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ them
   const zoom = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
   ok(Math.abs(zoom - 1.25) < 0.001, `text size 125% zooms the window (${zoom})`);
   ok(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource) === 'light', 'native parts (frame, dialogs) follow');
+  // 150% in a 1000 px window would leave 667 CSS px: it gives way to keep 900
+  await win.evaluate(() => e6.settings.set({ textScale: 150 }));
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1000, 700));
+  await win.waitForTimeout(500);
+  const z2 = await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; return [w.webContents.getZoomFactor(), w.getContentSize()[0]]; });
+  ok(Math.abs(z2[0] - z2[1] / 900) < 0.01 && z2[0] < 1.5, `a big text size gives way in a narrow window (${z2[0].toFixed(3)} at ${z2[1]} px)`);
+  const th1 = await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource);
+  await win.evaluate(() => e6.settings.appearance());
+  ok(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource) === th1, 'asking for the look changes nothing native');
 
   // Same as my system: follows nativeTheme
   await win.evaluate(() => e6.settings.set({ theme: 'system' }));
