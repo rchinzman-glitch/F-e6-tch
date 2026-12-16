@@ -69,6 +69,9 @@ function defaults() {
     slideInterval: 6,          // slideshow: seconds per picture (2 to 60)
     slideShuffle: false,
     slideLoop: true,
+    theme: 'dark',             // 'dark', 'light', or 'system' (follow the OS setting)
+    font: 'cascadia',          // 'cascadia', 'atkinson' (Atkinson Hyperlegible Mono) or 'dyslexic' (OpenDyslexic)
+    textScale: 100,            // the whole window's zoom, in percent (90, 100, 110, 125 or 150)
   };
 }
 
@@ -77,6 +80,11 @@ const USERNAME_RE = /^[\x21-\x39\x3b-\x7e]{1,64}$/;
 // API keys are printable ASCII without spaces.
 const APIKEY_RE = /^[\x21-\x7e]{1,128}$/;
 const ORDERS = new Set(['random', 'new', 'score']);
+/** @type {readonly string[]} */
+const THEMES = ['dark', 'light', 'system'];
+/** @type {readonly string[]} */
+const FONTS = ['cascadia', 'atkinson', 'dyslexic'];
+const TEXT_SCALES = [90, 100, 110, 125, 150];
 
 /** @param {unknown} v */
 const validUsername = (v) => v === '' || (typeof v === 'string' && USERNAME_RE.test(v));
@@ -151,6 +159,9 @@ function normalize(s) {
     slideShuffle: s.slideShuffle === true,
     slideLoop: s.slideLoop !== false,
     zoomDelay: [0, 400, 800].includes(Number(s.zoomDelay)) ? Number(s.zoomDelay) : 400,
+    theme: THEMES.includes(s.theme) ? s.theme : 'dark',
+    font: FONTS.includes(s.font) ? s.font : 'cascadia',
+    textScale: TEXT_SCALES.includes(Number(s.textScale)) ? Number(s.textScale) : 100,
     follows: normalizeFollows(s.follows),
     shortcuts: normalizeShortcuts(s.shortcuts),
     readerProgress: normalizeReaderProgress(s.readerProgress),
@@ -598,6 +609,16 @@ function clean(patch) {
 }
 
 /**
+ * How the window looks: also answered while the app is locked, so the lock screen matches.
+ * @param {Settings} [s]
+ * @param {boolean} [systemDark] the OS uses a dark theme (for 'system')
+ * @returns {Appearance}
+ */
+function appearance(s = get(), systemDark = true) {
+  return { theme: s.theme, dark: s.theme === 'dark' || (s.theme === 'system' && systemDark), font: s.font, textScale: s.textScale };
+}
+
+/**
  * The settings as the window sees them: the API key never leaves this process.
  * @param {Settings} [s]
  * @returns {UiSettings}
@@ -692,4 +713,4 @@ function restore(patch, { replace, follows, readerProgress: progress }) {
   return next;
 }
 
-module.exports = { LOCK_KEYS, setLockState, restore, clean, normalizeFollows, normalizeHistory, normalizeReaderProgress, load, get, update, forUi, keyStorage, CATEGORIES, defaults, normalizeFollow, setFollows, flush, stripOrder, MAX_FOLLOWS, setReaderProgress, readerProgress, setSearchHistory, MAX_PRESETS, normalizePresets, normalizeSearchState };
+module.exports = { appearance, LOCK_KEYS, setLockState, restore, clean, normalizeFollows, normalizeHistory, normalizeReaderProgress, load, get, update, forUi, keyStorage, CATEGORIES, defaults, normalizeFollow, setFollows, flush, stripOrder, MAX_FOLLOWS, setReaderProgress, readerProgress, setSearchHistory, MAX_PRESETS, normalizePresets, normalizeSearchState };

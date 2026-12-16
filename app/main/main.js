@@ -3,7 +3,7 @@ const path = require('path');
 const fsp = require('fs').promises;
 const { fileURLToPath } = require('url');
 const { md5File, errorMessage, writeJsonAtomic } = require('./util');
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session, nativeTheme } = require('electron');
 
 const settings = require('./settings');
 const cache = require('./cache');
@@ -51,10 +51,47 @@ function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
+/** Window backgrounds by theme, so no white or black flash shows while the page loads. */
+const WINDOW_BG = { dark: '#0e1117', light: '#eef1f6' };
+
+/** Theme, font and text size, with 'system' worked out from the OS. */
+function currentAppearance() {
+  const s = settings.get();
+  // themeSource 'system' first, so shouldUseDarkColors is the OS's own choice.
+  nativeTheme.themeSource = 'system';
+  const a = settings.appearance(s, nativeTheme.shouldUseDarkColors);
+  // The window frame, native dialogs and scrollbars follow too. 'system' stays 'system',
+  // so a change in the OS comes through nativeTheme's 'updated' event.
+  if (a.theme !== 'system') nativeTheme.themeSource = a.dark ? 'dark' : 'light';
+  return a;
+}
+
+let lastDark = /** @type {boolean | null} */ (null);
+// The OS switched light/dark: matters only with theme 'system'.
+function onSystemTheme() {
+  if (settings.get().theme !== 'system' || nativeTheme.shouldUseDarkColors === lastDark) return;
+  applyAppearance();
+}
+
+/**
+ * Theme and text size. The page sets its theme from appearance:get (data-theme on <html>);
+ * the text size is the window's zoom, so everything grows together.
+ */
+function applyAppearance() {
+  const a = currentAppearance();
+  lastDark = a.dark;
+  if (!win || win.isDestroyed()) return;
+  win.setBackgroundColor(a.dark ? WINDOW_BG.dark : WINDOW_BG.light);
+  win.webContents.setZoomFactor(a.textScale / 100);
+  // Sent even while locked, so the lock screen matches.
+  win.webContents.send('appearance:changed', a);
+}
+
 function createWindow() {
+  const look = currentAppearance();
   win = new BrowserWindow({
     width: 1500, height: 950, minWidth: 900, minHeight: 600,
-    backgroundColor: '#14171f',
+    backgroundColor: look.dark ? WINDOW_BG.dark : WINDOW_BG.light,
     title: 'F-e6-tch',
     // The installed app on Windows takes its icon from the .exe; this covers Linux and npm start.
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
@@ -68,6 +105,8 @@ function createWindow() {
   });
   if (lock.isLocked()) win.setContentProtection(true);
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  // Chromium keeps zoom per page origin; set it again once the page is in.
+  win.webContents.on('did-finish-load', applyAppearance);
   win.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' }; });
   // The window is a single page: it never navigates. Web links go to the browser.
   win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); openExternal(url); });
@@ -125,8 +164,8 @@ function trustedSender(e) {
 function handle(channel, fn) {
   ipcMain.handle(channel, async (e, ...args) => {
     if (!trustedSender(e)) return { ok: false, error: 'Refused: not the app window' };
-    // Locked: only the lock's own calls are answered.
-    if (lock.isLocked() && !channel.startsWith('lock:')) return { ok: false, error: 'The app is locked', status: 423 };
+    // Locked: only the lock's own calls are answered (and how the window looks, for the lock screen).
+    if (lock.isLocked() && !channel.startsWith('lock:') && channel !== 'appearance:get') return { ok: false, error: 'The app is locked', status: 423 };
     try { return { ok: true, value: await fn(...args) }; }
     catch (err) { return { ok: false, error: errorMessage(err), status: /** @type {{ status?: number }} */ (err).status }; }
   });
@@ -186,9 +225,11 @@ function registerIpc() {
     if (p.removeApiKey === true) p.apiKey = '';
     const s = settings.update(p);
     if (JSON.stringify(s.saveRoots) !== before) await library.scan();
+    applyAppearance();
     return settings.forUi(s);
   });
   handle('settings:defaults', () => settings.forUi(settings.defaults()));
+  handle('appearance:get', () => currentAppearance());
 
   // Queue priorities from the window: 0 (first) to 3; anything else (NaN...) would break the sort.
   /** @param {unknown} v @param {number} d */
@@ -290,8 +331,12 @@ function registerIpc() {
     if (r.canceled || !r.filePaths[0]) return null;
     return backup.open(r.filePaths[0]);
   });
-  handle('backup:restore', (token, opts) => backup.restore(String(token), opts && typeof opts === 'object' ? /** @type {Record<string, unknown>} */ (opts) : {}));
-  handle('backup:undo', () => backup.undo());
+  handle('backup:restore', async (token, opts) => {
+    const r = await backup.restore(String(token), opts && typeof opts === 'object' ? /** @type {Record<string, unknown>} */ (opts) : {});
+    applyAppearance(); // a restored theme or text size shows straight away
+    return r;
+  });
+  handle('backup:undo', async () => { const r = await backup.undo(); applyAppearance(); return r; });
   handle('backup:status', () => backup.status());
   handle('backup:openFolder', async () => { const s = await backup.status(); await fsp.mkdir(s.folder, { recursive: true }); return openFolder(s.folder); });
   handle('tidy:removeCopies', (files) => thenChanged(library.removeCopies(files)));
@@ -448,6 +493,7 @@ app.whenReady().then(async () => {
   media.install();
   registerIpc();
   createWindow();
+  nativeTheme.on('updated', onSystemTheme);
   // Leftovers of a save or Compact cut short by quitting go first, then the scan.
   viewed.load().catch(() => { /* starts empty */ });
   record.load().catch(() => { /* starts empty */ }).then(() => library.cleanLeftovers()).catch(() => 0).then(() => cbz.cleanStale()).catch(() => 0).then(() => library.scan()).then((r) => send('library:changed', r)).catch(() => { /* the window scans again on demand */ });

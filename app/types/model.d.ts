@@ -134,6 +134,12 @@ interface Settings {
   slideInterval: number;
   slideShuffle: boolean;
   slideLoop: boolean;
+  /** Colour theme: dark (the default), light, or whatever the OS uses. */
+  theme: 'dark' | 'light' | 'system';
+  /** Interface font: Cascadia Code (default), Atkinson Hyperlegible Mono or OpenDyslexic. */
+  font: 'cascadia' | 'atkinson' | 'dyslexic';
+  /** The whole window's zoom, in percent: 90, 100, 110, 125 or 150. */
+  textScale: number;
   browse: BrowseConfig;
   sevenZipPath: string;
   jxlDir: string;
@@ -193,6 +199,11 @@ interface FolderPool { poolId: number | null; name: string; posts: Post[]; /** F
 
 /** Settings as the window sees them: the API key never leaves the main process, and
  *  follows come through e6.follows. */
+/** How the window looks; the lock screen asks for it too. */
+type Appearance = Pick<Settings, 'theme' | 'font' | 'textScale'> & {
+  /** The theme to show: true for dark (dark, or 'system' when the OS is dark). */
+  dark: boolean;
+};
 type UiSettings = Omit<Settings, 'apiKey' | 'follows' | 'readerProgress' | 'pinHash' | 'pinSalt' | 'pinFails' | 'pinWaitUntil'> & { apiKey: ''; hasApiKey: boolean };
 
 /** A change from the window. A blank apiKey keeps the saved key; removeApiKey clears it. */

@@ -6,42 +6,43 @@
     content="default-src 'self'; img-src 'self' e6media: blob: data:; media-src 'self' e6media: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' e6media: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
   <title>F-e6-tch</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="icons.css">
 </head>
 <body>
   <header class="topbar">
     <div class="brand" title="Back to the latest posts" id="brand">F-e6-tch</div>
     <div class="source" id="sourceLabel">Latest posts</div>
     <nav class="lookups">
-      <button data-open="artist" title="Show one artist's posts">Artist</button>
-      <button data-open="tag" title="Type a whole e621 search, metatags included">Tags</button>
-      <button data-open="pool" title="Open an e621 pool (comic or series) in reading order">Pool</button>
-      <button data-open="set" title="Open a post set by ID, URL or short name">Set</button>
-      <button data-open="fav" title="Show someone's favorites (yours by default)">Favorites</button>
-      <button data-open="post" title="Jump to a post by its URL or ID">Post</button>
+      <button data-open="artist" title="Show one artist's posts" data-ico="artist"><span class="lbl">Artist</span></button>
+      <button data-open="tag" title="Type a whole e621 search, metatags included" data-ico="tags"><span class="lbl">Tags</span></button>
+      <button data-open="pool" title="Open an e621 pool (comic or series) in reading order" data-ico="pool"><span class="lbl">Pool</span></button>
+      <button data-open="set" title="Open a post set by ID, URL or short name" data-ico="set"><span class="lbl">Set</span></button>
+      <button data-open="fav" title="Show someone's favorites (yours by default)" data-ico="fav"><span class="lbl">Favorites</span></button>
+      <button data-open="post" title="Jump to a post by its URL or ID" data-ico="post"><span class="lbl">Post</span></button>
       <span class="sep"></span>
-      <button data-open="reverse" title="Find where a picture or video is on e621">Reverse search</button>
-      <button data-open="browse" class="accent" title="Start from a few tags and wander into related ones">Browse mode</button>
-      <button data-open="library" title="Posts you have saved, viewable offline">Library</button>
+      <button data-open="reverse" title="Find where a picture or video is on e621" data-ico="reverse"><span class="lbl">Reverse search</span></button>
+      <button data-open="browse" class="accent" title="Start from a few tags and wander into related ones" data-ico="browse"><span class="lbl">Browse mode</span></button>
+      <button data-open="library" title="Posts you have saved, viewable offline" data-ico="library"><span class="lbl">Library</span></button>
     </nav>
     <div class="right">
-      <button id="followingBtn" title="What you follow, and their new posts">Following <span id="followBadge" class="badge hidden"></span></button>
-      <button data-open="compact" title="Pack saved posts into archives to save disk space">Compact</button>
-      <button data-open="settings" title="Account, save folders, blacklist and more. Press ? for keyboard shortcuts.">Settings</button>
+      <button id="followingBtn" data-ico="following" title="What you follow, and their new posts"><span class="lbl">Following</span><span id="followBadge" class="badge hidden"></span></button>
+      <button data-open="compact" title="Pack saved posts into archives to save disk space" data-ico="compact"><span class="lbl">Compact</span></button>
+      <button data-open="settings" title="Account, save folders, blacklist and more. Press ? for keyboard shortcuts." data-ico="settings"><span class="lbl">Settings</span></button>
     </div>
   </header>
 
   <aside class="sidebar" id="sidebar">
     <div class="tagadd">
-      <input id="tagInput" placeholder="Add a tag (- to exclude, ~ for any of)…" title="Suggestions appear after 3 letters. Several tags at once: separate them with spaces. Start with - to exclude a tag, or ~ for &quot;any of&quot; (posts need at least one ~ tag)." autocomplete="off" spellcheck="false">
+      <input id="tagInput" placeholder="Add a tag, -tag or ~tag…" title="Suggestions appear after 3 letters. Several tags at once: separate them with spaces. Start with - to exclude a tag, or ~ for &quot;any of&quot; (posts need at least one ~ tag)." autocomplete="off" spellcheck="false">
       <div class="ac" id="ac"></div>
     </div>
     <div class="ratings" id="ratings">
-      <span title="Untick a rating to hide it. At least one stays on.">Rating</span>
+      <span class="rlabel" title="Untick a rating to hide it. At least one stays on.">Rating</span>
       <label><input type="checkbox" data-r="s"> Safe</label>
       <label><input type="checkbox" data-r="q"> Questionable</label>
       <label><input type="checkbox" data-r="e"> Explicit</label>
     </div>
-    <div class="hint" title="Numbers count the posts loaded here, not all of e621.">Click: <b class="st-on">on</b> → <b class="st-ex">exclude</b> → off · Right-click: exclude · Shift+click: <b class="st-any">any of</b></div>
+    <div class="hint" title="Numbers count the posts loaded here, not all of e621.">Click: <b class="st-on">on</b> → <b class="st-ex">exclude</b> → off<br>Right-click: <b class="st-ex">exclude</b><br>Shift+click: <b class="st-any">any of</b></div>
     <div class="section" id="presetSection"></div>
     <div id="driftPanel" class="drift hidden"></div>
     <div class="section" id="activeSection"></div>
@@ -52,8 +53,8 @@
   <main class="main">
     <div class="toolbar">
       <button id="followBtn" class="follow" disabled>☆ Follow</button>
-      <button id="readBtn" class="hidden" title="Read this pool full-window, a page at a time">Read</button>
-      <button id="historyBtn" title="Your last 50 searches. Ctrl+Z and Ctrl+Y step back and forward." aria-haspopup="menu">History ▾</button>
+      <button id="readBtn" class="hidden" data-ico="read" title="Read this pool full-window, a page at a time">Read</button>
+      <button id="historyBtn" data-ico="history" title="Your last 50 searches. Ctrl+Z and Ctrl+Y step back and forward." aria-haspopup="menu">History ▾</button>
       <div class="query" id="queryText" title="The exact search sent to e621"></div>
       <div class="groups" id="groupBtns">
         <span title="Sort the posts already loaded into sections. Click again to turn off.">Group</span>
@@ -69,12 +70,12 @@
         <label class="small" title="Posts you've looked at for a second or more in the viewer or the Reader">Viewed <select id="viewedMode" aria-label="Posts you've viewed"><option value="show">Show</option><option value="dim">Dim</option><option value="hide">Hide</option></select></label>
         <input type="range" id="thumbSize" min="110" max="320" value="180" title="Thumbnail size" aria-label="Thumbnail size">
         <span class="selhint small">Ctrl+click to select · ? for shortcuts</span>
-        <button id="ssStart" data-key="slideshow.start" data-tip="Slideshow of the selected posts (2 or more), or of every post shown from the one in focus">▶ Slideshow</button>
-        <button id="selAll" title="Select every post shown (then Export CBZ, Save or Remove works on all of them)">Select all</button>
-        <button id="selNone" title="Clear the selection">Select none</button>
-        <button id="cbzSel" class="hidden" title="Export the selected posts as a comic archive (CBZ)">Export CBZ</button>
-        <button id="removeSel" class="hidden" title="Move the selected saved posts to the trash and remember them as removed">Remove</button>
-        <button id="saveSel" class="accent" disabled title="Select posts first: Ctrl+click, Shift+click for a range, or the circle in a thumbnail's corner">Save selected</button>
+        <button id="ssStart" data-ico="play" data-key="slideshow.start" data-tip="Slideshow of the selected posts (2 or more), or of every post shown from the one in focus"><span class="lbl">Slideshow</span></button>
+        <button id="selAll" data-ico="selall" title="Select every post shown (then Export CBZ, Save or Remove works on all of them)"><span class="lbl">Select all</span></button>
+        <button id="selNone" data-ico="selnone" title="Clear the selection"><span class="lbl">Select none</span></button>
+        <button id="cbzSel" class="hidden" data-ico="cbz" title="Export the selected posts as a comic archive (CBZ)">Export CBZ</button>
+        <button id="removeSel" class="hidden" data-ico="remove" title="Move the selected saved posts to the trash and remember them as removed">Remove</button>
+        <button id="saveSel" class="accent" data-ico="save" disabled title="Select posts first: Ctrl+click, Shift+click for a range, or the circle in a thumbnail's corner">Save selected</button>
       </div>
     </div>
     <div id="artistPanel" class="artist-panel hidden" aria-live="polite"></div>
@@ -94,7 +95,7 @@
     <span class="grow"></span>
     <span id="stLib"></span>
     <span id="stUser"></span>
-    <button id="jobsBtn" class="jobs-btn" title="Saves, auto-saves and Compact: progress, cancel, retry">Jobs (0)</button>
+    <button id="jobsBtn" class="jobs-btn" data-ico="jobs" title="Saves, auto-saves and Compact: progress, cancel, retry">Jobs (0)</button>
   </footer>
 
   <aside id="jobsDrawer" class="drawer hidden">
@@ -109,11 +110,11 @@
         <button id="vPrev" data-key="viewer.prev" data-tip="Previous post" title="Previous post">‹</button>
         <button id="vNext" data-key="viewer.next" data-tip="Next post" title="Next post">›</button>
         <button id="vSel" data-key="viewer.select" data-tip="Add to or remove from the selection for saving" title="Add to or remove from the selection for saving">Select</button>
-        <button id="vSave" class="accent" data-key="save" data-tip="Save this post offline" title="Save this post offline">Save</button>
+        <button id="vSave" class="accent" data-ico="save" data-key="save" data-tip="Save this post offline" title="Save this post offline">Save</button>
         <button id="vSlides" data-key="slideshow.start" data-tip="Slideshow from this post">▶</button>
-        <button id="vBrowse" title="Start Browse mode with tags from this post">Browse from here</button>
-        <button id="vOpen" title="Open this post in your web browser">Open on e621</button>
-        <button id="vRemove" class="hidden" title="Move this post's saved copies to the trash and remember it as removed">Remove from library</button>
+        <button id="vBrowse" data-ico="browse" title="Start Browse mode with tags from this post">Browse from here</button>
+        <button id="vOpen" data-ico="open" title="Open this post in your web browser">Open on e621</button>
+        <button id="vRemove" class="hidden" data-ico="remove" title="Move this post's saved copies to the trash and remember it as removed">Remove from library</button>
         <button id="vClose" title="Close (Esc)">✕</button>
       </div>
       <div id="vActs" class="v-votes hidden" title="These change your e621 account">

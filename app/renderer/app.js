@@ -957,6 +957,12 @@ function setUserStatus() {
   $('#stUser').title = s.hasApiKey ? '' : 'Add your e621 username and API key in Settings to see posts hidden from guests';
 }
 
+/** Theme and font on <html>: the CSS does the rest. @param {Appearance} a */
+function applyAppearance(a) {
+  document.documentElement.dataset.theme = a.dark ? 'dark' : 'light';
+  document.documentElement.dataset.font = a.font;
+}
+
 /** @param {UiSettings} s */
 function applySettings(s) {
   S.settings = s;
@@ -967,6 +973,9 @@ function applySettings(s) {
 
 // ---------- startup ----------
 async function init() {
+  // Theme and font first, so the lock screen uses them too (the size is the window's zoom).
+  e6.settings.onAppearance(applyAppearance);
+  await e6.settings.appearance().then(applyAppearance).catch(() => { /* the dark theme and default font */ });
   await PinLock.gate(); // with a PIN: nothing loads until it's unlocked
   applySettings(await e6.settings.get());
   S.ratings = { ...S.settings.defaultRatings };

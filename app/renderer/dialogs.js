@@ -612,6 +612,11 @@ const Dialogs = (() => {
     const autoplay = h('input', { type: 'checkbox', checked: s.autoplayVideo });
     const zoomSel = h('select', {}, ...[[0, 'off'], [400, 'after 0.4 s'], [800, 'after 0.8 s']].map(([v, t]) => h('option', { value: String(v), selected: s.zoomDelay === v }, String(t))));
     const mute = h('input', { type: 'checkbox', checked: s.muteVideo });
+    /** @param {[string | number, string][]} opts @param {string | number} cur */
+    const pick = (opts, cur) => h('select', {}, ...opts.map(([v, t]) => h('option', { value: String(v), selected: v === cur }, t)));
+    const themeSel = pick([['dark', 'Dark'], ['light', 'Light'], ['system', 'Same as my system']], s.theme);
+    const fontSel = pick([['cascadia', 'Cascadia Code'], ['atkinson', 'Atkinson Hyperlegible (easier to tell letters apart)'], ['dyslexic', 'OpenDyslexic (dyslexia-friendly)']], s.font);
+    const scaleSel = pick([[90, '90%'], [100, '100%'], [110, '110%'], [125, '125%'], [150, '150%']], s.textScale);
     const keepTyped = h('input', { type: 'checkbox', checked: !!s.keepTypedTags });
     const viewedPart = Viewed.settingsRows(s);
     /** Back up, Restore and Undo save these settings first, and come back here after. */
@@ -637,6 +642,7 @@ const Dialogs = (() => {
         blacklist: bl.value,
         requestIntervalMs: Number(interval.value), downloadDelayMs: Number(dl.value), mediaConcurrency: Number(conc.value),
         cacheHours: Number(hours.value), cacheMaxMB: Number(maxMb.value), postsPerPage: Number(perPage.value), // the main process clamps it
+        theme: /** @type {UiSettings['theme']} */ (themeSel.value), font: /** @type {UiSettings['font']} */ (fontSel.value), textScale: Number(scaleSel.value),
         zoomDelay: Number(zoomSel.value), autoplayVideo: autoplay.checked, muteVideo: mute.checked, keepTypedTags: keepTyped.checked, viewedForgetDays: viewedPart.value(), viewedKeep: viewedPart.keep(), ...backupPart.value(), ...lockPart.value(), fluffleEnabled: flOn.checked, fluffleNsfw: flNsfw.checked, sevenZipPath: sz.value.trim(),
         defaultRatings: { s: rs.s.checked, q: rs.q.checked, e: rs.e.checked },
         followCheckHours: Number(followHours.value),
@@ -657,6 +663,9 @@ const Dialogs = (() => {
     backupHooks.saveFirst = () => saveSettings(true);
     const keysPart = Keys.settingsSection();
     show('Settings', [
+      h('fieldset', {}, h('legend', {}, 'Appearance'),
+        row('Theme', themeSel), row('Font', fontSel), row('Size', scaleSel, h('span', { class: 'small' }, 'makes everything bigger or smaller')),
+        h('div', { class: 'note' }, 'Changes show when you save.')),
       h('fieldset', {}, h('legend', {}, 'e621 account (optional)'),
         row('Username', user), row('API key', key),
         s.hasApiKey ? h('label', { class: 'row small' }, removeKey, ' Remove the saved key') : null,
