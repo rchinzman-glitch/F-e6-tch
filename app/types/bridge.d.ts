@@ -38,6 +38,8 @@ interface E6Bridge {
     save(ids: number[], dest: SaveDest, ref?: string, opts?: { allowRemoved?: boolean }): Promise<SaveSummary | null>;
     /** Moves every loose copy to the trash and records the posts as removed. */
     remove(ids: number[]): Promise<RemoveResult>;
+    /** Posts with a loose file, posts only inside archives, and the loose files' size. */
+    copiesOf(ids: number[]): Promise<{ loose: number[]; archiveOnly: number[]; bytes: number }>;
     onProgress: Subscribe<SaveProgress>;
     onChanged: Subscribe<{ count: number }>;
   };
@@ -71,16 +73,29 @@ interface E6Bridge {
   record: {
     /** Which of these ids you removed before. */
     removedOf(ids: number[]): Promise<number[]>;
-    list(): Promise<RemovedEntry[]>;
+    /** The newest 1000, and how many there are. */
+    list(): Promise<{ items: RemovedEntry[]; total: number }>;
     /** They may be saved again. */
     unremove(ids: number[]): Promise<number>;
+    /** A problem reading the record at start (shown once), or null. */
+    problem(): Promise<string | null>;
+  };
+  media: {
+    /** The saved pages the Reader wants now (post ids); null when it closes. */
+    readerWanted(ids: number[] | null): Promise<void>;
+  };
+  file: {
+    /** Asks where to save; null if cancelled. */
+    saveJson(defaultName: string, data: unknown): Promise<string | null>;
+    /** Asks for a file and parses it; null if cancelled. */
+    openJson(): Promise<unknown>;
   };
   tidy: {
     duplicates(): Promise<DuplicateReport>;
     removeCopies(files: string[]): Promise<RemoveResult>;
     /** Runs as a job; null if cancelled while queued. */
     better(): Promise<BetterReport | null>;
-    replace(oldId: number, newId: number): Promise<{ saved: boolean; bytes: number }>;
+    replace(oldId: number, newId: number, file: string): Promise<ReplaceResult>;
     ignore(id: number, better: number): Promise<void>;
   };
   reader: {

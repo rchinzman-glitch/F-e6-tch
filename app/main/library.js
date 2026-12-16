@@ -131,6 +131,26 @@ function scan() {
   return scanning;
 }
 
+/**
+ * Which of these posts have a loose file, and which are only inside archives (for
+ * Remove's confirm).
+ * @param {unknown} idList
+ * @returns {{ loose: number[], archiveOnly: number[], bytes: number }}
+ */
+function copiesOf(idList) {
+  const ids = new Set((Array.isArray(idList) ? idList : []).map(Number));
+  const loose = new Set(), archived = new Set();
+  let bytes = 0;
+  for (const r of allRecs) {
+    if (!ids.has(r.id)) continue;
+    if (r.file) { loose.add(r.id); bytes += r.size || 0; } else archived.add(r.id);
+  }
+  return { loose: [...loose], archiveOnly: [...archived].filter((id) => !loose.has(id)), bytes };
+}
+
+/** The saved count as of the last scan. */
+const count = () => ({ count: byId.size });
+
 /** @param {unknown} id */
 function lookupId(id) { return byId.get(Number(id)) || null; }
 /** @param {string} md5 */
@@ -186,11 +206,12 @@ async function firstArtist(post) {
  * @param {number[]} idList
  * @param {SaveDest} dest
  * @param {(evt: SaveProgress) => void} [progress]
- * @param {{ cancelled?: () => boolean, allowRemoved?: boolean }} [opts]  cancelled: stop after the current file;
- *   allowRemoved: save posts you removed before too (asked in the window; never for auto-save)
+ * @param {{ cancelled?: () => boolean, allowRemoved?: boolean, copyAnyway?: boolean }} [opts]  cancelled: stop after the current file;
+ *   allowRemoved: save posts you removed before too (asked in the window; never for auto-save);
+ *   copyAnyway: save even when the post is in another folder and Settings say skip (Replace)
  * @returns {Promise<SaveSummary>}
  */
-async function savePosts(idList, dest, progress = () => { /* no listener */ }, { cancelled = () => false, allowRemoved = false } = {}) {
+async function savePosts(idList, dest, progress = () => { /* no listener */ }, { cancelled = () => false, allowRemoved = false, copyAnyway = false } = {}) {
   const s = settings.get();
   const ids = [...new Set((Array.isArray(idList) ? idList : []).map(Number))];
 
@@ -303,7 +324,7 @@ async function savePosts(idList, dest, progress = () => { /* no listener */ }, {
         if (!allowRemoved && record.isRemoved(n.id)) {
           summary.skipped++; progress({ ...evt, state: 'skipped', message: 'you removed it before' }); continue;
         }
-        if (known && s.savedElsewhere === 'skip') {
+        if (known && s.savedElsewhere === 'skip' && !copyAnyway) {
           summary.already++; progress({ ...evt, state: 'already', message: `already in ${known.category}/${known.target}` }); continue;
         }
         if (!n.fileUrl) {
@@ -468,6 +489,22 @@ const CATEGORY_ORDER = ['Pool', 'Artist', 'Set', 'Favorites', 'Tag'];
 /** @param {LibraryRecord} r */
 const categoryRank = (r) => { const i = CATEGORY_ORDER.indexOf(r.category); return i < 0 ? CATEGORY_ORDER.length : i; };
 
+const BAK_LEVELS = 3;
+/**
+ * Keeps the last three versions of a _posts.json before it's rewritten:
+ * _posts.json.bak (newest), .bak2, .bak3.
+ * @param {string} pfile
+ */
+async function backupPosts(pfile) {
+  try {
+    for (let n = BAK_LEVELS; n > 1; n--) {
+      const from = `${pfile}.bak${n === 2 ? '' : n - 1}`;
+      await fsp.rename(from, `${pfile}.bak${n}`).catch(() => { /* not there yet */ });
+    }
+    await fsp.copyFile(pfile, `${pfile}.bak`);
+  } catch { /* a backup is a nicety */ }
+}
+
 /**
  * Moves loose files to the trash and takes their posts out of the folder's _posts.json,
  * unless the folder still holds the post (another file, or inside an archive). Archive
@@ -493,21 +530,33 @@ async function trashLoose(recs) {
           const st = await fsp.stat(/** @type {string} */ (r.file));
           await shell.trashItem(/** @type {string} */ (r.file));
           bytes += st.size; here.push(r);
-        } catch (e) { failed.push({ id: r.id, message: errorMessage(e) }); }
+        } catch (e) {
+          // Windows refuses (rather than deleting for good) where there's no Recycle Bin,
+          // such as a network drive; nothing was deleted.
+          const msg = errorMessage(e);
+          failed.push({ id: r.id, message: /aborted/i.test(msg) ? 'this drive has no Recycle Bin (a network drive?), so it was left alone' : msg });
+        }
       }
       if (!here.length) return;
       gone.push(...here);
-      const still = new Set(allRecs.filter((x) => x.folder === folder && !here.includes(x)).map((x) => x.id));
+      // What's in the folder now (read under the lock, not from the last scan): a post
+      // stays in _posts.json while any file of it, or an archive entry, is still here.
+      const still = new Set(allRecs.filter((x) => x.folder === folder && x.zip).map((x) => x.id));
+      for (const f of await fsp.readdir(folder).catch(() => /** @type {string[]} */ ([]))) {
+        const m = f.match(/^(?:\d+_)?(\d+)\.[a-z0-9]{1,8}$/i);
+        if (m) still.add(Number(m[1]));
+      }
       const drop = new Set(here.map((r) => r.id).filter((id) => !still.has(id)));
       if (!drop.size) return;
       const pfile = path.join(folder, '_posts.json');
       const list0 = await readJson(pfile, null);
       if (!Array.isArray(list0)) return;
-      await fsp.copyFile(pfile, pfile + '.bak').catch(() => { /* a backup is a nicety */ });
+      await backupPosts(pfile);
       await writeJsonAtomic(pfile, list0.filter((p) => !(p && drop.has(p.id))));
     });
   }
-  allRecs = allRecs.filter((r) => !gone.includes(r));
+  const goneSet = new Set(gone);
+  allRecs = allRecs.filter((r) => !goneSet.has(r));
   return { gone, bytes, failed };
 }
 
@@ -525,8 +574,11 @@ async function removePosts(idList) {
   const { gone, bytes, failed } = await trashLoose(recs.filter((r) => r.file));
   const archivedIds = new Set(recs.filter((r) => r.zip).map((r) => r.id));
   const failedIds = new Set(failed.map((f) => f.id));
-  const removed = [...new Set(gone.map((r) => r.id))].filter((id) => !archivedIds.has(id) && !failedIds.has(id));
-  record.addRemoved(removed.map((id) => ({ id, md5: recs.find((r) => r.id === id)?.md5, reason: 'removed in Library' })));
+  // Marked removed (so nothing saves it again) unless a file couldn't be moved; a copy
+  // inside an archive stays where it is.
+  const removed = [...new Set(recs.map((r) => r.id))].filter((id) => !failedIds.has(id));
+  const md5s = new Map(recs.map((r) => [r.id, r.md5]));
+  record.addRemoved(removed.map((id) => ({ id, md5: md5s.get(id), reason: archivedIds.has(id) ? 'removed in Library (archived copy kept)' : 'removed in Library' })));
   await scan();
   return { removed: removed.length, files: gone.length, bytes, archived: archivedIds.size, failed };
 }
@@ -594,15 +646,17 @@ const area = (p) => (p.width || 0) * (p.height || 0);
  * Tidy up's "Better versions": asks e621 about every saved post, 100 at a time, at low
  * priority. Flags posts deleted on e621, and posts with a parent or child at least 20%
  * larger (fetched in one more pass).
- * @param {(r: BetterReport) => void} [onDone]
  * @returns {import('./jobs').JobSpec}
  */
-function betterJob(onDone) {
+function betterJob() {
   return {
     kind: 'check', lane: 'net', label: 'Check for better versions',
     run: async (ctx) => {
       await scan();
-      const local = new Map(allRecs.map((r) => [r.id, r]));
+      // One row per post: a loose copy if there is one (that's what Replace changes).
+      /** @type {Map<number, LibraryRecord>} */
+      const local = new Map();
+      for (const r of allRecs) { const had = local.get(r.id); if (!had || (!had.file && r.file)) local.set(r.id, r); }
       const ids = [...local.keys()].sort((a, b) => a - b);
       ctx.progress(0, ids.length);
       /** @type {Map<number, Post>} */
@@ -634,7 +688,7 @@ function betterJob(onDone) {
         const p = remote.get(id);
         if (!p) continue;
         const loc = /** @type {LibraryRecord} */ (local.get(id));
-        const base = { id, folder: `${loc.category}/${loc.target}`, archived: !loc.file, post: p };
+        const base = { id, folder: `${loc.category}/${loc.target}`, file: loc.file || null, archived: !loc.file, post: p };
         const cands = [p.parentId, ...p.children].map((r) => (r ? remote.get(r) : undefined))
           .filter(/** @returns {c is Post} */ (c) => !!c && !c.deleted && !local.has(c.id) && !record.isIgnored(id, c.id));
         const better = cands.filter((c) => area(c) >= area(p) * BETTER_AREA).sort((a, b) => area(b) - area(a))[0];
@@ -645,36 +699,37 @@ function betterJob(onDone) {
           items.push({ ...base, kind: 'deleted', better: repl, reason: repl ? 'Deleted on e621; its parent may be the replacement.' : 'Deleted on e621: you may hold the only copy.' });
         }
       }
-      const report = { items, checked: remote.size, total: ids.length, requests, stopped };
-      onDone?.(report);
-      return report;
+      return { items, checked: remote.size, total: ids.length, requests, stopped, at: Date.now() };
     },
   };
 }
 
 /**
- * Replace: saves the better post into the old one's folder (MD5-checked), then moves the
- * old file to the trash and records it as removed. Not for archived posts.
+ * Replace: saves the better post into the folder of the copy shown (MD5-checked, even if
+ * Settings say to skip posts saved elsewhere), then moves only that copy to the trash.
+ * Other copies of the old post stay; it's recorded as removed only when none is left.
+ * Not for archived copies.
  * @param {unknown} oldId
  * @param {unknown} newId
- * @returns {Promise<{ saved: boolean, bytes: number }>}
+ * @param {unknown} file  the old copy's file, from the Better versions row
+ * @returns {Promise<ReplaceResult>}
  */
-async function replace(oldId, newId) {
+async function replace(oldId, newId, file) {
   await scan();
   const o = Number(oldId), n = Number(newId);
-  const recs = allRecs.filter((r) => r.id === o);
-  if (!recs.length) throw new Error(`Post #${o} isn't in the library any more`);
-  if (recs.some((r) => r.zip)) throw new Error(`Post #${o} is inside an archive, so it can't be replaced here`);
-  const loc = recs[0];
+  const loc = allRecs.find((r) => r.id === o && r.file && r.file === file);
+  if (!loc) throw new Error(`That copy of #${o} isn't in the library any more`);
   const m = loc.category === 'Pool' ? loc.target.match(/^(\d+)(?: - |$)/) : null;
   /** @type {SaveDest} */
   const dest = { mode: 'folder', category: loc.category, name: loc.target, ...(m ? { poolId: Number(m[1]) } : {}) };
-  const sum = await savePosts([n], dest, () => { /* summary below */ }, { allowRemoved: true });
+  const sum = await savePosts([n], dest, () => { /* summary below */ }, { allowRemoved: true, copyAnyway: true });
   if (!sum.saved && !sum.already) throw new Error(`Couldn't save #${n}; the old post was kept`);
-  const { bytes } = await trashLoose(recs);
-  record.addRemoved([{ id: o, md5: loc.md5, reason: `replaced by #${n}` }]);
+  const { bytes, failed } = await trashLoose([loc]);
+  if (failed.length) throw new Error(`#${n} was saved, but #${o} couldn't be moved to the trash: ${failed[0].message}`);
+  const others = allRecs.filter((r) => r.id === o).map((r) => `${r.category}/${r.target}${r.zip ? ' (in an archive)' : ''}`);
+  if (!others.length) record.addRemoved([{ id: o, md5: loc.md5, reason: `replaced by #${n}` }]);
   await scan();
-  return { saved: true, bytes };
+  return { folder: `${loc.category}/${loc.target}`, bytes, others };
 }
 
-module.exports = { removePosts, removeCopies, duplicates, betterJob, replace, folderPool, cleanLeftovers, scan, listTargets, lookupId, lookupMd5, savedIds, savePosts, saveJob, libraryPosts, scanFolder };
+module.exports = { count, copiesOf, removePosts, removeCopies, duplicates, betterJob, replace, folderPool, cleanLeftovers, scan, listTargets, lookupId, lookupMd5, savedIds, savePosts, saveJob, libraryPosts, scanFolder };

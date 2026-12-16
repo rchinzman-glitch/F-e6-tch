@@ -26,8 +26,20 @@ const gate = new Semaphore(3);
 // Archived posts are unpacked by 7-Zip / djxl processes: at most two at a time, and
 // one unpack per entry however many requests ask for it.
 const unpackGate = new Semaphore(2);
-/** @type {Map<string, Promise<string>>} */
+/** @type {Map<string, { p: Promise<string>, keep: boolean }>} keep: someone besides the Reader asked */
 const unpacking = new Map();
+/**
+ * The pages the Reader wants now (post ids), or null when it's closed. Chromium doesn't
+ * abort a protocol request when an image loses its src, so the Reader says what it still
+ * wants instead, and a Reader-only unpack still waiting for its turn is dropped if the
+ * reader has moved on.
+ * @type {Set<number> | null}
+ */
+let readerWanted = null;
+/** Bumped on every update, so a request only counts as left behind by a newer list. */
+let wantedGen = 0;
+/** @param {number[] | null} ids */
+function setReaderWanted(ids) { readerWanted = Array.isArray(ids) ? new Set(ids.filter(Number.isInteger)) : null; wantedGen++; }
 /** @type {Map<string, Promise<string>>} url -> the cached file it is being fetched into */
 const pending = new Map();
 
@@ -117,29 +129,30 @@ async function fetchToCache(url) {
 
 /**
  * Unpacks an archived post into the media cache (streamed to disk; .jxl entries are
- * rebuilt into the original JPEG file to file).
+ * rebuilt into the original JPEG file to file). Everyone else (the grid, the viewer,
+ * Tidy up) waits their turn; nothing is turned away.
  * @param {string} zip
  * @param {string} entry
+ * @param {number | null} readerId  set when the Reader asks, for that page's post id
  * @returns {Promise<string>} the cached file
  */
-const MAX_UNPACK_WAITERS = 6;
-
-/**
- * @param {string} zip
- * @param {string} entry
- * @param {AbortSignal} [signal]  the request; a page skipped past is not unpacked
- */
-async function unpack(zip, entry, signal) {
+async function unpack(zip, entry, readerId = null) {
   const key = `archive:${zip}|${entry}`;
   const hit = await cache.freshMedia(key);
   if (hit) return hit.file;
   const running = unpacking.get(key);
-  if (running) return running;
-  if (unpackGate.waiters.length >= MAX_UNPACK_WAITERS) throw new HttpError('busy unpacking other pages; try again', 503);
-  const p = (async () => {
+  if (running) {
+    if (readerId === null) running.keep = true;
+    return running.p;
+  }
+  const job = { p: /** @type {Promise<string>} */ (/** @type {unknown} */ (null)), keep: readerId === null };
+  // The list may reach main just after the request; only a list sent later can drop it.
+  const askedAt = wantedGen;
+  job.p = (async () => {
     await unpackGate.acquire();
     try {
-      if (signal?.aborted) throw new HttpError('no longer wanted', 499);
+      // Only when nobody but the Reader asked, and it has moved on.
+      if (!job.keep && readerId !== null && wantedGen > askedAt + 1 && (!readerWanted || !readerWanted.has(readerId))) throw new HttpError('no longer wanted', 499);
       return await cache.writeMedia(key, async (tmp) => {
         if (!/\.jxl$/i.test(entry)) return extractEntry(zip, entry, tmp);
         // djxl picks its output format from the extension, so decode to .jpg, then move.
@@ -155,8 +168,8 @@ async function unpack(zip, entry, signal) {
       });
     } finally { unpackGate.release(); }
   })();
-  unpacking.set(key, p);
-  try { return await p; } finally { unpacking.delete(key); }
+  unpacking.set(key, job);
+  try { return await job.p; } finally { unpacking.delete(key); }
 }
 
 /** @param {string} p */
@@ -169,16 +182,17 @@ function md5FromCdnPath(p) {
  * Serves a post from the offline library, or null when its file is gone.
  * @param {LibraryRecord} rec
  * @param {Request} req
+ * @param {number | null} [readerId]
  * @returns {Promise<Response | null>}
  */
-async function serveSaved(rec, req) {
+async function serveSaved(rec, req, readerId = null) {
   if (rec.file) {
     try { return await serveFile(rec.file, req); } catch { /* moved or removed */ }
   }
   if (rec.zip && rec.entry) {
     // Unpacked once into the media cache (24 h like everything else there), then served
     // from that file, so video seeking (Range) works and repeat requests cost nothing.
-    const file = await unpack(rec.zip, rec.entry, req.signal);
+    const file = await unpack(rec.zip, rec.entry, readerId);
     return serveFile(file, req, mimeOf(rec.ext));
   }
   return null;
@@ -193,8 +207,9 @@ async function handle(req) {
   try {
     const u = new URL(req.url);
     if (u.host === 'post') {
-      const rec = library.lookupId(Number(u.pathname.slice(1)));
-      const r = rec && await serveSaved(rec, req);
+      const id = Number(u.pathname.slice(1));
+      const rec = library.lookupId(id);
+      const r = rec && await serveSaved(rec, req, u.searchParams.get('r') === '1' ? id : null);
       return r || new Response('not saved', { status: 404 });
     }
     if (u.host === 'pick') {
@@ -241,4 +256,4 @@ function install() {
   protocol.handle('e6media', handle);
 }
 
-module.exports = { registerScheme, install, registerPick, pickedFile };
+module.exports = { registerScheme, install, registerPick, pickedFile, setReaderWanted };

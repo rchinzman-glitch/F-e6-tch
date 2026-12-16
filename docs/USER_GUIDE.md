@@ -140,13 +140,13 @@ Saves, auto-saves from Following and Compact run as jobs. **Jobs (n)** at the ri
 
 ### Removing posts
 
-To get rid of saved posts, select them and click **Remove** (next to Save selected), or use **Remove from library** in the viewer. After you confirm, every saved copy goes to the system trash (Recycle Bin), the post comes out of its folder's `_posts.json` (the old one is kept as `_posts.json.bak`), and the app remembers that you removed it:
+To get rid of saved posts, select them and click **Remove** (next to Save selected), or use **Remove from library** in the viewer. After you confirm, every saved copy goes to the system trash (Recycle Bin), the post comes out of its folder's `_posts.json` (the last three versions are kept as `_posts.json.bak`, `.bak2` and `.bak3`), and the app remembers that you removed it:
 
 - Following's auto-save never saves it again, and neither does Get-E6.
 - Saving it by hand asks first: the Save dialog shows "N of these were removed before. Save them anyway", unticked.
 - In the grid it carries a faint **removed** badge.
 
-Copies inside compacted archives are never changed. A post that is also in an archive stays saved there.
+Copies inside compacted archives are never changed. A post that is also in an archive stays saved there; one that's only in an archive is just marked removed. A drive with no Recycle Bin (such as a network drive) is left alone, and the app says so: nothing is ever deleted for good.
 
 **Settings → Saving** decides what happens when you save a post that's already in another folder: **copy it here too** (the default; copied from your disk, no download) or **skip it**.
 
@@ -155,8 +155,8 @@ Copies inside compacted archives are never changed. A post that is also in an ar
 **Library → Tidy up…** has three tabs.
 
 - **Duplicates** (offline) lists posts saved more than once: the same post in several folders, or the same file under different post ids. Each group shows its folders, sizes and the space you'd free. **Keep this one** moves the other loose copies to the trash. **Keep the first in each** does every group at once, keeping the copy in the first of Pool, Artist, Set, Favorites, Tag. You always confirm first, with the file count and size. Copies inside archives get a note and are never touched.
-- **Better versions** asks e621 about everything you've saved when you click **Check**: about one request per 100 posts at the lowest priority, plus one pass for parents and children. Answers are kept for a day, and **Stop** stops after the current batch. It flags posts deleted on e621 ("you may hold the only copy"), and posts whose parent or child has at least 20% more pixels, shown side by side. **Replace** saves the better one into the same folder (checked against its MD5), then moves the old file to the trash. **Keep both** opens the other post so you can save it too, and **Ignore** stops suggesting it. Replace is off for posts inside archives.
-- **Removed** lists the posts you removed, newest first. **Un-remove** lets one be saved again (its old file stays in the system trash; restore it from there if you want it back).
+- **Better versions** asks e621 about everything you've saved when you click **Check**: about one request per 100 posts at the lowest priority, plus one pass for parents and children. Answers are kept for a day, and **Stop** stops after the current batch. It flags posts deleted on e621 ("you may hold the only copy"), and posts whose parent or child has at least 20% more pixels, shown side by side. **Replace** saves the better one into the folder shown (checked against its MD5, even if Settings say to skip posts saved elsewhere), then moves that copy of the old one to the trash; copies in other folders stay, and the message says where everything is. **Keep both** opens the other post so you can save it too, and **Ignore** stops suggesting it. Replace is off for posts inside archives.
+- **Removed** lists the posts you removed, newest first. **Allow saving again** clears the record for one, so it can be saved again (its old file stays in the system trash; restore it from there if you want it back). The list shows the newest 1000. Better versions keeps its last result while the app is open.
 
 ## Following
 
@@ -328,7 +328,7 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 | The app | `%LOCALAPPDATA%\Programs\F-e6-tch` (or `e6 desktop` if you upgraded from 0.1.0) |
 | Settings (API key encrypted) | `%APPDATA%\F-e6-tch\settings.json` |
 | Cache (24 h max) | `%APPDATA%\F-e6-tch\cache` |
-| Saved and removed record | `%APPDATA%\F-e6-tch\record.json` (Get-E6 reads it to skip removed posts) |
+| Saved and removed record | `%APPDATA%\F-e6-tch\record.json` (Get-E6 reads it to skip removed posts; one that can't be read is kept as `record.json.bad-<time>`) |
 | Saved posts | the folders in Settings |
 
 ## Questions

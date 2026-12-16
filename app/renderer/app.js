@@ -834,10 +834,19 @@ function setupStatus() {
     const paused = s.pausedUntil > Date.now();
     $('#stApi').textContent = paused ? 'e621 asked us to slow down, waiting…' : s.queued ? `e621: ${s.queued} request${s.queued === 1 ? '' : 's'} waiting` : s.busy ? 'e621: loading' : 'e621: idle';
   });
-  e6.library.onChanged(async () => { await refreshLibraryCount(); });
+  e6.library.onChanged(async (r) => {
+    await refreshLibraryCount(r);
+    recordProblem();
+  });
+  recordProblem();
 }
-async function refreshLibraryCount() {
-  try { const r = await e6.library.scan(); $('#stLib').textContent = `Library: ${r.count} saved`; } catch { /* the count updates on the next scan */ }
+/** Once: the removed list couldn't be read at start. */
+function recordProblem() {
+  e6.record.problem().then((m) => { if (m) toast(m, 'err', 15000); }).catch(() => { /* nothing to show */ });
+}
+/** @param {{ count: number }} [known]  the count main just sent; otherwise scanned */
+async function refreshLibraryCount(known) {
+  try { const r = known || await e6.library.scan(); $('#stLib').textContent = `Library: ${r.count} saved`; } catch { /* the count updates on the next scan */ }
   await markSaved(S.posts, { fresh: true }); repaint();
 }
 function setUserStatus() {

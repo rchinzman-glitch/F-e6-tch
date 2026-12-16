@@ -33,6 +33,7 @@ const Reader = (() => {
   let saveTimer;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let settleTimer;
+  let lastWanted = '';  // the pages last told to main (readerWanted)
   /** Counts opens, so an open that finishes after another began (or after Close) gives up. */
   let openGen = 0;
   // Pages near the current one start loading only once it has stayed current this long,
@@ -60,9 +61,17 @@ const Reader = (() => {
     return [i, i + 1, i + 2, i - 1].filter(isImagePage);
   }
 
+  /** Saved pages: main drops unpacking one the Reader has moved on from. */
+  function tellWanted() {
+    const local = wanted().map((i) => pageAt(i)).filter((p) => p && p.local).map((p) => /** @type {Post} */ (p).id);
+    const key = local.join();
+    if (key !== lastWanted) { lastWanted = key; e6.media.readerWanted(local).catch(() => { /* only an optimisation */ }); }
+  }
+
   function pump() {
     if (!R) return;
     const want = wanted();
+    tellWanted();
     // Drop loads no longer wanted (unfinished) or far away (finished).
     for (const [i, L] of R.loads) {
       const far = i < R.idx - KEEP_BEHIND || i > R.idx + KEEP_AHEAD;
@@ -99,7 +108,9 @@ const Reader = (() => {
     img.addEventListener('load', () => end(false));
     img.addEventListener('error', () => end(true));
     st.loads.set(i, L);
-    img.src = /** @type {string} */ (fullOf(p));
+    // ?r=1: asked for by the Reader, so main can drop it once the Reader moves on.
+    if (p.local) tellWanted();
+    img.src = /** @type {string} */ (fullOf(p)) + (p.local ? '?r=1' : '');
     place(i);
   }
 
@@ -422,6 +433,8 @@ const Reader = (() => {
       if (R.followId && R.seenNew.size) e6.follows.seen(R.followId, [...R.seenNew]).catch(() => { /* marked next time */ });
     }
     R = null;
+    lastWanted = '';
+    e6.media.readerWanted(null).catch(() => { /* only an optimisation */ });
   }
 
   /** @param {ReaderFit} [fit] */

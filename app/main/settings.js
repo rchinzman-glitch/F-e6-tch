@@ -46,6 +46,8 @@ function defaults() {
     follows: [],               // see normalizeFollow; changed only through main/follows.js
     shortcuts: {},             // action id -> keys, only where the user changed them
     readerProgress: [],        // where each pool was left in the Reader; through setReaderProgress
+    presets: [],               // saved searches: { name, state }, in the user's order
+    searchHistory: [],         // the last 50 searches: { state, at }, newest first
     followCheckHours: 4,
     savedElsewhere: 'copy',     // a post saved in another folder: 'copy' it here too, or 'skip' it
   };
@@ -112,7 +114,80 @@ function normalize(s) {
     follows: normalizeFollows(s.follows),
     shortcuts: normalizeShortcuts(s.shortcuts),
     readerProgress: normalizeReaderProgress(s.readerProgress),
+    presets: normalizePresets(s.presets),
+    searchHistory: normalizeHistory(s.searchHistory),
   };
+}
+
+// ---------- saved searches and history ----------
+
+const MAX_PRESETS = 200;
+const MAX_HISTORY = 50;
+const LOOKUP_KINDS = new Set(['pool', 'set', 'fav', 'library', 'post']);
+const GROUPS = new Set(['pool', 'artist', 'character', 'copyright', 'species', 'rating']);
+// A tag as the app sends it: printable, no spaces, not starting with - or ~ (those are states).
+// eslint-disable-next-line no-control-regex -- control characters are exactly what it refuses
+const TAG_RE = /^[^\s\x00-\x1f\-~][^\s\x00-\x1f]{0,199}$/;
+
+/** @param {unknown} v @param {number} max @returns {string[]} */
+const tagList = (v, max = 40) => (Array.isArray(v) ? [...new Set(v.filter((t) => typeof t === 'string' && TAG_RE.test(t)).map((t) => t.toLowerCase()))].slice(0, max) : []);
+
+/**
+ * @param {unknown} v
+ * @returns {SearchState | null}
+ */
+function normalizeSearchState(v) {
+  if (!v || typeof v !== 'object') return null;
+  const o = /** @type {Record<string, unknown>} */ (v);
+  /** @type {SearchLookup | null} */
+  let lookup = null;
+  const l = /** @type {Record<string, unknown> | null} */ (o.lookup && typeof o.lookup === 'object' ? o.lookup : null);
+  if (l && typeof l.kind === 'string' && LOOKUP_KINDS.has(l.kind) && typeof l.value === 'string' && l.value.length > 0 && l.value.length <= 300) {
+    lookup = { kind: /** @type {SearchLookup['kind']} */ (l.kind), value: l.value, ...(typeof l.name === 'string' ? { name: l.name.slice(0, 200) } : {}) };
+  }
+  const ratings = Array.isArray(o.ratings) ? [...new Set(o.ratings.filter((r) => r === 's' || r === 'q' || r === 'e'))] : ['s', 'q', 'e'];
+  return {
+    lookup,
+    on: tagList(o.on), exclude: tagList(o.exclude), any: tagList(o.any),
+    ratings: /** @type {Rating[]} */ (ratings.length ? ratings : ['s', 'q', 'e']),
+    order: typeof o.order === 'string' && /^order:[a-z_]{1,40}$/.test(o.order) ? o.order : null,
+    groupBy: typeof o.groupBy === 'string' && GROUPS.has(o.groupBy) ? o.groupBy : null,
+  };
+}
+
+/** @param {unknown} v @returns {SearchPreset[]} */
+function normalizePresets(v) {
+  /** @type {SearchPreset[]} */
+  const out = [];
+  const names = new Set();
+  for (const x of Array.isArray(v) ? v : []) {
+    if (out.length >= MAX_PRESETS) break;
+    const o = /** @type {Record<string, unknown>} */ (x && typeof x === 'object' ? x : {});
+    const name = typeof o.name === 'string' ? o.name.replace(/\s+/g, ' ').trim() : '';
+    const state = normalizeSearchState(o.state);
+    if (!name || name.length > 60 || names.has(name.toLowerCase()) || !state) continue;
+    names.add(name.toLowerCase());
+    out.push({ name, state });
+  }
+  return out;
+}
+
+/** @param {unknown} v @returns {SearchHistoryEntry[]} */
+function normalizeHistory(v) {
+  /** @type {SearchHistoryEntry[]} */
+  const out = [];
+  const seen = new Set();
+  for (const x of Array.isArray(v) ? v : []) {
+    if (out.length >= MAX_HISTORY) break;
+    const o = /** @type {Record<string, unknown>} */ (x && typeof x === 'object' ? x : {});
+    const state = normalizeSearchState(o.state);
+    if (!state) continue;
+    const key = JSON.stringify(state);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ state, at: Number.isFinite(o.at) && Number(o.at) > 0 ? Math.round(Number(o.at)) : Date.now() });
+  }
+  return out;
 }
 
 // ---------- Reader: where each pool was left ----------
@@ -406,6 +481,8 @@ function clean(patch) {
     // Follows and Reader progress change only through their own calls.
     if (!Object.hasOwn(base, k) || v === undefined || k === 'follows' || k === 'readerProgress') continue;
     if (k === 'shortcuts') { out.shortcuts = normalizeShortcuts(v); continue; }
+    if (k === 'presets') { out.presets = normalizePresets(v); continue; }
+    if (k === 'searchHistory') { out.searchHistory = normalizeHistory(v); continue; }
     const want = base[k];
     if (typeof want === 'object' && want !== null) {
       if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
@@ -471,4 +548,4 @@ function update(rawPatch) {
   return next;
 }
 
-module.exports = { load, get, update, forUi, keyStorage, CATEGORIES, defaults, normalizeFollow, setFollows, flush, stripOrder, MAX_FOLLOWS, setReaderProgress, readerProgress };
+module.exports = { load, get, update, forUi, keyStorage, CATEGORIES, defaults, normalizeFollow, setFollows, flush, stripOrder, MAX_FOLLOWS, setReaderProgress, readerProgress, normalizePresets, normalizeSearchState };

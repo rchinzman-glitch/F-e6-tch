@@ -111,7 +111,28 @@ interface Settings {
   shortcuts: Record<string, string[]>;
   /** Where each pool was left in the Reader, newest first (at most 500). */
   readerProgress: ReaderProgress[];
+  /** Saved searches, in the user's order (at most 200). */
+  presets: SearchPreset[];
+  /** The last 50 searches, newest first. */
+  searchHistory: SearchHistoryEntry[];
 }
+
+/** Where a search starts: a pool, set, favorites, a library folder (category/name) or a post. */
+interface SearchLookup { kind: 'pool' | 'set' | 'fav' | 'library' | 'post'; value: string; name?: string }
+
+/** Everything that makes a search: saved as a preset, kept in history, undone. */
+interface SearchState {
+  lookup: SearchLookup | null;
+  on: string[];
+  exclude: string[];
+  /** "Any of these" (OR) tags. */
+  any: string[];
+  ratings: Rating[];
+  order: string | null;
+  groupBy: string | null;
+}
+interface SearchPreset { name: string; state: SearchState }
+interface SearchHistoryEntry { state: SearchState; at: number }
 
 type ReaderFit = 'page' | 'width' | 'scroll';
 
@@ -218,7 +239,7 @@ interface LibraryRecord {
 
 interface RecordSaved { md5: string | null; folders: string[] }
 interface RecordRemoved { md5: string | null; at: number; reason: string }
-interface RecordFile { saved: Record<string, RecordSaved>; removed: Record<string, RecordRemoved>; ignored: Record<string, number> }
+interface RecordFile { saved: Record<string, RecordSaved>; removed: Record<string, RecordRemoved>; ignored: Array<[number, number]> }
 interface RemovedEntry extends RecordRemoved { id: number }
 interface RemoveResult { removed: number; files: number; bytes: number; archived: number; failed: Array<{ id: number; message: string }> }
 
@@ -230,13 +251,17 @@ interface BetterItem {
   kind: 'better' | 'deleted';
   id: number;
   folder: string;
+  /** The loose copy Replace changes; null when the only copy is in an archive. */
+  file: string | null;
   archived: boolean;
   /** The saved post as e621 has it now. */
   post: Post;
   better?: Post;
   reason: string;
 }
-interface BetterReport { items: BetterItem[]; checked: number; total: number; requests: number; stopped?: string }
+interface BetterReport { items: BetterItem[]; checked: number; total: number; requests: number; stopped?: string; at: number }
+/** folder: where the better post was saved; others: copies of the old post that were kept. */
+interface ReplaceResult { folder: string; bytes: number; others: string[] }
 
 interface LibraryFilter {
   tags?: string[];

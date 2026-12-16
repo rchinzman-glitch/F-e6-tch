@@ -2,7 +2,7 @@
 const path = require('path');
 const fsp = require('fs').promises;
 const { fileURLToPath } = require('url');
-const { md5File, errorMessage } = require('./util');
+const { md5File, errorMessage, writeJsonAtomic } = require('./util');
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session } = require('electron');
 
 const settings = require('./settings');
@@ -190,12 +190,14 @@ function registerIpc() {
   handle('library:saved', (ids) => library.savedIds(ids));
   handle('library:posts', (filter) => library.libraryPosts(filter));
   handle('library:targets', () => library.listTargets());
+  handle('media:readerWanted', (ids) => { media.setReaderWanted(Array.isArray(ids) ? ids.slice(0, 20) : null); });
   handle('library:folderPool', (t) => library.folderPool(t));
   handle('reader:progress', (poolId) => settings.readerProgress(poolId));
   handle('reader:setProgress', (entry) => settings.setReaderProgress(entry));
   ipcMain.on('reader:setProgressSync', (e, entry) => {
-    try { settings.setReaderProgress(entry); settings.flush(); } catch { /* best effort on quit */ }
     e.returnValue = null;
+    if (!trustedSender(e)) return;
+    try { settings.setReaderProgress(entry); settings.flush(); } catch { /* best effort on quit */ }
   });
   // A save from the window runs as a job; its progress events carry the window's ref so
   // the save dialog can follow just its own save.
@@ -208,15 +210,39 @@ function registerIpc() {
   });
   // Removing posts and Tidy up. Each change rescans and tells the window.
   /** @template T @param {Promise<T>} p @returns {Promise<T>} */
-  const thenChanged = (p) => p.then((v) => { library.scan().then((r) => send('library:changed', r)).catch(() => { /* next scan */ }); return v; });
+  // These rescan as they finish, so the window gets the count without another scan.
+  const thenChanged = (p) => p.then((v) => { send('library:changed', library.count()); return v; });
+  handle('library:copiesOf', (ids) => library.copiesOf(ids));
   handle('library:remove', (ids) => thenChanged(library.removePosts(ids)));
   handle('record:removedOf', (ids) => record.removedOf(ids));
-  handle('record:list', () => record.listRemoved());
+  handle('record:list', () => ({ items: record.listRemoved(1000), total: record.removedCount() }));
+  handle('record:problem', () => record.takeProblem());
   handle('record:unremove', (ids) => record.unremove(ids));
   handle('tidy:duplicates', () => library.duplicates());
+  // A JSON file the user picks: written (export) or read (import, at most 50 MB).
+  handle('file:saveJson', async (defaultName, data) => {
+    const win = BrowserWindow.getFocusedWindow();
+    const name = typeof defaultName === 'string' ? defaultName.replace(/[\\/:*?"<>|]/g, '_').slice(0, 120) : 'export.json';
+    const opts = { defaultPath: path.join(app.getPath('documents'), name), filters: [{ name: 'JSON', extensions: ['json'] }] };
+    const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+    if (r.canceled || !r.filePath) return null;
+    await writeJsonAtomic(r.filePath, data);
+    return r.filePath;
+  });
+  handle('file:openJson', async () => {
+    const win = BrowserWindow.getFocusedWindow();
+    /** @type {Electron.OpenDialogOptions} */
+    const opts = { properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] };
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    if (r.canceled || !r.filePaths[0]) return null;
+    const st = await fsp.stat(r.filePaths[0]);
+    if (st.size > 50 * 1024 * 1024) throw new Error('That file is over 50 MB, too big to be an export from this app');
+    try { return JSON.parse(await fsp.readFile(r.filePaths[0], 'utf8')); }
+    catch { throw new Error('That file isn\'t valid JSON'); }
+  });
   handle('tidy:removeCopies', (files) => thenChanged(library.removeCopies(files)));
   handle('tidy:better', () => jobs.submit(library.betterJob()).promise);
-  handle('tidy:replace', (oldId, newId) => thenChanged(library.replace(oldId, newId)));
+  handle('tidy:replace', (oldId, newId, file) => thenChanged(library.replace(oldId, newId, file)));
   handle('tidy:ignore', (id, better) => record.ignore(Number(id), Number(better)));
 
   handle('compact:plan', () => compact.plan());
@@ -311,4 +337,4 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => app.quit());
 // Don't leave 7-Zip running (and holding archives open) after the app is gone.
-app.on('will-quit', () => { follows.stop(); record.flush(); sevenzip.killAll(); });
+app.on('will-quit', () => { follows.stop(); record.flushSync(); sevenzip.killAll(); });

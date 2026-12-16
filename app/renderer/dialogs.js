@@ -178,7 +178,7 @@ const Dialogs = (() => {
     const again = h('label', { class: 'row hidden' }, againBox, '');
     e6.record.removedOf(ids).then((gone) => {
       if (!gone.length) return;
-      again.lastChild && (again.lastChild.textContent = ` ${gone.length === ids.length && gone.length === 1 ? 'You removed this post before. Save it anyway' : `${gone.length} of these were removed before. Save them anyway`} (otherwise they're skipped)`);
+      again.lastChild && (again.lastChild.textContent = ` ${gone.length === ids.length && gone.length === 1 ? 'You removed this post before. Save it anyway' : `${gone.length} of these were removed before. Save them anyway`} (otherwise ${gone.length === 1 ? 'it\'s' : 'they\'re'} skipped)`);
       again.classList.remove('hidden');
     }).catch(() => { /* they're skipped, as by default */ });
     const goBtn = h('button', { class: 'accent' }, `Save ${ids.length} post${ids.length > 1 ? 's' : ''}`);

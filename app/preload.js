@@ -54,6 +54,7 @@ const bridge = {
     folderPool: (t) => call('library:folderPool', t),
     save: (ids, dest, ref, opts) => call('save:run', ids, dest, ref, opts),
     remove: (ids) => call('library:remove', ids),
+    copiesOf: (ids) => call('library:copiesOf', ids),
     onProgress: on('save:progress'),
     onChanged: on('library:changed'),
   },
@@ -82,12 +83,20 @@ const bridge = {
     removedOf: (ids) => call('record:removedOf', ids),
     list: () => call('record:list'),
     unremove: (ids) => call('record:unremove', ids),
+    problem: () => call('record:problem'),
+  },
+  media: {
+    readerWanted: (ids) => call('media:readerWanted', ids),
+  },
+  file: {
+    saveJson: (name, data) => call('file:saveJson', name, data),
+    openJson: () => call('file:openJson'),
   },
   tidy: {
     duplicates: () => call('tidy:duplicates'),
     removeCopies: (files) => call('tidy:removeCopies', files),
     better: () => call('tidy:better'),
-    replace: (oldId, newId) => call('tidy:replace', oldId, newId),
+    replace: (oldId, newId, file) => call('tidy:replace', oldId, newId, file),
     ignore: (id, better) => call('tidy:ignore', id, better),
   },
   reader: {
