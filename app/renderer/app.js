@@ -189,7 +189,19 @@ function reload() {
   renderSidebar();
   updateCounts();
   Follows.refreshStar();
+  refreshReadBtn();
   loadMore();
+}
+
+/** The Read button: for a pool, or a saved pool folder. */
+function refreshReadBtn() {
+  const s = S.source;
+  $('#readBtn').classList.toggle('hidden', !(s.type === 'pool' || (s.type === 'library' && s.target?.category === 'Pool')));
+}
+function readCurrent() {
+  const s = S.source;
+  if (s.type === 'pool') Reader.open({ poolId: s.id, name: s.name });
+  else if (s.type === 'library' && s.target) Reader.open({ target: s.target });
 }
 const reloadSoon = debounce(reload, 450);
 
@@ -403,7 +415,8 @@ function renderGrid() {
       if (k.startsWith('pool:')) {
         const id = Number(k.slice(5));
         title = `Pool #${id}${S.poolNames.has(id) ? ': ' + S.poolNames.get(id) : ''}`;
-        extra = h('button', { onclick: () => setSource({ type: 'pool', id }) }, 'Open pool');
+        extra = h('span', {}, h('button', { onclick: () => setSource({ type: 'pool', id }) }, 'Open pool'),
+          h('button', { title: 'Read the whole pool full-window, a page at a time', onclick: () => Reader.open({ poolId: id, name: S.poolNames.get(id) }) }, 'Read'));
       } else if (!k.startsWith('(') && S.groupBy !== 'rating') {
         title = prettyTag(k);
         extra = h('button', { onclick: () => { setSource({ type: 'latest' }); S.tagStates.set(k, 'on'); reload(); } }, 'Search');
@@ -440,7 +453,8 @@ function onGridClick(e) {
   const c = /** @type {HTMLElement | null} */ (target?.closest('.cell') ?? null);
   if (!c) return;
   const id = Number(c.dataset.id);
-  const order = visiblePosts().map((p) => p.id);
+  // In the order shown (groups included), so a range is what you see between the two.
+  const order = gridCells().map((x) => Number(x.dataset.id));
   if (e.shiftKey && S.anchor !== null) {
     const a = order.indexOf(S.anchor), b = order.indexOf(id);
     if (a >= 0 && b >= 0) for (let i = Math.min(a, b); i <= Math.max(a, b); i++) S.selected.add(order[i]);
@@ -626,7 +640,9 @@ async function renderViewer() {
   if (p.savedIn) kv.push(['Saved in', p.savedIn + (p.compacted ? ' (zip)' : '')]);
   const info = h('div', {}, h('div', { class: 'kv' }, kv.flatMap(([k, v]) => [h('span', {}, k), h('span', {}, v)])));
   if (p.pools.length) {
-    info.append(h('div', { style: { marginTop: '6px' } }, 'Pools: ', ...p.pools.map((id) => h('a', { href: '#', onclick: (/** @type {Event} */ e) => { e.preventDefault(); closeViewer(); setSource({ type: 'pool', id }); } }, `#${id} `))));
+    info.append(h('div', { style: { marginTop: '6px' } }, 'Pools: ', ...p.pools.map((id) => h('span', {},
+      h('a', { href: '#', onclick: (/** @type {Event} */ e) => { e.preventDefault(); closeViewer(); setSource({ type: 'pool', id }); } }, `#${id}`), ' ',
+      h('button', { class: 'mini', title: 'Read this pool full-window, starting at this post', onclick: () => Reader.open({ poolId: id, name: S.poolNames.get(id), startAt: p.id }) }, 'Read pool from here'), ' '))));
   }
   if (p.parentId || p.children.length) {
     /** @type {Array<[string, number]>} */
@@ -705,7 +721,7 @@ function setFocus(c, { extend = false } = {}) {
   S.focusId = id;
   c.scrollIntoView({ block: 'nearest' });
   if (extend) {
-    const order = visiblePosts().map((p) => p.id);
+    const order = gridCells().map((x) => Number(x.dataset.id));
     if (S.anchor === null) S.anchor = prev ?? id;
     const a = order.indexOf(S.anchor), b = order.indexOf(id);
     if (a >= 0 && b >= 0) for (let i = Math.min(a, b); i <= Math.max(a, b); i++) S.selected.add(order[i]);
@@ -739,14 +755,21 @@ function neighbour(c, dir) {
 /** @param {'left' | 'right' | 'up' | 'down'} dir @param {boolean} extend */
 function moveFocus(dir, extend) {
   const cur = focusedCell();
-  if (!cur) { setFocus(gridCells()[0] || null); return; }
+  if (!cur) { setFocus(firstOnScreen()); return; }
   setFocus(neighbour(cur, dir), { extend });
+}
+
+/** The first cell in view, so the first arrow press doesn't jump back to the top. */
+function firstOnScreen() {
+  const top = $('#gridWrap').getBoundingClientRect().top;
+  const cells = gridCells();
+  return cells.find((c) => c.getBoundingClientRect().bottom > top + 4) || cells[0] || null;
 }
 
 /** @param {number} sign 1 for Page Down, -1 for Page Up */
 function pageFocus(sign) {
   let c = focusedCell();
-  if (!c) { setFocus(gridCells()[0] || null); return; }
+  if (!c) { setFocus(firstOnScreen()); return; }
   const wrap = $('#gridWrap').getBoundingClientRect();
   const start = c.getBoundingClientRect().top;
   for (;;) {
@@ -811,6 +834,7 @@ function applySettings(s) {
   S.settings = s;
   S.blRules = Blacklist.parse(s.blacklist);
   setUserStatus();
+  Keys.refreshTooltips();
 }
 
 // ---------- startup ----------
@@ -824,6 +848,8 @@ async function init() {
   setupGridKeys();
   Follows.setup();
   Jobs.setup();
+  Reader.setup();
+  $('#readBtn').addEventListener('click', readCurrent);
 
   $('#grid').addEventListener('click', onGridClick);
   $('#brand').onclick = () => setSource({ type: 'latest' });

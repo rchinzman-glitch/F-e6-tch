@@ -12,6 +12,7 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
 - [Saving posts offline](#saving-posts-offline)
 - [Library](#library)
 - [Following](#following)
+- [Reading a pool](#reading-a-pool)
 - [Browse mode](#browse-mode)
 - [Reverse search](#reverse-search)
 - [Compact](#compact)
@@ -149,6 +150,18 @@ Follow an artist, a search, a pool, a set or someone's favorites to hear about n
 - **Auto-save** (off unless you tick it, per follow) saves new posts as they're found into the matching save folder: Artist\<name>, Pool\<id> - <name> (numbered in reading order), Set\<name>, Favorites\<user> or Tag\<search>. Your blacklist still applies, and so do the ratings ticked under **Settings → Default ratings**. Up to 100 posts per follow are saved each round; the rest stay marked new. Saves show under **Jobs**. Nothing downloads for follows without auto-save.
 - Sets and favorites are compared with the newest 75 posts in them, so a post added far down the list (an old post favorited, say) isn't spotted.
 
+## Reading a pool
+
+Pools (comics and series) have a **Read** button: in the Pool lookup, next to a pool's section when you group by Pool, on the toolbar while a pool is open, and next to saved pool folders in Library. In the viewer, **Read pool from here** starts at the post you're looking at.
+
+The Reader fills the window with one page at a time. Turn pages with **←** and **→**, **Space** and **Page Down** (Shift+Space and Page Up go back), the mouse wheel, or a click on the right or left half of the page. The bar at the top shows the pool's name, the page number and a slider to jump anywhere; it hides after 2 seconds and comes back when you move the mouse. **Esc** goes back to the grid.
+
+- **Fit page** shows the whole page; **Fit width** fills the width and scrolls down a tall page; **Scroll** puts every page in one long strip. **M** switches between them.
+- **Right to left** (or **R**) is for manga-style pools: → and the left half then go forward. Each pool remembers its direction and fit.
+- Videos play on their page. Pages your blacklist hides show blurred, with **Show anyway**.
+- The app remembers where you stopped in each pool (the last 500). Opening it again offers **Continue from page X** or **Start over**. If you follow the pool, it opens at the first new page instead, and the pages you read stop counting as new.
+- Online, the current page loads first, then the next two and the one before, never more than 3 at once. A saved pool folder reads from your disk with no internet, compacted ones included. If e621 can't be reached, a pool you've saved opens from the saved copy.
+
 ## Browse mode
 
 Browse mode starts from a post or a few tags, then wanders outward. It shows posts that match any tag in its **tag mix** (not all of them), and every so often adds one related tag. Tags you switched on in the sidebar are set aside while it runs.
@@ -206,7 +219,7 @@ If you upgraded from 0.1.0, the app folder is still `e6 desktop` in place of `F-
 
 Press **?** for the list of shortcuts. In the grid, the arrow keys move a yellow focus ring, **Enter** opens the post, **Space** selects it, **Shift** with the arrows selects a range, and **S** saves. Shortcuts don't work while you're typing in a box.
 
-To change one, open **Settings → Shortcuts**, click **Change** and press the new key or combination (Esc cancels). A key can only do one thing in each place: if it's taken, change or reset the other one first. **Reset** puts one back, **Reset all shortcuts** puts them all back.
+To change one, open **Settings → Shortcuts**, click **Change** and press the new key or combination. It replaces the action's keys; Esc, Tab or a click elsewhere cancels. Letters from other keyboard layouts (Ä, Ф) can't be used; letters A to Z, digits, symbols, F-keys and arrows can. A key can only do one thing in each place: if it's taken, the message offers **Use it here instead**, which moves it over. **Remove** leaves an action with no key, **Reset** puts its default back, and **Reset all shortcuts** puts them all back. Shortcut changes save as you make them, so Settings' Cancel doesn't undo them.
 
 <!-- shortcuts -->
 
@@ -247,6 +260,20 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 | <kbd>←</kbd> or <kbd>A</kbd> | Previous post |
 | <kbd>Space</kbd> | Select or unselect this post |
 | <kbd>Esc</kbd> | Close the viewer |
+
+**Reader**
+
+| Keys | Does |
+|---|---|
+| <kbd>→</kbd> | Page to the right (next page, or the one before right to left) |
+| <kbd>←</kbd> | Page to the left |
+| <kbd>Space</kbd> or <kbd>Page Down</kbd> | Down a screen, then the next page |
+| <kbd>Shift+Space</kbd> or <kbd>Page Up</kbd> | Up a screen, then the page before |
+| <kbd>Home</kbd> | First page |
+| <kbd>End</kbd> | Last page |
+| <kbd>M</kbd> | Fit page, fit width, or scroll |
+| <kbd>R</kbd> | Reading direction |
+| <kbd>Esc</kbd> | Close the Reader |
 
 <!-- /shortcuts -->
 

@@ -107,14 +107,31 @@ interface Settings {
   followCheckHours: number;
   /** Keyboard shortcuts the user changed: action id -> keys (renderer/shortcuts.js has the defaults). */
   shortcuts: Record<string, string[]>;
+  /** Where each pool was left in the Reader, newest first (at most 500). */
+  readerProgress: ReaderProgress[];
 }
+
+type ReaderFit = 'page' | 'width' | 'scroll';
+
+interface ReaderProgress {
+  poolId: number;
+  /** Page index, from 0. */
+  page: number;
+  total: number;
+  updatedAt: number;
+  rtl: boolean;
+  fitMode: ReaderFit;
+}
+
+/** A saved pool folder's posts in reading order, and the pool it holds (if known). */
+interface FolderPool { poolId: number | null; name: string; posts: Post[] }
 
 /** Settings as the window sees them: the API key never leaves the main process, and
  *  follows come through e6.follows. */
-type UiSettings = Omit<Settings, 'apiKey' | 'follows'> & { apiKey: ''; hasApiKey: boolean };
+type UiSettings = Omit<Settings, 'apiKey' | 'follows' | 'readerProgress'> & { apiKey: ''; hasApiKey: boolean };
 
 /** A change from the window. A blank apiKey keeps the saved key; removeApiKey clears it. */
-interface SettingsPatch extends Partial<Omit<Settings, 'saveRoots' | 'browse' | 'defaultRatings' | 'firstRun' | 'keyReentry' | 'follows'>> {
+interface SettingsPatch extends Partial<Omit<Settings, 'saveRoots' | 'browse' | 'defaultRatings' | 'firstRun' | 'keyReentry' | 'follows' | 'readerProgress'>> {
   saveRoots?: Record<string, string>;
   browse?: Partial<BrowseConfig>;
   defaultRatings?: Partial<Record<Rating, boolean>>;
@@ -341,4 +358,17 @@ interface JobInfo {
   /** Why the whole job failed, if it did. */
   error: string;
   canRetry: boolean;
+}
+
+type ShortcutContext = 'global' | 'grid' | 'viewer' | 'reader' | 'slideshow';
+
+/** One keyboard shortcut (renderer/shortcuts.js). */
+interface ShortcutDef {
+  id: string;
+  label: string;
+  /** Default keys, as combos like Ctrl+Shift+Z, ArrowLeft, Space, ?. */
+  keys: string[];
+  contexts: ShortcutContext[];
+  /** Also works while typing in a box or with a dialog open (panic lock). */
+  inField?: boolean;
 }

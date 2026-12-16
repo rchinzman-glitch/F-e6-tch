@@ -31,7 +31,24 @@ const SHORTCUTS = [
   { id: 'viewer.prev', label: 'Previous post', keys: ['ArrowLeft', 'A'], contexts: ['viewer'] },
   { id: 'viewer.select', label: 'Select or unselect this post', keys: ['Space'], contexts: ['viewer'] },
   { id: 'viewer.close', label: 'Close the viewer', keys: ['Escape'], contexts: ['viewer'] },
+
+  { id: 'reader.right', label: 'Page to the right (next page, or the one before right to left)', keys: ['ArrowRight'], contexts: ['reader'] },
+  { id: 'reader.left', label: 'Page to the left', keys: ['ArrowLeft'], contexts: ['reader'] },
+  { id: 'reader.next', label: 'Down a screen, then the next page', keys: ['Space', 'PageDown'], contexts: ['reader'] },
+  { id: 'reader.prev', label: 'Up a screen, then the page before', keys: ['Shift+Space', 'PageUp'], contexts: ['reader'] },
+  { id: 'reader.first', label: 'First page', keys: ['Home'], contexts: ['reader'] },
+  { id: 'reader.last', label: 'Last page', keys: ['End'], contexts: ['reader'] },
+  { id: 'reader.fit', label: 'Fit page, fit width, or scroll', keys: ['M'], contexts: ['reader'] },
+  { id: 'reader.rtl', label: 'Reading direction', keys: ['R'], contexts: ['reader'] },
+  { id: 'reader.close', label: 'Close the Reader', keys: ['Escape'], contexts: ['reader'] },
 ];
+
+/** @type {Record<ShortcutContext, string>} */
+const CONTEXT_NAMES = { global: 'Everywhere', grid: 'Post grid', viewer: 'Viewer', reader: 'Reader', slideshow: 'Slideshow' };
+
+// A key combo as stored: Ctrl+, Alt+, Shift+ (in that order), then one key: a letter or
+// digit, a symbol, F1-F24 or a named key. Keys outside this (other layouts' letters) can't be used.
+const COMBO_RE = /^(Ctrl\+)?(Alt\+)?(Shift\+)?([A-Z0-9]|[!-/:-@[-`{-~]|F([1-9]|1[0-9]|2[0-4])|Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown|Enter|Escape|Space|Backspace|Delete|Insert)$/;
 
 /** The names keys are shown with. */
 const KEY_NAMES = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc', PageUp: 'Page Up', PageDown: 'Page Down' };
@@ -42,4 +59,4 @@ function keyLabel(combo) {
 }
 
 /* global module -- defined only when the docs script requires this file */
-if (typeof module === 'object' && module) module.exports = { SHORTCUTS, keyLabel };
+if (typeof module === 'object' && module) module.exports = { SHORTCUTS, CONTEXT_NAMES, COMBO_RE, keyLabel };

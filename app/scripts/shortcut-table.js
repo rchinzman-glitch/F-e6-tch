@@ -3,12 +3,10 @@
 // between the <!-- shortcuts --> and <!-- /shortcuts --> markers. npm run docs:shortcuts
 const fs = require('fs');
 const path = require('path');
-const { SHORTCUTS, keyLabel } = require('../renderer/shortcuts.js');
-
-const NAMES = { global: 'Everywhere', grid: 'Post grid', viewer: 'Viewer', reader: 'Reader', slideshow: 'Slideshow' };
+const { SHORTCUTS, CONTEXT_NAMES, keyLabel } = require('../renderer/shortcuts.js');
 const guide = path.join(__dirname, '..', '..', 'docs', 'USER_GUIDE.md');
 const lines = [];
-for (const [ctx, name] of Object.entries(NAMES)) {
+for (const [ctx, name] of Object.entries(CONTEXT_NAMES)) {
   const defs = SHORTCUTS.filter((d) => d.contexts.includes(ctx));
   if (!defs.length) continue;
   lines.push('', `**${name}**`, '', '| Keys | Does |', '|---|---|');

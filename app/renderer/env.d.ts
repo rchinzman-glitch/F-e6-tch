@@ -46,22 +46,11 @@ interface AppState {
 /** Only defined when main/ loads blacklist.js through require. */
 declare var module: { exports: unknown } | undefined;
 
-type ShortcutContext = 'global' | 'grid' | 'viewer' | 'reader' | 'slideshow';
-
-/** One keyboard shortcut (renderer/shortcuts.js). */
-interface ShortcutDef {
-  id: string;
-  label: string;
-  /** Default keys, as combos like Ctrl+Shift+Z, ArrowLeft, Space, ?. */
-  keys: string[];
-  contexts: ShortcutContext[];
-  /** Also works while typing in a box or with a dialog open (panic lock). */
-  inField?: boolean;
-}
-
 /** renderer/shortcuts.js, loaded as a plain script (it also exports itself for the docs script). */
 declare const SHORTCUTS: ShortcutDef[];
 declare function keyLabel(combo: string): string;
+declare const CONTEXT_NAMES: Record<ShortcutContext, string>;
+declare const COMBO_RE: RegExp;
 
 /** renderer/blacklist.js, loaded as a plain script (it also exports itself for main/). */
 declare const Blacklist: {

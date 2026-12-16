@@ -403,7 +403,8 @@ async function cleanLeftovers() {
       let names;
       try { names = await fsp.readdir(t.folder); } catch { return; }
       for (const f of names) {
-        if (!/\.part$/i.test(f) && !/^archive-\d+\.(7z|zip)\.list$/i.test(f)) continue;
+        // Saves write <id>.<ext>.part or <nnn>_<id>.<ext>.part; Compact writes archive-NNN.(7z|zip).part and .list.
+        if (!/^(\d+_)?\d+\.[a-z0-9]{1,8}\.part$/i.test(f) && !/^archive-\d+\.(7z|zip)\.(part|list)$/i.test(f)) continue;
         try { await fsp.unlink(path.join(t.folder, f)); n++; } catch { /* in use or gone: next start */ }
       }
     });
@@ -411,4 +412,36 @@ async function cleanLeftovers() {
   return n;
 }
 
-module.exports = { cleanLeftovers, scan, listTargets, lookupId, lookupMd5, savedIds, savePosts, saveJob, libraryPosts, scanFolder };
+/**
+ * One saved folder's posts in reading order, for the Reader: the order of _posts.json
+ * (pool folders keep it in pool order), then numbered file names. Offline, archives too.
+ * @param {{ category: string, name: string }} target
+ * @returns {Promise<FolderPool>}
+ */
+async function folderPool(target) {
+  const t = (await listTargets()).find((x) => x.category === target?.category && x.name === target?.name);
+  if (!t) throw new Error('That folder is no longer in the library');
+  /** @type {Map<number, LibraryRecord>} */
+  const idMap = new Map();
+  await scanFolder(t, idMap, new Map(), true);
+  const listed = await readJson(path.join(t.folder, '_posts.json'), []);
+  /** @type {Map<number, number>} */
+  const rank = new Map();
+  if (Array.isArray(listed)) listed.forEach((p, i) => { if (p && p.id && !rank.has(p.id)) rank.set(p.id, i); });
+  /** @param {LibraryRecord} r */
+  const fileRank = (r) => { const m = path.basename(r.file || r.entry || '').match(/^(\d+)_/); return m ? Number(m[1]) : 1e9; };
+  const recs = [...idMap.values()].filter((r) => r.post);
+  recs.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9) || fileRank(a) - fileRank(b) || a.id - b.id);
+  const posts = recs.map((r) => ({ .../** @type {Post} */ (r.post), local: true, savedIn: `${t.category}/${t.name}`, compacted: !r.file }));
+  // The pool: from the folder name (<id> - <name>, as Save and Get-E6 -Pool name them), else
+  // the one pool every post is in.
+  const m = t.name.match(/^(\d+)(?: - (.*))?$/);
+  let poolId = m ? Number(m[1]) : null;
+  if (!poolId && posts.length) {
+    const common = posts[0].pools.filter((id) => posts.every((p) => p.pools.includes(id)));
+    poolId = common.length === 1 ? common[0] : null;
+  }
+  return { poolId, name: m && m[2] ? m[2] : t.name, posts };
+}
+
+module.exports = { folderPool, cleanLeftovers, scan, listTargets, lookupId, lookupMd5, savedIds, savePosts, saveJob, libraryPosts, scanFolder };

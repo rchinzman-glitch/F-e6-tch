@@ -189,6 +189,9 @@ function registerIpc() {
   handle('library:saved', (ids) => library.savedIds(ids));
   handle('library:posts', (filter) => library.libraryPosts(filter));
   handle('library:targets', () => library.listTargets());
+  handle('library:folderPool', (t) => library.folderPool(t));
+  handle('reader:progress', (poolId) => settings.readerProgress(poolId));
+  handle('reader:setProgress', (entry) => settings.setReaderProgress(entry));
   // A save from the window runs as a job; its progress events carry the window's ref so
   // the save dialog can follow just its own save.
   handle('save:run', (ids, dest, ref) => {

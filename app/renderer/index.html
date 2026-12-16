@@ -26,7 +26,7 @@
     <div class="right">
       <button id="followingBtn" title="What you follow, and their new posts">Following <span id="followBadge" class="badge hidden"></span></button>
       <button data-open="compact" title="Pack saved posts into archives to save disk space">Compact</button>
-      <button data-open="settings" title="Account, save folders, blacklist and more">Settings</button>
+      <button data-open="settings" title="Account, save folders, blacklist and more. Press ? for keyboard shortcuts.">Settings</button>
     </div>
   </header>
 
@@ -51,6 +51,7 @@
   <main class="main">
     <div class="toolbar">
       <button id="followBtn" class="follow" disabled>☆ Follow</button>
+      <button id="readBtn" class="hidden" title="Read this pool full-window, a page at a time">Read</button>
       <div class="query" id="queryText" title="The exact search sent to e621"></div>
       <div class="groups" id="groupBtns">
         <span title="Sort the posts already loaded into sections. Click again to turn off.">Group</span>
@@ -64,7 +65,7 @@
       <div class="selbar">
         <label class="small" title="Show posts your blacklist hides, blurred"><input type="checkbox" id="showHidden"> Show blacklisted</label>
         <input type="range" id="thumbSize" min="110" max="320" value="180" title="Thumbnail size" aria-label="Thumbnail size">
-        <span class="selhint small">Ctrl+click to select</span>
+        <span class="selhint small">Ctrl+click to select · ? for shortcuts</span>
         <button id="selAll" title="Select every post shown">Select all</button>
         <button id="selNone" title="Clear the selection">Select none</button>
         <button id="saveSel" class="accent" disabled title="Select posts first: Ctrl+click, Shift+click for a range, or the circle in a thumbnail's corner">Save selected</button>
@@ -98,10 +99,10 @@
     <div class="v-stage" id="vStage"></div>
     <div class="v-side">
       <div class="v-actions">
-        <button id="vPrev" title="Previous post (← or A)">‹</button>
-        <button id="vNext" title="Next post (→ or D)">›</button>
-        <button id="vSel" title="Add to or remove from the selection for saving (Space)">Select</button>
-        <button id="vSave" class="accent" title="Save this post offline (S)">Save</button>
+        <button id="vPrev" data-key="viewer.prev" data-tip="Previous post" title="Previous post">‹</button>
+        <button id="vNext" data-key="viewer.next" data-tip="Next post" title="Next post">›</button>
+        <button id="vSel" data-key="viewer.select" data-tip="Add to or remove from the selection for saving" title="Add to or remove from the selection for saving">Select</button>
+        <button id="vSave" class="accent" data-key="save" data-tip="Save this post offline" title="Save this post offline">Save</button>
         <button id="vBrowse" title="Start Browse mode with tags from this post">Browse from here</button>
         <button id="vOpen" title="Open this post in your web browser">Open on e621</button>
         <button id="vClose" title="Close (Esc)">✕</button>
@@ -122,5 +123,6 @@
   <script src="follows.js"></script>
   <script src="jobs.js"></script>
   <script src="keys.js"></script>
+  <script src="reader.js"></script>
 </body>
 </html>

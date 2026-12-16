@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, $$, Keys, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText */
+/* global e6, S, h, $, $$, Keys, Reader, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText */
 
 const Dialogs = (() => {
   /** @type {(() => void) | null} */
@@ -82,7 +82,8 @@ const Dialogs = (() => {
         if (found.length === 1) { close(); setSource({ type: 'pool', id: found[0].id, name: found[0].name }); return; }
         if (!found.length) { list.replaceChildren(h('div', { class: 'it' }, 'No pools match.')); return; }
         list.replaceChildren(...found.map((p) => h('div', { class: 'it', onclick: () => { close(); setSource({ type: 'pool', id: p.id, name: p.name }); } },
-          h('b', {}, `#${p.id}`), p.name, h('span', { class: 'small' }, `${p.count} posts`))));
+          h('b', {}, `#${p.id}`), p.name, h('span', { class: 'small' }, `${p.count} posts`),
+          h('button', { class: 'mini', title: 'Read it full-window, a page at a time', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); close(); Reader.open({ poolId: p.id, name: p.name }); } }, 'Read'))));
       } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Error: ' + errText(e))); }
     };
     onEnter(inp, go);
@@ -132,7 +133,8 @@ const Dialogs = (() => {
     try {
       const targets = await e6.library.targets();
       list.replaceChildren(...(targets.length ? targets.map((t) => h('div', { class: 'it', onclick: () => { close(); setSource({ type: 'library', target: { category: t.category, name: t.name } }); } },
-        h('span', { class: 'small', style: { minWidth: '70px' } }, t.category), t.name)) : [h('div', { class: 'it' }, 'Nothing saved yet.')]));
+        h('span', { class: 'small', style: { minWidth: '70px' } }, t.category), t.name,
+        t.category === 'Pool' ? h('button', { class: 'mini', title: 'Read it full-window, a page at a time (offline)', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); close(); Reader.open({ target: { category: t.category, name: t.name } }); } }, 'Read') : null)) : [h('div', { class: 'it' }, 'Nothing saved yet.')]));
     } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Error: ' + errText(e))); }
   }
 
@@ -513,6 +515,7 @@ const Dialogs = (() => {
         refreshLibraryCount();
       } catch (e) { toast('Could not save settings: ' + errText(e), 'err'); }
     };
+    const keysPart = Keys.settingsSection();
     show('Settings', [
       h('fieldset', {}, h('legend', {}, 'e621 account (optional)'),
         row('Username', user), row('API key', key),
@@ -534,11 +537,11 @@ const Dialogs = (() => {
       h('fieldset', {}, h('legend', {}, 'Following'),
         row('Check every (hours)', followHours, h('span', { class: 'small' }, 'at least 1; also checked 30 seconds after the app starts'))),
       h('fieldset', {}, h('legend', {}, 'Compact'), row('7-Zip program', sz)),
-      h('fieldset', {}, h('legend', {}, 'Shortcuts'),
-        h('div', { class: 'note' }, 'Changes save straight away. A key can only do one thing in each place. Press ? anywhere for the list.'),
-        Keys.settingsSection()),
+      h('fieldset', {}, h('legend', {}, 'Shortcuts (saved as you change them)'),
+        h('div', { class: 'note' }, 'Changes save straight away; Cancel below doesn\'t undo them. A key can only do one thing in each place. Press ? anywhere for the list.'),
+        keysPart.el),
       h('fieldset', {}, h('legend', {}, 'Video'), h('div', { class: 'row' }, h('label', {}, autoplay, ' Autoplay'), h('label', {}, mute, ' Start muted'))),
-    ], [cancelBtn(), saveBtn], { wide: true });
+    ], [cancelBtn(), saveBtn], { wide: true, onClose: keysPart.dispose });
   }
 
   // First start without an API key: walk through getting one.

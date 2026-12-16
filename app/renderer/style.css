@@ -203,3 +203,30 @@ table.keys td:first-child { width: 190px; white-space: nowrap; }
 .keys-now { min-width: 140px; }
 .keys-row button { padding: 1px 8px; font-size: 12px; }
 .statusbar .jobs-btn.idle { opacity: .55; }
+
+/* Reader */
+button.mini { padding: 0 6px; font-size: 11px; margin-left: 6px; }
+.reader { position: fixed; inset: 0; z-index: 40; background: #000; display: flex; flex-direction: column; }
+.reader.hidden { display: none; }
+.r-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: flex; gap: 10px; align-items: center; padding: 8px 14px;
+  background: rgba(15, 18, 28, .92); border-bottom: 1px solid var(--line); opacity: 0; transition: opacity .25s; }
+.reader.bar-on .r-bar, .r-bar:hover, .r-bar:focus-within { opacity: 1; }
+.r-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+.r-count { color: var(--muted); white-space: nowrap; min-width: 110px; }
+#rSlider { flex: 1; min-width: 120px; }
+#rDir.on { border-color: var(--accent); }
+.r-stage { flex: 1; min-height: 0; outline: none; overflow: hidden; }
+.r-stage.fit-width, .r-stage.fit-scroll { overflow-y: auto; }
+.r-page { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+.fit-page .r-img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.fit-width .r-page { height: auto; min-height: 100%; }
+.fit-width .r-img { width: 100%; height: auto; }
+.fit-scroll .r-slot { width: min(100%, 1100px); margin: 0 auto 4px; display: flex; align-items: center; justify-content: center; background: #0b0d14; }
+.fit-scroll .r-img { width: 100%; height: 100%; object-fit: contain; }
+.r-msg { color: var(--muted); padding: 24px; text-align: center; }
+.r-ask { color: var(--text); font-size: 15px; }
+.r-ask .row { justify-content: center; margin-top: 10px; gap: 10px; }
+.r-hidden { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--muted); }
+.r-hidden img { max-width: 300px; max-height: 300px; filter: blur(18px); }
+.r-vid { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.r-vid img { max-width: 300px; max-height: 300px; }

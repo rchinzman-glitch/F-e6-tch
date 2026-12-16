@@ -51,6 +51,7 @@ const bridge = {
     saved: (ids) => call('library:saved', ids),
     posts: (f) => call('library:posts', f),
     targets: () => call('library:targets'),
+    folderPool: (t) => call('library:folderPool', t),
     save: (ids, dest, ref) => call('save:run', ids, dest, ref),
     onProgress: on('save:progress'),
     onChanged: on('library:changed'),
@@ -75,6 +76,10 @@ const bridge = {
     checkNow: () => call('follows:checkNow'),
     onStatus: on('follows:status'),
     onChanged: on('follows:changed'),
+  },
+  reader: {
+    progress: (poolId) => call('reader:progress', poolId),
+    setProgress: (entry) => call('reader:setProgress', entry),
   },
   jobs: {
     list: () => call('jobs:list'),

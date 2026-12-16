@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { app, safeStorage } = require('electron');
+const { SHORTCUTS, COMBO_RE } = require('../renderer/shortcuts.js');
 const profile = require('./profile');
 
 const CATEGORIES = ['Artist', 'Tag', 'Pool', 'Favorites', 'Set'];
@@ -44,6 +45,7 @@ function defaults() {
     keyReentrySkipped: false,  // Skip on "Sign in again"
     follows: [],               // see normalizeFollow; changed only through main/follows.js
     shortcuts: {},             // action id -> keys, only where the user changed them
+    readerProgress: [],        // where each pool was left in the Reader; through setReaderProgress
     followCheckHours: 4,
   };
 }
@@ -107,14 +109,52 @@ function normalize(s) {
     followCheckHours: Math.round(clamp(s.followCheckHours, 1, 168, 4)),
     follows: normalizeFollows(s.follows),
     shortcuts: normalizeShortcuts(s.shortcuts),
+    readerProgress: normalizeReaderProgress(s.readerProgress),
   };
+}
+
+// ---------- Reader: where each pool was left ----------
+
+const MAX_READER_PROGRESS = 500;
+const FIT_MODES = new Set(['page', 'width', 'scroll']);
+
+/**
+ * @param {unknown} v
+ * @returns {ReaderProgress | null}
+ */
+function normalizeProgressEntry(v) {
+  if (!v || typeof v !== 'object') return null;
+  const o = /** @type {Record<string, unknown>} */ (v);
+  const poolId = Number(o.poolId), page = Number(o.page), total = Number(o.total), at = Number(o.updatedAt);
+  if (!Number.isSafeInteger(poolId) || poolId <= 0 || !Number.isSafeInteger(total) || total < 1 || total > 100000) return null;
+  if (!Number.isSafeInteger(page) || page < 0) return null;
+  return {
+    poolId, total, page: Math.min(page, total - 1),
+    updatedAt: Number.isFinite(at) && at > 0 ? Math.round(at) : Date.now(),
+    rtl: o.rtl === true,
+    fitMode: typeof o.fitMode === 'string' && FIT_MODES.has(o.fitMode) ? /** @type {ReaderFit} */ (o.fitMode) : 'page',
+  };
+}
+
+/**
+ * Newest first, one per pool, at most 500.
+ * @param {unknown} v
+ * @returns {ReaderProgress[]}
+ */
+function normalizeReaderProgress(v) {
+  if (!Array.isArray(v)) return [];
+  /** @type {Map<number, ReaderProgress>} */
+  const by = new Map();
+  for (const x of v.slice(0, MAX_READER_PROGRESS * 2)) {
+    const e = normalizeProgressEntry(x);
+    if (e && (!by.has(e.poolId) || /** @type {ReaderProgress} */ (by.get(e.poolId)).updatedAt < e.updatedAt)) by.set(e.poolId, e);
+  }
+  return [...by.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_READER_PROGRESS);
 }
 
 // ---------- keyboard shortcuts (the user's own keys; defaults live in renderer/shortcuts.js) ----------
 
-const SHORTCUT_ID = /^[a-z][A-Za-z]{0,20}(\.[a-z][A-Za-z]{0,30})?$/;
-// Ctrl+, Alt+, Shift+ (in that order), then one key: a letter or digit, a symbol, F1-F24 or a named key.
-const COMBO = /^(Ctrl\+)?(Alt\+)?(Shift\+)?([A-Z0-9]|[!-/:-@[-`{-~]|F([1-9]|1[0-9]|2[0-4])|Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown|Enter|Escape|Space|Tab|Backspace|Delete|Insert)$/;
+const SHORTCUT_IDS = new Set(SHORTCUTS.map((d) => d.id));
 
 /**
  * @param {unknown} v
@@ -125,8 +165,10 @@ function normalizeShortcuts(v) {
   const out = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
   for (const [id, keys] of Object.entries(v).slice(0, 200)) {
-    if (!SHORTCUT_ID.test(id) || !Array.isArray(keys)) continue;
-    out[id] = [...new Set(keys.filter((k) => typeof k === 'string' && COMBO.test(k)))].slice(0, 4);
+    if (!SHORTCUT_IDS.has(id) || !Array.isArray(keys)) continue;
+    const ok = [...new Set(keys.filter((k) => typeof k === 'string' && COMBO_RE.test(k)))].slice(0, 4);
+    // [] means "no key"; keys that were all unusable leave the defaults in place.
+    if (ok.length || !keys.length) out[id] = ok;
   }
   return out;
 }
@@ -237,7 +279,26 @@ function setFollows(list) {
   return current.follows;
 }
 
-/** Writes changes setFollows is holding back, if any. */
+/**
+ * Records where a pool was left in the Reader (written a few seconds later, like follows).
+ * @param {unknown} entry
+ * @returns {ReaderProgress | null}
+ */
+function setReaderProgress(entry) {
+  const e = normalizeProgressEntry(entry);
+  if (!e) return null;
+  e.updatedAt = Date.now();
+  current = { ...get(), readerProgress: normalizeReaderProgress([e, ...get().readerProgress.filter((x) => x.poolId !== e.poolId)]) };
+  if (!followSaveTimer) followSaveTimer = setTimeout(flush, 3000);
+  return e;
+}
+
+/** @param {unknown} poolId @returns {ReaderProgress | null} */
+function readerProgress(poolId) {
+  return get().readerProgress.find((x) => x.poolId === Number(poolId)) || null;
+}
+
+/** Writes changes setFollows or setReaderProgress are holding back, if any. */
 function flush() {
   if (!followSaveTimer) return;
   clearTimeout(followSaveTimer);
@@ -340,8 +401,8 @@ function clean(patch) {
   /** @type {Record<string, any>} */
   const out = {};
   for (const [k, v] of Object.entries(patch || {})) {
-    // Follows change only through main/follows.js.
-    if (!Object.hasOwn(base, k) || v === undefined || k === 'follows') continue;
+    // Follows and Reader progress change only through their own calls.
+    if (!Object.hasOwn(base, k) || v === undefined || k === 'follows' || k === 'readerProgress') continue;
     if (k === 'shortcuts') { out.shortcuts = normalizeShortcuts(v); continue; }
     const want = base[k];
     if (typeof want === 'object' && want !== null) {
@@ -375,7 +436,8 @@ function forUi(s = get()) {
   const rest = { ...s };
   delete rest.apiKey;
   delete rest.follows;
-  return { .../** @type {Omit<Settings, 'apiKey' | 'follows'>} */ (rest), apiKey: '', hasApiKey: !!s.apiKey };
+  delete rest.readerProgress;
+  return { .../** @type {Omit<Settings, 'apiKey' | 'follows' | 'readerProgress'>} */ (rest), apiKey: '', hasApiKey: !!s.apiKey };
 }
 
 /**
@@ -407,4 +469,4 @@ function update(rawPatch) {
   return next;
 }
 
-module.exports = { load, get, update, forUi, keyStorage, CATEGORIES, defaults, normalizeFollow, setFollows, flush, stripOrder, MAX_FOLLOWS };
+module.exports = { load, get, update, forUi, keyStorage, CATEGORIES, defaults, normalizeFollow, setFollows, flush, stripOrder, MAX_FOLLOWS, setReaderProgress, readerProgress };

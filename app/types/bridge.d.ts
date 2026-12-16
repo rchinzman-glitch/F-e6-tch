@@ -32,6 +32,8 @@ interface E6Bridge {
     saved(ids: number[]): Promise<number[]>;
     posts(filter: LibraryFilter): Promise<Post[]>;
     targets(): Promise<LibraryTarget[]>;
+    /** A saved folder's posts in reading order (offline), for the Reader. */
+    folderPool(target: { category: string; name: string }): Promise<FolderPool>;
     /** Runs as a job; resolves when it ends (null if cancelled before it started). */
     save(ids: number[], dest: SaveDest, ref?: string): Promise<SaveSummary | null>;
     onProgress: Subscribe<SaveProgress>;
@@ -63,6 +65,10 @@ interface E6Bridge {
     checkNow(): Promise<FollowRoundResult>;
     onStatus: Subscribe<FollowStatus>;
     onChanged: Subscribe<null>;
+  };
+  reader: {
+    progress(poolId: number): Promise<ReaderProgress | null>;
+    setProgress(entry: Omit<ReaderProgress, 'updatedAt'>): Promise<ReaderProgress | null>;
   };
   jobs: {
     list(): Promise<JobInfo[]>;
