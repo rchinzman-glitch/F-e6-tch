@@ -322,8 +322,10 @@ function jsonStore(serialize, delayMs) {
       if (!timer) timer = setTimeout(() => { timer = null; flush(); }, delayMs);
     },
     flush,
-    /** On quit: anything not on disk yet is written before the process ends. */
-    /** Writes now. @returns {boolean} false when a change couldn't be written (read-only, or the write failed) */
+    /**
+     * Writes now (on quit, and before Forgot PIN's sign-out goes on).
+     * @returns {boolean} false when a change couldn't be written (read-only, or the write failed)
+     */
     flushSync() {
       if (timer) { clearTimeout(timer); timer = null; }
       if (!file || version <= written) return true;
