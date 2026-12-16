@@ -12,59 +12,60 @@
     <div class="brand" title="Back to the latest posts" id="brand">e6<span>desktop</span></div>
     <div class="source" id="sourceLabel">Latest posts</div>
     <nav class="lookups">
-      <button data-open="artist" title="Show an artist's posts">Artist</button>
-      <button data-open="tag" title="Type a full tag search">Tags</button>
-      <button data-open="pool" title="Open a pool in reading order">Pool</button>
-      <button data-open="set" title="Open a post set">Set</button>
-      <button data-open="fav" title="Someone's favorites">Favorites</button>
-      <button data-open="post" title="Start from a post URL or ID">Post</button>
+      <button data-open="artist" title="Show one artist's posts">Artist</button>
+      <button data-open="tag" title="Type a whole e621 search, metatags included">Tags</button>
+      <button data-open="pool" title="Open an e621 pool (comic or series) in reading order">Pool</button>
+      <button data-open="set" title="Open a post set by ID, URL or short name">Set</button>
+      <button data-open="fav" title="Show someone's favorites (yours by default)">Favorites</button>
+      <button data-open="post" title="Jump to a post by its URL or ID">Post</button>
       <span class="sep"></span>
-      <button data-open="reverse" title="Find a picture or video on e621">Reverse search</button>
-      <button data-open="browse" class="accent" title="Drift browse from a post or starter tags">Browse mode</button>
-      <button data-open="library" title="Posts you have saved offline">Library</button>
+      <button data-open="reverse" title="Find where a picture or video is on e621">Reverse search</button>
+      <button data-open="browse" class="accent" title="Start from a few tags and wander into related ones">Browse mode</button>
+      <button data-open="library" title="Posts you have saved, viewable offline">Library</button>
     </nav>
     <div class="right">
-      <button data-open="compact" title="Zip saved media with a sidecar listing">Compact</button>
-      <button data-open="settings" title="Settings">Settings</button>
+      <button data-open="compact" title="Pack saved posts into archives to save disk space">Compact</button>
+      <button data-open="settings" title="Account, save folders, blacklist and more">Settings</button>
     </div>
   </header>
 
   <aside class="sidebar" id="sidebar">
     <div class="tagadd">
-      <input id="tagInput" placeholder="Add a tag…" autocomplete="off" spellcheck="false">
+      <input id="tagInput" placeholder="Add a tag (start with - to exclude)…" title="Suggestions appear after 3 letters. Several tags at once: separate them with spaces." autocomplete="off" spellcheck="false">
       <div class="ac" id="ac"></div>
     </div>
     <div class="ratings" id="ratings">
-      <span>Rating</span>
+      <span title="Untick a rating to hide it. At least one stays on.">Rating</span>
       <label><input type="checkbox" data-r="s"> Safe</label>
       <label><input type="checkbox" data-r="q"> Questionable</label>
       <label><input type="checkbox" data-r="e"> Explicit</label>
     </div>
-    <div class="hint">Click a tag to cycle <b class="st-on">on</b> → <b class="st-ex">exclude</b> → off.</div>
+    <div class="hint">Click a tag to cycle <b class="st-on">on</b> → <b class="st-ex">exclude</b> → off. Right-click excludes. Numbers count the posts loaded here, not all of e621.</div>
     <div id="driftPanel" class="drift hidden"></div>
     <div class="section" id="activeSection"></div>
-    <input id="tagFilter" class="tagfilter" placeholder="Filter tags in view…" spellcheck="false">
+    <input id="tagFilter" class="tagfilter" placeholder="Filter tags in view…" title="Narrow the list below. It doesn't change the search." spellcheck="false">
     <div id="tagList"></div>
   </aside>
 
   <main class="main">
     <div class="toolbar">
-      <div class="query" id="queryText" title="The search sent to e621"></div>
+      <div class="query" id="queryText" title="The exact search sent to e621"></div>
       <div class="groups" id="groupBtns">
-        <span>Group</span>
-        <button data-g="pool">Pool</button>
-        <button data-g="artist">Artist</button>
-        <button data-g="character">Character</button>
-        <button data-g="copyright">Copyright</button>
-        <button data-g="species">Species</button>
-        <button data-g="rating">Rating</button>
+        <span title="Sort the posts already loaded into sections. Click again to turn off.">Group</span>
+        <button data-g="pool" title="One section per pool; posts in no pool go last">Pool</button>
+        <button data-g="artist" title="One section per artist">Artist</button>
+        <button data-g="character" title="One section per character">Character</button>
+        <button data-g="copyright" title="One section per franchise or copyright">Copyright</button>
+        <button data-g="species" title="One section per species">Species</button>
+        <button data-g="rating" title="Safe, Questionable and Explicit sections">Rating</button>
       </div>
       <div class="selbar">
-        <label class="small"><input type="checkbox" id="showHidden"> Show blacklisted</label>
-        <input type="range" id="thumbSize" min="110" max="320" value="180" title="Thumbnail size">
-        <button id="selAll">Select all</button>
-        <button id="selNone">Clear</button>
-        <button id="saveSel" class="accent" disabled>Save selected</button>
+        <label class="small" title="Show posts your blacklist hides, blurred"><input type="checkbox" id="showHidden"> Show blacklisted</label>
+        <input type="range" id="thumbSize" min="110" max="320" value="180" title="Thumbnail size" aria-label="Thumbnail size">
+        <span class="selhint small">Ctrl+click to select</span>
+        <button id="selAll" title="Select every post shown">Select all</button>
+        <button id="selNone" title="Clear the selection">Select none</button>
+        <button id="saveSel" class="accent" disabled title="Select posts first: Ctrl+click, Shift+click for a range, or the circle in a thumbnail's corner">Save selected</button>
       </div>
     </div>
     <div class="grid-wrap" id="gridWrap">
@@ -75,7 +76,7 @@
   </main>
 
   <footer class="statusbar">
-    <span id="stApi">API idle</span>
+    <span id="stApi" title="Whether the app is talking to e621 right now">e621: idle</span>
     <span id="stJob"></span>
     <span id="stCount"></span>
     <span class="grow"></span>
@@ -87,12 +88,12 @@
     <div class="v-stage" id="vStage"></div>
     <div class="v-side">
       <div class="v-actions">
-        <button id="vPrev" title="Previous (←)">‹</button>
-        <button id="vNext" title="Next (→)">›</button>
-        <button id="vSel">Select</button>
-        <button id="vSave" class="accent">Save</button>
-        <button id="vBrowse">Browse from here</button>
-        <button id="vOpen">Open on e621</button>
+        <button id="vPrev" title="Previous post (← or A)">‹</button>
+        <button id="vNext" title="Next post (→ or D)">›</button>
+        <button id="vSel" title="Add to the selection for saving (Space)">Select</button>
+        <button id="vSave" class="accent" title="Save this post offline (S)">Save</button>
+        <button id="vBrowse" title="Start Browse mode with tags from this post">Browse from here</button>
+        <button id="vOpen" title="Open this post in your web browser">Open on e621</button>
         <button id="vClose" title="Close (Esc)">✕</button>
       </div>
       <div class="v-info" id="vInfo"></div>

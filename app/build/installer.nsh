@@ -29,7 +29,7 @@ Function E6ApiKeyPage
     Abort
   ${EndIf}
 
-  ${NSD_CreateLabel} 0 0 100% 70u "1.  Click $\"Open e621$\" below and sign in to your account.$\r$\n2.  On your account page choose $\"Manage API Access$\" (in the sidebar, or under Settings).$\r$\n3.  Click $\"Create$\" if you have no key yet, then copy the key.$\r$\n4.  Type your e621 username and paste the key below.$\r$\n$\r$\nYou can skip this and add it any time in the app under Settings."
+  ${NSD_CreateLabel} 0 0 100% 70u "1.  Click $\"Open e621$\" below and sign in to your account.$\r$\n2.  On your account page choose $\"Manage API Access$\" (in the sidebar, or under Settings).$\r$\n3.  Click $\"Create$\" if you have no key yet, then copy the key.$\r$\n4.  Type your e621 username and paste the key below.$\r$\n$\r$\nLeave both empty to skip; you can add them any time in the app under Settings."
   Pop $0
 
   ${NSD_CreateButton} 0 72u 110u 15u "Open e621 account page"
@@ -46,7 +46,7 @@ Function E6ApiKeyPage
   ${NSD_CreatePassword} 62u 112u 220u 13u "$E6Key"
   Pop $E6KeyField
 
-  ${NSD_CreateLabel} 0 130u 100% 20u "The key is kept in a temporary file in plain text until e6 desktop first starts, which then stores it encrypted and deletes that file."
+  ${NSD_CreateLabel} 0 130u 100% 20u "The key is kept in a temporary file in plain text until e6 desktop first starts, which then stores it encrypted for your Windows account and deletes that file."
   Pop $0
 
   nsDialogs::Show
@@ -73,7 +73,7 @@ Function E6Check
     ${If} $3 == ""
       ${Break}
     ${EndIf}
-    ; Allowed characters, compared one by one (StrCmp ignores case, which is fine here).
+    ; Allowed characters, compared one by one. S== matches case exactly; both cases are listed.
     StrCpy $4 0
     ${Do}
       StrCpy $1 "!#$$%&'()*+,-./0123456789;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz{|}~:\$\"" 1 $4

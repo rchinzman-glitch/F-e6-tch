@@ -1,6 +1,6 @@
 # e6 desktop: user guide
 
-e6 desktop is a Windows app for browsing e621, saving posts to your own folders, and keeping those saves compact. This guide walks through each part of the window. All screenshots were taken with only the Safe rating switched on.
+e6 desktop is an app for Windows and Linux (including Chromebooks) for browsing e621, saving posts to your own folders, and keeping those saves compact. This guide walks through each part of the window. All screenshots were taken with only the Safe rating switched on.
 
 - [Installing](#installing)
 - [Connecting your e621 account](#connecting-your-e621-account)
@@ -17,11 +17,12 @@ e6 desktop is a Windows app for browsing e621, saving posts to your own folders,
 - [Settings and blacklist](#settings-and-blacklist)
 - [How the app treats e621's servers](#how-the-app-treats-e621s-servers)
 - [Where things are stored](#where-things-are-stored)
+- [Questions](#questions)
 - [Troubleshooting](#troubleshooting)
 
 ## Installing
 
-Run `e6-desktop-setup-<version>.exe`. The installer:
+Download `e6-desktop-setup-<version>.exe` from the [Releases page](https://github.com/rchinzman-glitch/F-e6-tch/releases) and run it. The installer:
 
 - installs for your Windows account only, under `%LOCALAPPDATA%\Programs\e6 desktop`, and never asks for administrator rights;
 - adds a desktop shortcut and a Start menu entry;
@@ -123,25 +124,25 @@ Files are named the same way as the PowerShell downloader: `<post id>.<ext>`, an
 
 ## Browse mode
 
-Browse mode starts from a post or a few tags, then wanders outward. It shows posts that match any tag in its pool, and every so often adds one related tag.
+Browse mode starts from a post or a few tags, then wanders outward. It shows posts that match any tag in its **tag mix** (not all of them), and every so often adds one related tag. Tags you switched on in the sidebar are set aside while it runs.
 
 ![Starting browse mode from a post](images/07a-browse-start.png)
 
 Start it with **Browse mode** in the top bar (type starter tags) or **Browse from here** in the viewer (tick tags from that post; the specific ones are ticked for you). The settings are:
 
-- **Add a tag every N posts**: how often the pool grows.
-- **Drift** (0–100%): how far the new tag is from the current ones. Low drift picks tags that very often appear alongside your pool. High drift reaches for looser connections, and above 65% it hops through a second tag, so the pool wanders further.
+- **Add a tag every N posts**: how often the mix grows.
+- **Drift** (0–100%): how far the new tag is from the current ones. Low drift picks tags that very often appear alongside your mix. High drift reaches for looser connections, and above 65% it hops through a second tag, so the mix wanders further.
 - **Order**: random (the default), newest, or top score.
-- **Keep at most N tags**: once the pool is full, the oldest added tag drops out. Above 50% drift, your starter tags can drop out too.
+- **Keep at most N tags**: once the mix is full, the oldest added tag drops out. Above 50% drift, your starter tags can drop out too.
 
 ![Browse mode drifting](images/07b-browse-drifting.png)
 
-While it runs, the sidebar shows the pool (starter tags in green), a countdown to the next tag, a live **Drift** slider, **Drift now**, **Stop**, and a log of what was added and dropped. Remove a tag from the pool with its **×**. Excluded sidebar tags, ratings and your blacklist still apply.
+While it runs, the sidebar shows the tag mix (starter tags in green), a countdown to the next tag, a live **Drift** slider, **Drift now**, **Stop**, and a log of what was added and dropped. Remove a tag from the mix with its **×**. Excluded sidebar tags, ratings and your blacklist still apply.
 
 ## Reverse search
 
 
-Drop a picture or video onto the window, choose a file, or paste an image URL.
+Open Reverse search, then drop a picture or video into the box, choose a file, or paste an image URL and press **Search**.
 
 1. The app first looks for an exact copy of the file on e621 (by its MD5). This also tells you if it's already in your library.
 2. If there's no exact copy, it sends the picture, or one frame of a video, to e621's similar-image search (IQDB) and lists matches with a similarity score.
@@ -162,9 +163,9 @@ Compact packs the media in your save folders into archives, to save space and ti
 Run Compact again after saving more and it adds `archive-002.7z`, and so on. Archives also split at about 2 GB.
 
 
-Compacted posts still open in **Library**: JPEGs are rebuilt on the fly.
+Compacted posts still open in **Library**: JPEGs are rebuilt on the fly. Other programs (Explorer, Photos, image viewers) can't open them until you extract them, as below. The Compact window warns about this in yellow.
 
-**Getting files back out by hand** (a one-click "Decompress" is planned): open the archive with 7-Zip and extract it. For any `.jpg.jxl` file, rebuild the exact original JPEG with the bundled tool:
+**Getting files back** (a one-click "Decompress" is planned): open the archive with 7-Zip and extract it. For any `.jpg.jxl` file, rebuild the exact original JPEG with the bundled tool:
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\e6 desktop\resources\tools\jxl\djxl.exe" 6930231.jpg.jxl 6930231.jpg
@@ -199,9 +200,23 @@ Compacted posts still open in **Library**: JPEGs are rebuilt on the fly.
 | Cache (24 h max) | `%APPDATA%\e6-desktop\cache` |
 | Saved posts | the folders in Settings |
 
+## Questions
+
+- **Why does a thumbnail say "Hidden from guests"?** e621 hides some posts from people who aren't signed in. Add your username and API key in Settings.
+- **Exclude or blacklist?** Excluding a tag (red −) changes the search sent to e621 and only lasts for that search. The blacklist hides posts on your side, all the time, everywhere in the app, including Library and Browse mode.
+- **Why don't the sidebar numbers match e621?** They count the posts loaded in the app right now. Scroll further and they grow.
+- **Why does Browse mode show posts without all my tags?** It shows posts with any tag in its mix, so it can wander. Use a normal search when you want all of them.
+- **What does drift do?** It decides how far each new tag strays: low keeps close to what you started with, high wanders off quickly.
+- **Why did Compact barely shrink my videos?** Videos, GIFs and PNGs are already compressed. The real saving is on JPEGs, about 15%, when JPEG XL is ticked.
+- **Can other apps open compacted files?** Not directly. Open the archive with 7-Zip to extract them, and turn `.jpg.jxl` files back into JPEGs with djxl (see [Compact](#compact)). A one-click Decompress is planned.
+- **Is my API key safe?** It's stored encrypted for your account (or, on Linux without a keyring, in a settings file only you can read), and it's only sent to e621.
+- **Why does it say e621 asked us to slow down?** e621 limits how fast apps can ask. The app waits and carries on by itself.
+- **How do I leave the Library?** Click the e6 logo, or any lookup button.
+- **Does grouping cover all of e621?** No, only the posts loaded so far. Scroll to load more and they're grouped too.
+
 ## Troubleshooting
 
 - **Thumbnails are blank and saving says "fetch failed"**: the app can't reach e621's file server (`static1.e621.net`). Searches can still work, since they use a different server. Wait a while and try again, or check whether something on your network is blocking it.
-- **"hidden (log in)" in place of a thumbnail**: e621 hides that post from guests. Add your API key in Settings.
-- **"API: rate limited, waiting…"**: e621 asked the app to slow down; it resumes by itself.
+- **"Hidden from guests" in place of a thumbnail**: e621 hides that post from guests. Add your API key in Settings.
+- **"e621 asked us to slow down, waiting…"**: e621 asked the app to slow down; it resumes by itself.
 - **Grouping shows "(looking up tags…)"**: tag types are still being looked up; give it a few seconds.

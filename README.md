@@ -2,7 +2,7 @@
 
 Tools for browsing and keeping posts from e621:
 
-- **e6 desktop** (`app\`): a Windows app to browse e621, filter with on/exclude tags, save posts to your own folders, find a picture's source, wander through related tags, and pack your saves into compact archives.
+- **e6 desktop** (`app\`): an app for Windows and Linux (including Chromebooks) to browse e621, filter with on/exclude tags, save posts to your own folders, find a picture's source, wander through related tags, and pack your saves into compact archives.
 - **Get-E6** (`E621.psm1`): a PowerShell module that downloads every post by an artist, tag search, pool, set or someone's favorites.
 
 Both use the same folder layout, so posts saved from either one sit side by side.
@@ -13,11 +13,11 @@ Both use the same folder layout, so posts saved from either one sit side by side
 
 ### Install on Windows
 
-Run `app\dist\e6-desktop-setup-<version>.exe` (or build it, see below). It installs for your Windows account only, with no administrator prompt, adds a desktop shortcut, and brings everything it needs with it, including 7-Zip and the JPEG XL tools. A page in the installer walks you through getting an e621 API key. That's optional, but without one some posts are hidden.
+Download `e6-desktop-setup-<version>.exe` from the [Releases page](https://github.com/rchinzman-glitch/F-e6-tch/releases) and run it (or build it yourself, see below). It installs for your Windows account only, with no administrator prompt, adds a desktop shortcut, and brings everything it needs with it, including 7-Zip and the JPEG XL tools. A page in the installer walks you through getting an e621 API key. That's optional, but without one some posts are hidden.
 
 ### Install on Linux (Debian, Ubuntu and similar)
 
-There are two packages: `e6-desktop_<version>_amd64.deb` for most PCs and `e6-desktop_<version>_arm64.deb` for ARM machines. Install the one that matches yours with apt, which also pulls in 7-Zip and the JPEG XL tools:
+There are two packages on the [Releases page](https://github.com/rchinzman-glitch/F-e6-tch/releases): `e6-desktop_<version>_amd64.deb` for most PCs and `e6-desktop_<version>_arm64.deb` for ARM machines. Download and install the one that matches yours with apt, which also pulls in 7-Zip and the JPEG XL tools:
 
 ```bash
 sudo apt install ./e6-desktop_0.1.0_amd64.deb
@@ -31,7 +31,7 @@ On older releases without a `7zip` package, `p7zip-full` works instead. If `libj
 
 1. Turn on Linux: **Settings → About ChromeOS → Developers → Linux development environment → Set up**.
 2. Check which package you need. In the Terminal app, run `dpkg --print-architecture`: `amd64` means Intel or AMD, `arm64` means ARM.
-3. Copy that `.deb` into **Linux files** in the Files app.
+3. Download that `.deb` from the [Releases page](https://github.com/rchinzman-glitch/F-e6-tch/releases) and copy it into **Linux files** in the Files app.
 4. In the Terminal app, run:
 
    ```bash
@@ -56,9 +56,9 @@ The full walkthrough, with screenshots, is in the **[user guide](docs/USER_GUIDE
 | Save offline | Save one post or a selection into Artist / Tag / Pool / Favorites / Set folders, MD5-checked, tags in `_posts.json` |
 | Blacklist | Empty until you fill it in; e621 syntax |
 | Library | Browse what you've saved, offline, including archived posts |
-| Browse mode | Start from a post or tags; every N posts add a related tag; **drift** sets how far afield it goes |
+| Browse mode | Start from a post or tags; shows posts with any tag in the mix; every N posts add a related tag; **drift** sets how far afield it goes |
 | Reverse search | Drop a picture or video: exact match by MD5, else e621's IQDB similar-image search |
-| Compact | JPEG → lossless JPEG XL (~15% smaller, rebuilt and checked byte for byte), 7-Zip max compression, `_archive.json` listing contents with tags and post info |
+| Compact | JPEG → lossless JPEG XL (~15% smaller, rebuilt and checked byte for byte), 7-Zip max compression (videos don't shrink), `_archive.json` listing contents with tags and post info |
 | Gentle on e621 | One request a second, retries with backoff, descriptive User-Agent, 24-hour local cache |
 
 ### Run from source
@@ -100,6 +100,8 @@ Get-E6 -Pool 12345
 Get-E6 -Favorites your_username
 Get-E6 -Set https://e621.net/post_sets/12345
 ```
+
+`-Tag` downloads stop at 5000 posts by default, so a broad search can't run away; raise it with `-MaxPosts 20000`, or `-MaxPosts 0` for no limit. Artists, pools, sets and favorites have no limit.
 
 Or use the wrapper in each folder, for example `.\Artist\Get-E621Artist.ps1 srvn`. Credentials come from `-Username` / `-ApiKey` or the `E621_USERNAME` / `E621_API_KEY` environment variables. Run `Get-Help Get-E6 -Full` for every option.
 

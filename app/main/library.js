@@ -14,7 +14,7 @@ const { Readable, Transform } = require('stream');
 const { pipeline } = require('stream/promises');
 const {
   safeName, md5File, readJson, writeJsonAtomic, exists, withLock, parseMediaName, folderLockKey,
-  HttpError, withRetry, errorMessage,
+  HttpError, withRetry, errorMessage, sleep,
 } = require('./util');
 
 // _archive.json comes from disk and may have been edited: archive and entry names must be
@@ -288,7 +288,7 @@ async function savePosts(idList, dest, progress = () => { /* no listener */ }) {
         else if (elsewhere) await fsp.copyFile(elsewhere, tmp);
         else {
           await download(n.fileUrl, tmp, n.size);
-          if (s.downloadDelayMs) await new Promise((r) => setTimeout(r, s.downloadDelayMs));
+          if (s.downloadDelayMs) await sleep(s.downloadDelayMs);
         }
         const got = await md5File(tmp);
         if (n.md5 && got !== n.md5.toLowerCase()) { await fsp.unlink(tmp).catch(() => { /* already gone */ }); throw new Error(`MD5 mismatch (expected ${n.md5}, got ${got})`); }
@@ -339,7 +339,7 @@ async function download(url, file, expectSize) {
         const code = /** @type {{ code?: unknown }} */ (e).code;
         const network = typeof code === 'string' && (NET_CODES.has(code) || code.startsWith('UND_ERR'));
         const local = typeof code === 'string' && /^E[A-Z]+$/.test(code) && !network;
-        throw local || /larger than/.test(errorMessage(e)) ? e : new HttpError(`Network error: ${errorMessage(e)}`, 0);
+        throw (local || /larger than/.test(errorMessage(e))) ? e : new HttpError(`Network error: ${errorMessage(e)}`, 0);
       }
     } catch (e) {
       await fsp.unlink(file).catch(() => { /* nothing written */ });

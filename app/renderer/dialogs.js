@@ -50,7 +50,7 @@ const Dialogs = (() => {
       setSource({ type: 'latest' }, { keepTags: true });
     };
     onEnter(inp, go);
-    show('Artist', [row('Artist', inp), h('label', { class: 'small' }, keep, ' Keep the current tags as well')], [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Show posts')]);
+    show('Artist', [row('Artist', inp), h('label', { class: 'small' }, keep, ' Keep the current tags as well'), h('div', { class: 'note' }, 'Replaces your current tags unless you tick the box.')], [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Show posts')]);
   }
 
   function tagSearch() {
@@ -64,7 +64,7 @@ const Dialogs = (() => {
       setSource({ type: 'latest' }, { keepTags: true });
     };
     onEnter(inp, go);
-    show('Tag search', [h('div', { class: 'note' }, 'Any e621 search works here, including metatags like order:score, score:>100, ~tag (either of). Each word becomes a tag in the sidebar.'), inp],
+    show('Tag search', [h('div', { class: 'note' }, 'Any e621 search works here, including metatags like order:score, score:>100, ~tag (either of). Each word becomes a tag in the sidebar. The rating ticks in the sidebar and your blacklist still apply.'), inp],
       [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Search')]);
   }
 
@@ -98,7 +98,7 @@ const Dialogs = (() => {
       } catch (e) { toast('Set lookup failed: ' + errText(e), 'err'); }
     };
     onEnter(inp, go);
-    show('Post set', [row('Set', inp)], [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Open')]);
+    show('Post set', [row('Set', inp), h('div', { class: 'note' }, 'Use the set\'s ID, its URL, or its short name (shown on the set\'s page).')], [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Open')]);
   }
 
   function fav() {
@@ -106,7 +106,7 @@ const Dialogs = (() => {
     inp.value = S.settings.username || '';
     const go = () => { const u = toTag(inp.value); if (!u) return; close(); setSource({ type: 'fav', user: u }); };
     onEnter(inp, go);
-    show('Favorites', [row('User', inp), h('div', { class: 'note' }, 'Some users hide their favorites; yours need your API key in Settings if they are private.')], [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Show')]);
+    show('Favorites', [row('User', inp), h('div', { class: 'note' }, 'Some users keep their favorites private. To see your own private favorites, add your API key in Settings.')], [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Show')]);
   }
 
   function post() {
@@ -118,14 +118,14 @@ const Dialogs = (() => {
       setSource({ type: 'post', id: Number(m[1]) }, { keepTags: false });
     };
     onEnter(inp, go);
-    show('Start from a post', [row('Post', inp), h('div', { class: 'note' }, 'Opens the post and lists posts from that one back in time. Use "Browse from here" in the viewer to drift outward from it.')],
+    show('Start from a post', [row('Post', inp), h('div', { class: 'note' }, 'Opens the post. The grid shows it and the posts uploaded just before it. To wander out from it, use "Browse from here" in the viewer.')],
       [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Go')]);
   }
 
   async function library() {
     const list = h('div', { class: 'list' }, h('div', { class: 'it' }, 'Reading folders…'));
-    show('Offline library', [h('div', { class: 'note' }, 'Browse what you have saved, offline. Tags in the sidebar filter it.'), list],
-      [cancelBtn(), h('button', { class: 'accent', onclick: () => { close(); setSource({ type: 'library' }); } }, 'Everything')]);
+    show('Offline library', [h('div', { class: 'note' }, 'Browse what you\'ve saved, no internet needed. Sidebar tags filter it. Click the e6 logo to go back to e621.'), list],
+      [cancelBtn(), h('button', { class: 'accent', onclick: () => { close(); setSource({ type: 'library' }); } }, 'Show everything')]);
     try {
       const targets = await e6.library.targets();
       list.replaceChildren(...(targets.length ? targets.map((t) => h('div', { class: 'it', onclick: () => { close(); setSource({ type: 'library', target: { category: t.category, name: t.name } }); } },
@@ -157,8 +157,10 @@ const Dialogs = (() => {
     const name = h('input', { value: d.name || '' });
     const where = h('div', { class: 'note' });
     const upd = () => {
-      const root = S.settings.saveRoots[cat.value];
-      where.textContent = byArtist.checked ? `Each post goes to ${S.settings.saveRoots.Artist}\\<artist>\\` : `${root}\\${name.value || '…'}\\`;
+      const root = byArtist.checked ? S.settings.saveRoots.Artist : S.settings.saveRoots[cat.value];
+      // Show the separator the configured folder uses, so Linux paths read right.
+      const sep = root.includes('\\') ? '\\' : '/';
+      where.textContent = byArtist.checked ? `Each post goes to ${root}${sep}<artist>${sep}` : `${root}${sep}${name.value || '…'}${sep}`;
     };
     for (const el of [byArtist, oneFolder, cat]) el.addEventListener('change', upd);
     name.addEventListener('input', () => { oneFolder.checked = true; upd(); });
@@ -197,9 +199,9 @@ const Dialogs = (() => {
     show(`Save ${ids.length} post${ids.length > 1 ? 's' : ''} offline`, [
       h('label', { class: 'row' }, oneFolder, ' Into one folder'),
       row('Category', cat), row('Folder name', name),
-      h('label', { class: 'row' }, byArtist, ' Sort into artist folders (Artist\\<artist>)'),
+      h('label', { class: 'row' }, byArtist, ' Sort into artist folders (first artist on each post; none → _unknown_artist)'),
       where,
-      h('div', { class: 'note' }, 'Files are saved as <postid>.<ext> (pools as 001_<postid>.<ext>), checked against their MD5, with tags and post info merged into the folder\'s _posts.json.'),
+      h('div', { class: 'note' }, 'Files are named <post id>.<ext> (pool pages 001_<post id>.<ext>) and checked against e621\'s MD5. Tags and post details go into a _posts.json file in the same folder.'),
       bar, log,
     ], [closeBtn, goBtn]);
   }
@@ -207,7 +209,7 @@ const Dialogs = (() => {
   // ---------- reverse search ----------
   function reverse() {
     const drop = h('div', { class: 'drop' }, 'Drop a picture or video here, or ', h('button', { onclick: () => pick() }, 'choose a file'));
-    const url = h('input', { placeholder: 'or paste an image URL' });
+    const url = h('input', { placeholder: 'or paste an image URL', style: { flex: 1 } });
     const status = h('div', { class: 'note' });
     const results = h('div', { class: 'results' });
     const preview = h('div', { style: { textAlign: 'center', marginTop: '8px' } });
@@ -223,16 +225,17 @@ const Dialogs = (() => {
       if (!f) return;
       try { run(await e6.reverse.fromDrop(f)); } catch (err) { status.textContent = 'Error: ' + errText(err); }
     });
-    onEnter(url, async () => {
+    const searchUrl = async () => {
       if (!url.value.trim()) return;
-      status.textContent = 'Asking e621\'s IQDB…'; results.replaceChildren();
-      try { showHits(await e6.reverse.iqdb({ url: url.value.trim() })); } catch (e) { status.textContent = 'IQDB error: ' + errText(e); }
-    });
+      status.textContent = 'Searching e621 for similar images…'; results.replaceChildren();
+      try { showHits(await e6.reverse.iqdb({ url: url.value.trim() })); } catch (e) { status.textContent = 'Similar-image search failed: ' + errText(e); }
+    };
+    onEnter(url, searchUrl);
 
     /** @param {IqdbHit[]} hits */
     function showHits(hits) {
       if (!hits.length) { status.textContent = 'No matches on e621.'; return; }
-      status.textContent = `${hits.length} possible match${hits.length > 1 ? 'es' : ''}. Click one to open it.`;
+      status.textContent = `${hits.length} possible match${hits.length > 1 ? 'es' : ''}. The % is how similar each looks. Click one to open it.`;
       const posts = hits.map((x) => x.post);
       results.replaceChildren(...hits.map((x) => h('div', { class: 'result', onclick: () => { close(); openFound(x.post, posts); } },
         h('img', { src: thumbOf(x.post) || '' }), h('div', {}, h('span', {}, `#${x.post.id}`), h('b', {}, `${Math.round(x.score)}%`)))));
@@ -247,14 +250,14 @@ const Dialogs = (() => {
         const r = await e6.reverse.md5(token);
         if (r.post) { status.textContent = `Exact match: post #${r.post.id}${r.local ? ' (already in your library)' : ''}.`; showExact(r.post); return; }
       } catch (e) { status.textContent = 'MD5 lookup failed: ' + errText(e); }
-      status.textContent = isVid ? 'No exact copy. Grabbing a frame for IQDB…' : 'No exact copy. Asking e621\'s IQDB for similar images…';
+      status.textContent = isVid ? 'No exact copy. Taking a frame to search for similar images…' : 'No exact copy. Searching e621 for similar images…';
       try {
         const jpg = await toJpeg(`e6media://pick/${token}`, isVid);
         const objUrl = URL.createObjectURL(new Blob([/** @type {BlobPart} */ (jpg)], { type: 'image/jpeg' }));
         // Revoked once shown: the picture stays on screen, the blob doesn't stay in memory.
         preview.append(h('img', { src: objUrl, onload: () => URL.revokeObjectURL(objUrl), onerror: () => URL.revokeObjectURL(objUrl), style: { maxHeight: '120px', borderRadius: '6px' } }));
         showHits(await e6.reverse.iqdb({ bytes: jpg }));
-      } catch (e) { status.textContent = 'IQDB lookup failed: ' + errText(e); }
+      } catch (e) { status.textContent = 'Similar-image search failed: ' + errText(e); }
     }
 
     /** @param {Post} p */
@@ -264,8 +267,8 @@ const Dialogs = (() => {
       status.append(' ', h('button', { onclick: () => e6.shell.open(`https://e621.net/posts/${p.id}`) }, 'Open on e621'));
     }
 
-    show('Reverse search', [h('div', { class: 'note' }, 'Exact copies are found by MD5. Otherwise the picture (or a frame of the video) is sent to e621\'s IQDB similarity search.'),
-      drop, h('div', { class: 'row' }, url), status, preview, results], [cancelBtn('Close')], { wide: true });
+    show('Reverse search', [h('div', { class: 'note' }, 'First looks for an exact copy of the file. If there isn\'t one, the picture (or one frame of a video) goes to e621\'s similar-image search (IQDB).'),
+      drop, h('div', { class: 'row' }, url, h('button', { onclick: searchUrl }, 'Search')), status, preview, results], [cancelBtn('Close')], { wide: true });
   }
 
   /** @param {Post} post @param {Post[]} list */
@@ -336,7 +339,7 @@ const Dialogs = (() => {
     if (fromPost) {
       const box = h('div', { class: 'tagpick' }, 'Loading tags…');
       pickBox = box;
-      body.push(h('div', { class: 'note' }, `Starter tags from post #${fromPost.id}. Ticked tags are the starting pool.`), pickBox);
+      body.push(h('div', { class: 'note' }, `Starter tags from post #${fromPost.id}. Ticked tags are the starting tag mix.`), pickBox);
       e6.tags.info(fromPost.tags, 0).catch(() => /** @type {Record<string, TagInfo>} */ ({})).then((info) => {
         for (const [n, i] of Object.entries(info)) S.cats.set(n, i.category);
         const catOrder = ['species', 'character', 'copyright', 'artist', 'general'];
@@ -359,11 +362,11 @@ const Dialogs = (() => {
     }
     body.push(
       row('Add a tag every', every, h('span', {}, 'posts')),
-      row('Drift', drift, driftV),
-      h('div', { class: 'note' }, 'Low drift adds tags that often appear with the current ones. High drift reaches for loosely related tags, and above 65% hops twice, so the pool wanders further.'),
+      row('Drift', h('div', { class: 'slider-wrap' }, drift, h('div', { class: 'slider-ends' }, h('span', {}, 'Close'), h('span', {}, 'Loose'))), driftV),
+      h('div', { class: 'note' }, 'Drift sets how far each new tag strays. Low: tags that very often appear with yours. High: loosely related tags; above 65% it hops through a second tag. Above 50%, even your starter tags can drop out.'),
       row('Order', order),
-      row('Keep at most', maxTags, h('span', {}, 'tags in the pool (oldest drop out)')),
-      h('div', { class: 'note' }, 'Sidebar exclusions, ratings and your blacklist still apply.'),
+      row('Keep at most', maxTags, h('span', {}, 'tags in the mix (oldest drop out)')),
+      h('div', { class: 'note' }, 'Shows posts with any of these tags, not all of them. Tags you switched on in the sidebar are set aside; exclusions, ratings and your blacklist still apply.'),
     );
     const go = () => {
       const starters = pickBox ? $$('input:checked', pickBox).map((c) => /** @type {HTMLInputElement} */ (c).value) : (textInp?.value || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -392,10 +395,11 @@ const Dialogs = (() => {
       h('option', { value: 'zip', selected: tools.defaultFormat === 'zip' }, 'zip: fast, opens anywhere'));
     const jxlBox = h('input', { type: 'checkbox', checked: !!tools.jxl, disabled: !tools.jxl });
     show('Compact saved media', [
-      h('div', { class: 'note' }, 'Packs each folder\'s media into archive-NNN.7z (or .zip) and writes _archive.json beside it, listing every file in the archive with its tags and post info. Every file is verified inside the archive before the loose copy is deleted. _posts.json stays. Saved posts stay viewable in Library.'),
+      h('div', { class: 'warn' }, 'After compacting, your saved files live inside archives. This app still shows them in Library, but other programs (Explorer, Photos, image viewers) can\'t open them until you extract them. A one-click Decompress is coming; until then, see "Getting files back" in the user guide.'),
+      h('div', { class: 'note' }, 'Packs each folder\'s media into archive-001.7z (or .zip), with an _archive.json listing every file, its tags and post info. Each file is checked inside the archive before the loose copy is deleted.'),
       row('Format', fmt),
-      h('label', { class: 'row' }, jxlBox, tools.jxl ? ' Store JPEGs as lossless JPEG XL (about 15% smaller; each is rebuilt and checked byte for byte first)' : ' JPEG XL tools (cjxl/djxl) not found, so JPEGs are stored as they are'),
-      h('div', { class: 'note' }, tools.sevenZip ? `Using ${tools.sevenZip}. On your saves 7-Zip trims about 3% off JPEGs and 2% off PNGs; video doesn't shrink.` : '7-Zip was not found, so archives are zip. Install 7-Zip or set its path in Settings for smaller archives.'),
+      h('label', { class: 'row' }, jxlBox, tools.jxl ? ' Store JPEGs as lossless JPEG XL (about 15% smaller; each is rebuilt and checked byte for byte first, and only this app or djxl can turn it back into a JPEG)' : ' JPEG XL tools (cjxl/djxl) not found, so JPEGs are stored as they are'),
+      h('div', { class: 'note' }, tools.sevenZip ? `Using ${tools.sevenZip}. Expect about 15% off JPEGs with JPEG XL, about 2–3% off PNGs, and nothing off videos or GIFs, which are already compressed.` : '7-Zip was not found, so archives are zip. Install 7-Zip or set its path in Settings for smaller archives.'),
       list, log], [closeBtn, goBtn], { wide: true });
     /** @type {CompactPlanItem[]} */
     let plan;
@@ -408,13 +412,13 @@ const Dialogs = (() => {
       const cb = h('input', { type: 'checkbox', checked: true, value: t.folder });
       boxes.push(cb);
       return h('label', { class: 'it' }, cb, h('span', { class: 'small', style: { minWidth: '70px' } }, t.category), h('span', { style: { flex: 1 } }, t.name),
-        h('span', { class: 'small' }, `${t.files} files · ${fmtBytes(t.bytes)}${t.archived ? ` · ${t.archived} already zipped` : ''}`));
+        h('span', { class: 'small' }, `${t.files} files · ${fmtBytes(t.bytes)}${t.archived ? ` · ${t.archived} already archived` : ''}`));
     }));
     goBtn.disabled = false;
     goBtn.onclick = async () => {
       const folders = boxes.filter((b) => b.checked).map((b) => b.value);
       if (!folders.length) return;
-      if (!confirm(`Compact ${folders.length} folder(s)? Loose files are deleted once their zip verifies.`)) return;
+      if (!confirm(`Compact ${folders.length} folder${folders.length === 1 ? '' : 's'}? The loose files are deleted once the archive checks out. Other apps won't be able to open them until you extract the archive.`)) return;
       goBtn.disabled = true; $('#dlg').dataset.busy = '1'; closeBtn.disabled = true;
       log.classList.remove('hidden');
       const off = e6.compact.onProgress((evt) => { log.append(`${evt.folder}: ${evt.message}\n`); log.scrollTop = log.scrollHeight; $('#stJob').textContent = `Compacting ${evt.folder}…`; });
@@ -491,15 +495,15 @@ const Dialogs = (() => {
       h('fieldset', {}, h('legend', {}, 'e621 account (optional)'),
         row('Username', user), row('API key', key),
         s.hasApiKey ? h('label', { class: 'row small' }, removeKey, ' Remove the saved key') : null,
-        h('div', { class: 'note' }, 'Needed for posts hidden from guests and private favorites. Get a key under Account → Manage API Access on e621. ' + (info.keyStorage === 'none' ? 'No keyring was found, so the key is kept in your settings file, readable only by your user account.' : 'Stored encrypted for your account (' + (info.keyStorage || 'system keyring') + ').') + ' Falls back to E621_USERNAME / E621_API_KEY.')),
+        h('div', { class: 'note' }, 'Needed for posts hidden from guests and private favorites. Get a key under Account → Manage API Access on e621. ' + (info.keyStorage === 'none' ? 'No keyring was found, so the key is kept in your settings file, readable only by your user account.' : 'Stored encrypted for your account (' + (info.keyStorage || 'system keyring') + ').') + ' (Advanced: the E621_USERNAME and E621_API_KEY environment variables also work.)')),
       h('fieldset', {}, h('legend', {}, 'Offline save folders'), ...rootRows),
       h('fieldset', {}, h('legend', {}, 'Blacklist (starts empty)'), bl,
-        h('div', { class: 'note' }, 'A post is hidden when it has every term on any one line. Supports -tag, ~tag, rating:, score:<N, type:webm.')),
+        h('div', { class: 'note' }, 'Hides posts on your side, everywhere in the app (Library and Browse mode too). A post is hidden when it has every term on any one line. Supports -tag, ~tag, rating:, score:<N, type:webm. Unlike excluding a tag, it never changes the search sent to e621.')),
       h('fieldset', {}, h('legend', {}, 'Default ratings'), h('div', { class: 'row' }, h('label', {}, rs.s, ' Safe'), h('label', {}, rs.q, ' Questionable'), h('label', {}, rs.e, ' Explicit'))),
       h('fieldset', {}, h('legend', {}, 'Network and cache'),
-        row('API spacing (ms)', interval, h('span', { class: 'small' }, 'at least 500; 1000 = one request a second')),
+        row('Wait between requests (ms)', interval, h('span', { class: 'small' }, 'at least 500; 1000 = one request per second')),
         row('Download pause (ms)', dl, h('span', { class: 'small' }, 'between files when saving')),
-        row('Image fetches', conc, h('span', { class: 'small' }, 'at once, from the file server')),
+        row('Images loading at once', conc, h('span', { class: 'small' }, 'from e621\'s file server')),
         row('Cache lifetime (h)', hours, h('span', { class: 'small' }, 'max 24')),
         row('Cache size (MB)', maxMb),
         row('Posts per page', perPage),
@@ -515,7 +519,7 @@ const Dialogs = (() => {
     const user = h('input', { placeholder: 'your e621 username', spellcheck: 'false' });
     const key = h('input', { type: 'password', placeholder: 'paste the API key' });
     const go = async () => {
-      if (!user.value.trim() || !key.value.trim()) { toast('Enter both your username and the key, or choose Skip.', 'err'); return; }
+      if (!user.value.trim() || !key.value.trim()) { toast('Enter both your username and the key, or choose Skip for now.', 'err'); return; }
       try { applySettings(await e6.settings.set({ username: user.value.trim(), apiKey: key.value.trim() })); close(); toast('Signed in. Reloading…', 'ok'); reload(); }
       catch (e) { toast('Could not save: ' + errText(e), 'err'); }
     };
@@ -529,7 +533,7 @@ const Dialogs = (() => {
         h('li', {}, 'Enter your username and paste the key here.')),
       row('Username', user), row('API key', key),
       h('div', { class: 'note' }, 'The key is stored encrypted for your account only.'),
-    ], [h('button', { onclick: close }, 'Skip'), h('button', { class: 'accent', onclick: go }, 'Save and connect')]);
+    ], [h('button', { onclick: close }, 'Skip for now'), h('button', { class: 'accent', onclick: go }, 'Save and connect')]);
   }
 
   const table = { artist, tag: tagSearch, pool, set, fav, post, reverse, browse: () => browse(null), library, compact, settings };

@@ -181,7 +181,7 @@ function reload() {
   $('#endNote').textContent = '';
   $('#gridWrap').scrollTop = 0;
   $('#sourceLabel').textContent = sourceLabel();
-  $('#queryText').textContent = queryString() || '(no tags: newest posts)';
+  $('#queryText').textContent = queryString() || '(no tags: newest posts first)';
   renderSidebar();
   updateCounts();
   loadMore();
@@ -249,7 +249,7 @@ async function loadMore() {
     if (gen === S.gen) {
       toast(`Couldn't load posts: ${errText(e)}`, 'err', 8000);
       S.done = true;
-      $('#endNote').textContent = 'Load failed. ' + errText(e);
+      $('#endNote').replaceChildren(`Couldn't load posts: ${errText(e)} `, h('button', { onclick: () => reload() }, 'Try again'));
     }
     return;
   } finally {
@@ -258,9 +258,18 @@ async function loadMore() {
   if (gen !== S.gen) return;
   const vis = visiblePosts().length;
   $('#endNote').textContent = S.done ? (vis ? 'End of results.' : '') : '';
-  if (!vis && S.done) $('#grid').innerHTML = '<div class="empty">Nothing here. Try loosening the tags or ratings.</div>';
+  if (!vis && S.done) $('#grid').replaceChildren(h('div', { class: 'empty' }, emptyMessage()));
   // Keep filling while the bottom of the list is on screen.
   requestAnimationFrame(() => { if (!S.done && sentinelVisible()) setTimeout(loadMore, 50); });
+}
+
+function emptyMessage() {
+  const loaded = S.posts.filter(passesClient);
+  if (loaded.length && !S.showHidden && loaded.every(isHidden)) return `Your blacklist hides all ${loaded.length} posts here. Tick "Show blacklisted" to see them blurred, or edit the blacklist in Settings.`;
+  if (S.source.type === 'library') return S.tagStates.size ? 'No saved posts match these tags. Clear the sidebar tags to see everything you saved.' : 'Nothing saved here yet. Select posts and use "Save selected", or press S in the viewer. Click the e6 logo to go back to e621.';
+  if (S.source.type === 'fav') return 'No favorites to show. This user may have none, or keeps them private (yours need your API key in Settings).';
+  if (S.source.type === 'set') return 'This set is empty, or its posts are hidden by your ratings or tags.';
+  return 'Nothing matches. Try fewer tags, untick an excluded tag, or turn on more ratings.';
 }
 
 function sentinelVisible() {
@@ -338,7 +347,7 @@ function cellFor(p) {
     h('span', { class: 'b saved', 'data-saved': '1' }, 'saved'));
   const src = thumbOf(p);
   c = h('div', { class: 'cell', 'data-id': p.id, title: `#${p.id}  ${p.tags.slice(0, 30).join(' ')}` },
-    src ? h('img', { src, loading: 'lazy', decoding: 'async', draggable: 'false' }) : h('div', { class: 'empty', style: { padding: '30% 8px', fontSize: '12px' } }, p.deleted ? 'deleted' : 'hidden (log in)'),
+    src ? h('img', { src, loading: 'lazy', decoding: 'async', draggable: 'false' }) : h('div', { class: 'empty', style: { padding: '30% 8px', fontSize: '12px' }, title: p.deleted ? 'This post was deleted on e621.' : 'e621 hides this post from guests. Add your username and API key in Settings to see it.' }, p.deleted ? 'Deleted' : 'Hidden from guests'),
     h('div', { class: 'chk' }), badges);
   S.cells.set(p.id, c);
   return c;
@@ -414,6 +423,7 @@ function updateCounts() {
   $('#stCount').textContent = `${vis.length} posts${hidden ? ` · ${hidden} blacklisted` : ''}${S.selected.size ? ` · ${S.selected.size} selected` : ''}`;
   $('#saveSel').toggleAttribute('disabled', !S.selected.size);
   $('#saveSel').textContent = S.selected.size ? `Save selected (${S.selected.size})` : 'Save selected';
+  $('#saveSel').title = S.selected.size ? 'Save the selected posts to a folder on your computer' : 'Select posts first: Ctrl+click, Shift+click for a range, or the circle in a thumbnail\'s corner';
   document.body.classList.toggle('selecting', S.selected.size > 0);
 }
 
@@ -457,7 +467,7 @@ function cycleTag(t, to) {
   if (next) S.tagStates.set(t, next); else S.tagStates.delete(t);
   if (S.source.type === 'latest' || S.source.type === 'post') S.source = { type: 'latest' };
   $('#sourceLabel').textContent = sourceLabel();
-  $('#queryText').textContent = queryString() || '(no tags: newest posts)';
+  $('#queryText').textContent = queryString() || '(no tags: newest posts first)';
   renderSidebar();
   if (isClientSource()) { renderGrid(); updateCounts(); } else reloadSoon();
 }
@@ -467,7 +477,7 @@ function tagRow(t, count, extraCls = '') {
   const st = S.tagStates.get(t);
   const cat = catOf(t) || 'general';
   return h('div', {
-    class: `tag cat-${cat} ${st || ''} ${extraCls}`, title: `${t}\nclick: cycle on / exclude / off`,
+    class: `tag cat-${cat} ${st || ''} ${extraCls}`, title: `${t}${count !== null ? `\n${count} of the loaded posts have this tag` : ''}\nClick: on → exclude → off. Right-click: exclude.`,
     onclick: () => cycleTag(t),
     oncontextmenu: (/** @type {MouseEvent} */ e) => { e.preventDefault(); cycleTag(t, 'ex'); },
   }, h('span', { class: 'mk' }, st === 'on' ? '+' : st === 'ex' ? '−' : ''), h('span', { class: 'nm' }, prettyTag(t)), count !== null ? h('span', { class: 'ct' }, fmtNum(count)) : null);
@@ -634,12 +644,12 @@ function renderViewerTags(p) {
     box.append(h('div', { class: 'cat-h' }, c));
     for (const t of list) {
       const st = S.tagStates.get(t);
-      box.append(h('div', { class: `tag cat-${c} ${st || ''}`, title: 'click: search only this tag' },
+      box.append(h('div', { class: `tag cat-${c} ${st || ''}`, title: 'Click the name to search for only this tag (replaces your search). Use + or − to add it to your search instead.' },
         h('span', { class: 'mk' }, st === 'on' ? '+' : st === 'ex' ? '−' : ''),
         h('span', { class: 'nm', onclick: () => { closeViewer(); S.source = { type: 'latest' }; S.tagStates.clear(); S.tagStates.set(t, 'on'); reload(); } }, prettyTag(t)),
         h('span', { class: 'pm' },
-          h('button', { title: 'Add to search', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); cycleTag(t, 'on'); renderViewerTags(p); } }, '+'),
-          h('button', { title: 'Exclude', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); cycleTag(t, 'ex'); renderViewerTags(p); } }, '−'))));
+          h('button', { title: 'Add to your search (posts must have it)', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); cycleTag(t, 'on'); renderViewerTags(p); } }, '+'),
+          h('button', { title: 'Exclude from your search (posts must not have it)', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); cycleTag(t, 'ex'); renderViewerTags(p); } }, '−'))));
     }
   }
 }
@@ -668,7 +678,7 @@ function setupViewer() {
 function setupStatus() {
   e6.onApiStatus((s) => {
     const paused = s.pausedUntil > Date.now();
-    $('#stApi').textContent = paused ? 'API: rate limited, waiting…' : s.queued ? `API: ${s.queued} queued` : s.busy ? 'API: working' : 'API idle';
+    $('#stApi').textContent = paused ? 'e621 asked us to slow down, waiting…' : s.queued ? `e621: ${s.queued} request${s.queued === 1 ? '' : 's'} waiting` : s.busy ? 'e621: loading' : 'e621: idle';
   });
   e6.library.onChanged(async () => { await refreshLibraryCount(); });
 }
@@ -678,7 +688,8 @@ async function refreshLibraryCount() {
 }
 function setUserStatus() {
   const s = S.settings;
-  $('#stUser').textContent = s.username && s.hasApiKey ? `Logged in as ${s.username}` : s.username ? `${s.username} (no API key)` : 'Anonymous';
+  $('#stUser').textContent = s.username && s.hasApiKey ? `Signed in as ${s.username}` : s.username ? `${s.username} (no API key, some posts hidden)` : 'Not signed in';
+  $('#stUser').title = s.hasApiKey ? '' : 'Add your e621 username and API key in Settings to see posts hidden from guests';
 }
 
 /** @param {UiSettings} s */
@@ -702,7 +713,7 @@ async function init() {
   for (const cb of $$('#ratings input').map((x) => /** @type {HTMLInputElement} */ (x))) cb.addEventListener('change', () => {
     const rt = /** @type {Rating} */ (cb.dataset.r);
     S.ratings[rt] = cb.checked;
-    if (!Object.values(S.ratings).some(Boolean)) { S.ratings[rt] = true; cb.checked = true; return; }
+    if (!Object.values(S.ratings).some(Boolean)) { S.ratings[rt] = true; cb.checked = true; toast('At least one rating has to stay on.'); return; }
     if (isClientSource()) { renderGrid(); renderSidebar(); updateCounts(); } else reloadSoon();
   });
   for (const b of $$('#groupBtns button')) b.addEventListener('click', () => {

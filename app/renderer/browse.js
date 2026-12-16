@@ -1,7 +1,7 @@
 'use strict';
 /* global e6, S, h, $, setSource, toast, prettyTag, Blacklist, loadMore, applySettings, errText */
 
-// Browse mode: start from starter tags, show posts matching any tag in the pool
+// Browse mode: start from starter tags, show posts matching any tag in the tag mix
 // (~a ~b ~c), and every N posts add one related tag. Drift sets how far down the
 // related-tag list the new tag comes from (0 = closest, 100 = loosest), and above
 // 65% the pick hops through a second tag's related list.
@@ -164,12 +164,12 @@ const Browse = (() => {
     box.replaceChildren(
       h('h4', {}, 'Browse mode'),
       h('div', {}, ...B.pool.map((t) => h('span', { class: 'chip' + (B.starters.includes(t) ? ' starter' : '') }, prettyTag(t),
-        B.pool.length > 1 ? h('b', { title: 'Remove from pool', onclick: () => { B.pool = B.pool.filter((x) => x !== t); B.log.push(`− ${prettyTag(t)} (removed)`); B.cursor = null; B.pageNo = 1; $('#queryText').textContent = queryTokens().join(' '); render(); } }, '×') : null))),
+        B.pool.length > 1 ? h('b', { title: 'Remove this tag from the mix', onclick: () => { B.pool = B.pool.filter((x) => x !== t); B.log.push(`− ${prettyTag(t)} (removed)`); B.cursor = null; B.pageNo = 1; $('#queryText').textContent = queryTokens().join(' '); render(); } }, '×') : null))),
       h('div', { class: 'small' }, B.drifting ? 'Adding a tag…' : `Next tag in ${left} post${left === 1 ? '' : 's'} · every ${B.cfg.every}`),
-      h('div', { class: 'row' }, h('span', { class: 'small' }, 'Drift'), slider, sv),
+      h('div', { class: 'row' }, h('span', { class: 'small' }, 'Drift'), h('div', { class: 'slider-wrap' }, slider, h('div', { class: 'slider-ends' }, h('span', {}, 'Close'), h('span', {}, 'Loose'))), sv),
       h('div', { class: 'row' },
-        h('button', { onclick: () => { drift(true).then(() => loadMore()).catch((e) => toast(`Drift failed: ${e.message}`, 'err')); } }, 'Drift now'),
-        h('button', { onclick: () => setSource({ type: 'latest' }) }, 'Stop')),
+        h('button', { title: 'Add a related tag right away', onclick: () => { drift(true).then(() => loadMore()).catch((e) => toast(`Drift failed: ${e.message}`, 'err')); } }, 'Drift now'),
+        h('button', { title: 'Stop browsing and go back to the latest posts', onclick: () => setSource({ type: 'latest' }) }, 'Stop')),
       log);
     log.scrollTop = log.scrollHeight;
   }
