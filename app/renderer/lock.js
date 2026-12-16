@@ -10,7 +10,7 @@ const PinLock = (() => {
   /** @type {HTMLElement | null} */
   let screen = null;
   /** @type {LockStatus} */
-  let st = { hasPin: false, locked: false, idleMin: 15, waitMs: 0 };
+  let st = { hasPin: false, hasKey: false, locked: false, idleMin: 15, waitMs: 0 };
   /** @type {Array<() => void>} */
   let waiting = [];
   /** @type {ReturnType<typeof setInterval> | undefined} */
@@ -83,9 +83,37 @@ const PinLock = (() => {
     pin.addEventListener('input', () => { pin.value = pin.value.replace(/\D/g, '').slice(0, 8); });
     go.onclick = tryIt;
     const forgot = h('button', { class: 'link' }, 'Forgot PIN?');
+    // Forgot PIN: the saved e621 API key removes the PIN (nothing else). Without it, the PIN
+    // goes together with what it kept private: the sign-in, search history and viewed list.
+    const resetBtn = h('button', { class: 'danger', onclick: () => {
+      if (!confirm('Sign out and remove the PIN?\n\nThis also clears your saved e621 username and API key, your search history and your list of viewed posts. Saved posts, follows and other settings stay. The app restarts.')) return;
+      e6.lock.forgotReset().catch((e) => { msg.textContent = errText(e); });
+    } }, 'Sign out and remove the PIN');
     forgot.onclick = () => {
-      msg.replaceChildren('Anyone at this computer can do this: it removes the PIN (nothing else) and restarts the app, unlocked. ',
-        h('button', { class: 'danger', onclick: () => e6.lock.forgot().catch((e) => { msg.textContent = errText(e); }) }, 'Remove PIN and restart'));
+      if (!st.hasKey) {
+        msg.replaceChildren('No e621 API key is saved, so the PIN can only be removed by signing out. ', resetBtn);
+        return;
+      }
+      const key = /** @type {HTMLInputElement} */ (h('input', { type: 'password', class: 'lock-key', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Your e621 API key', placeholder: 'Your e621 API key' }));
+      const send = h('button', { class: 'primary' }, 'Remove PIN');
+      const note = h('div', { class: 'small' });
+      const tryKey = async () => {
+        if (!key.value.trim()) { key.focus(); return; }
+        send.disabled = true;
+        try {
+          const r = await e6.lock.forgotKey(key.value);
+          key.value = '';
+          if (r.ok) { note.textContent = 'PIN removed. Restarting…'; return; }
+          note.textContent = r.waitMs ? `Too many wrong tries. Wait ${Math.ceil(r.waitMs / 1000)} s.` : 'That isn\'t the saved API key.';
+        } catch (e) { note.textContent = errText(e); } finally { send.disabled = false; }
+      };
+      send.onclick = tryKey;
+      key.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tryKey(); } e.stopPropagation(); });
+      msg.replaceChildren(
+        h('div', {}, 'Enter the e621 API key saved in this app (on e621: Account → Manage API Access) to remove the PIN. Nothing else changes.'),
+        h('div', { class: 'lock-row' }, key, send), note,
+        h('div', { class: 'small' }, 'Don\'t have it? ', resetBtn));
+      setTimeout(() => key.focus(), 0);
     };
     screen = h('div', { id: 'lockScreen', class: 'lock-screen', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Locked' },
       h('div', { class: 'lock-box' },

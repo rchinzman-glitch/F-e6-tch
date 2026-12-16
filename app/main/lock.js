@@ -115,13 +115,50 @@ async function setPin(current, next) {
   return status();
 }
 
-/** Forgot PIN: clears only the PIN (nothing else), then the app restarts. */
-function forgot() {
+function clearPin() {
   settings.setLockState({ pinHash: '', pinSalt: '', pinFails: 0, pinWaitUntil: 0 });
+  fails = 0; waitUntil = 0;
+}
+
+/** Whether a sign-in is saved, so Forgot PIN can ask for its API key. */
+const hasKey = () => !!(settings.get().username && settings.get().apiKey);
+
+/**
+ * Forgot PIN, first way: the saved e621 API key unlocks it. Tries count with the PIN's (same
+ * waits). Right: the PIN is removed (nothing else) and the app restarts.
+ * @param {unknown} key
+ * @returns {Promise<{ ok: boolean, waitMs: number, left: number | null }>}
+ */
+function forgotWithKey(key) {
+  const run = checking.then(async () => {
+    if (!hasKey()) throw new Error('No API key is saved: use "Sign out and remove the PIN" instead.');
+    const now = Date.now();
+    if (waitUntil > now) return { ok: false, waitMs: waitUntil - now, left: 0 };
+    fails++;
+    if (fails > FREE_TRIES) waitUntil = now + WAITS_MS[Math.min(fails - FREE_TRIES - 1, WAITS_MS.length - 1)];
+    persistTries();
+    const sha = (/** @type {string} */ v) => crypto.createHash('sha256').update(v).digest();
+    const right = typeof key === 'string' && crypto.timingSafeEqual(sha(key.trim()), sha(settings.get().apiKey));
+    if (right) { clearPin(); return { ok: true, waitMs: 0, left: null }; }
+    return { ok: false, waitMs: Math.max(0, waitUntil - Date.now()), left: Math.max(0, FREE_TRIES + 1 - fails) };
+  });
+  checking = run.catch(() => { /* the next try goes ahead */ });
+  return run;
+}
+
+/**
+ * Forgot PIN, second way (no key, or it's not known): the PIN goes, and so does what it
+ * kept private: the saved sign-in (username and key). main.js also clears the search history
+ * and the viewed list, then restarts the app.
+ */
+function forgotReset() {
+  clearPin();
+  settings.update({ username: '', apiKey: '' });
+  settings.setSearchHistory([]);
 }
 
 function status() {
-  return { hasPin: hasPin(), locked, idleMin: settings.get().lockIdleMin, waitMs: Math.max(0, waitUntil - Date.now()) };
+  return { hasPin: hasPin(), hasKey: hasKey(), locked, idleMin: settings.get().lockIdleMin, waitMs: Math.max(0, waitUntil - Date.now()) };
 }
 
 /** @param {(locked: boolean) => void} changed */
@@ -143,4 +180,4 @@ function start(changed) {
   }
 }
 
-module.exports = { start, lock, unlock, setPin, forgot, status, isLocked, hasPin, PIN_RE };
+module.exports = { start, lock, unlock, setPin, forgotWithKey, forgotReset, hasKey, status, isLocked, hasPin, PIN_RE };

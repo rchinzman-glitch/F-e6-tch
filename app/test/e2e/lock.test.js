@@ -194,6 +194,46 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await win.click('#lockScreen button:has-text("Unlock")');
   await win.waitForTimeout(300);
   ok(await win.locator('#lockScreen').count() === 0, 'without a PIN the cover opens with a click');
+
+  // ---- Forgot PIN: the saved API key removes the PIN only; without it, sign out too
+  await app.evaluate(({ app: a }) => { globalThis.__restarts = 0; globalThis.__quit = a.quit; a.relaunch = () => { globalThis.__restarts++; }; a.quit = () => {}; });
+  const KEY = 'AbCdEfGhIjKlMnOpQrStUvWx';
+  await win.evaluate((k) => e6.settings.set({ username: 'tester', apiKey: k }), KEY);
+  await win.evaluate(() => e6.search.setHistory([{ state: { tags: { wolf: 'on' } }, at: Date.now() }]));
+  await win.evaluate(() => e6.viewed.mark([4001]));
+  await win.evaluate(() => e6.lock.setPin('', '2468'));
+  await win.keyboard.press('Control+Shift+L');
+  await win.waitForSelector('#lockScreen');
+  await win.click('#lockScreen button:has-text("Forgot PIN?")');
+  await win.waitForSelector('#lockScreen .lock-key');
+  await win.fill('#lockScreen .lock-key', 'wrongwrongwrongwrongwrong');
+  await win.press('#lockScreen .lock-key', 'Enter');
+  await win.waitForTimeout(500);
+  ok(/isn't the saved API key/.test(await win.textContent('#lockScreen')) && (await win.evaluate(() => e6.lock.status())).hasPin, 'a wrong key: the PIN stays');
+  await win.fill('#lockScreen .lock-key', KEY);
+  await win.press('#lockScreen .lock-key', 'Enter');
+  ok(await until(async () => app.evaluate(() => globalThis.__restarts === 1), 3000), 'the right key: the app restarts');
+  const afterKey = JSON.parse(fs.readFileSync(path.join(P, 'settings.json'), 'utf8'));
+  ok(!afterKey.pinHash && afterKey.username === 'tester' && afterKey.searchHistory.length === 1, 'the key removes the PIN and nothing else');
+  // No real restart in the test: start again, with a PIN, and lock.
+  await app.evaluate(({ app: a }) => { a.quit = globalThis.__quit; });
+  await app.close();
+  ({ app, win } = await launch());
+  await win.waitForSelector('#grid', { state: 'attached' });
+  await win.evaluate(() => e6.lock.setPin('', '2468'));
+  await win.keyboard.press('Control+Shift+L');
+  await win.waitForSelector('#lockScreen');
+  await app.evaluate(({ app: a }) => { globalThis.__restarts = 0; globalThis.__quit = a.quit; a.relaunch = () => { globalThis.__restarts++; }; a.quit = () => {}; });
+  win.on('dialog', (d) => d.accept());
+  await win.click('#lockScreen button:has-text("Forgot PIN?")');
+  await win.click('#lockScreen button:has-text("Sign out and remove the PIN")');
+  ok(await until(async () => app.evaluate(() => globalThis.__restarts === 1), 3000), 'Sign out and remove: the app restarts');
+  const afterReset = JSON.parse(fs.readFileSync(path.join(P, 'settings.json'), 'utf8'));
+  ok(!afterReset.pinHash && !afterReset.username && !afterReset.apiKey && !afterReset.apiKeyEnc && afterReset.searchHistory.length === 0, 'sign-in, PIN and search history gone');
+  const vf = fs.readdirSync(P).find((f) => /viewed/i.test(f));
+  ok(!vf || !fs.readFileSync(path.join(P, vf), 'utf8').includes('4001'), `viewed list cleared (${vf})`);
+  ok(await win.evaluate(async () => { try { await e6.lock.forgotKey('x'); return false; } catch { return true; } }), 'no saved key: the key way is refused');
+  await app.evaluate(({ app: a }) => { a.quit = globalThis.__quit; });
   await app.close();
   fs.rmSync(T, { recursive: true, force: true });
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');

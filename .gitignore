@@ -40,3 +40,4 @@ desktop.ini
 
 # Local scratch output, not part of the repo
 Claude outputs/
+!app/renderer/art/*.png

@@ -340,9 +340,19 @@ function registerIpc() {
   handle('lock:lock', () => lock.lock());
   handle('lock:unlock', (pin) => lock.unlock(pin));
   handle('lock:setPin', (current, next) => lock.setPin(current, next));
-  handle('lock:forgot', () => {
-    lock.forgot();
-    setTimeout(() => { app.relaunch(); app.quit(); }, 300);
+  const restart = () => setTimeout(() => { app.relaunch(); app.quit(); }, 300);
+  handle('lock:forgotKey', async (key) => {
+    const r = await lock.forgotWithKey(key);
+    if (r.ok) restart();
+    return r;
+  });
+  handle('lock:forgotReset', () => {
+    if (!lock.hasPin()) return true;
+    lock.forgotReset();
+    viewed.clear();
+    viewed.flushSync();
+    settings.flush();
+    restart();
     return true;
   });
   // Backup and restore.
