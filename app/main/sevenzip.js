@@ -9,6 +9,9 @@ const { spawn } = require('child_process');
 const settings = require('./settings');
 
 const CANDIDATES = [
+  // Bundled with the installed app, then a staged copy in a dev checkout.
+  process.resourcesPath && path.join(process.resourcesPath, 'tools', '7zip', '7z.exe'),
+  path.join(__dirname, '..', 'tools', '7zip', '7z.exe'),
   process.env.ProgramFiles && path.join(process.env.ProgramFiles, '7-Zip', '7z.exe'),
   process.env['ProgramFiles(x86)'] && path.join(process.env['ProgramFiles(x86)'], '7-Zip', '7z.exe'),
   process.env.ProgramW6432 && path.join(process.env.ProgramW6432, '7-Zip', '7z.exe'),

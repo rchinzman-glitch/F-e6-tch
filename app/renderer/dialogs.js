@@ -454,6 +454,28 @@ const Dialogs = (() => {
     ], [cancelBtn(), saveBtn], { wide: true });
   }
 
+  // First start without an API key: walk through getting one.
+  function welcome() {
+    const user = h('input', { placeholder: 'your e621 username', spellcheck: 'false' });
+    const key = h('input', { type: 'password', placeholder: 'paste the API key' });
+    const go = async () => {
+      if (!user.value.trim() || !key.value.trim()) { toast('Enter both your username and the key, or choose Skip.', 'err'); return; }
+      try { applySettings(await e6.settings.set({ username: user.value.trim(), apiKey: key.value.trim() })); close(); toast('Signed in. Reloading…', 'ok'); reload(); }
+      catch (e) { toast('Could not save: ' + e.message, 'err'); }
+    };
+    onEnter(key, go);
+    show('Welcome to e6 desktop', [
+      h('div', { class: 'note' }, 'Optional: connect your e621 account. An API key lets the app show posts hidden from guests and your private favorites. You can do this later in Settings.'),
+      h('ol', {},
+        h('li', {}, 'Open your e621 account page and sign in: ', h('button', { onclick: () => e6.shell.open('https://e621.net/users/home') }, 'Open e621')),
+        h('li', {}, 'Choose "Manage API Access" (in the sidebar, or under Settings).'),
+        h('li', {}, 'Click "Create" if you have no key yet, then copy the key.'),
+        h('li', {}, 'Enter your username and paste the key here.')),
+      row('Username', user), row('API key', key),
+      h('div', { class: 'note' }, 'The key is stored encrypted for your Windows account only.'),
+    ], [h('button', { onclick: close }, 'Skip'), h('button', { class: 'accent', onclick: go }, 'Save and connect')]);
+  }
+
   const table = { artist, tag: tagSearch, pool, set, fav, post, reverse, browse: () => browse(null), library, compact, settings };
-  return { open: (k) => table[k] && table[k](), save, browse, close };
+  return { open: (k) => table[k] && table[k](), save, browse, close, welcome };
 })();

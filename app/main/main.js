@@ -12,7 +12,9 @@ const library = require('./library');
 const compact = require('./compact');
 
 // A separate profile (settings + cache) can be used for testing: E6_DESKTOP_PROFILE=<folder>
-if (process.env.E6_DESKTOP_PROFILE) app.setPath('userData', process.env.E6_DESKTOP_PROFILE);
+// Otherwise always %APPDATA%\e6-desktop, whatever the product name, so the dev build and
+// the installed app share settings (and the installer knows where to leave credentials).
+app.setPath('userData', process.env.E6_DESKTOP_PROFILE || path.join(app.getPath('appData'), 'e6-desktop'));
 
 media.registerScheme();
 

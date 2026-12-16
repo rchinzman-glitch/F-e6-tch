@@ -617,6 +617,7 @@ async function init() {
 
   refreshLibraryCount();
   reload();
+  if (S.settings.firstRun && !S.settings.apiKey) setTimeout(() => Dialogs.welcome(), 400);
 }
 
 window.addEventListener('DOMContentLoaded', init);

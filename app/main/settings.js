@@ -35,7 +35,8 @@ function defaults() {
     autoplayVideo: true,
     muteVideo: true,
     browse: { every: 20, drift: 35, order: 'random', maxTags: 8 },
-    sevenZipPath: '',          // blank = find 7z.exe automatically
+    sevenZipPath: '',          // blank = find 7z.exe automatically (bundled copy first)
+    jxlDir: '',                // blank = find cjxl/djxl automatically (bundled copy first)
   };
 }
 
@@ -46,6 +47,7 @@ function load() {
   file = path.join(app.getPath('userData'), 'settings.json');
   const base = defaults();
   let saved = {};
+  const firstRun = !fs.existsSync(file);
   try { saved = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* first run */ }
   if (saved.apiKeyEnc) {
     try {
@@ -65,11 +67,26 @@ function load() {
   if (!current.apiKey && process.env.E621_API_KEY) current.apiKey = process.env.E621_API_KEY;
   current.cacheHours = Math.min(24, Math.max(1, Number(current.cacheHours) || 24));
   current.requestIntervalMs = Math.max(500, Number(current.requestIntervalMs) || 1000);
+
+  // Credentials typed into the installer: take them once, store encrypted, delete the file.
+  const pending = path.join(path.dirname(file), 'pending-credentials.json');
+  let imported = false;
+  if (fs.existsSync(pending)) {
+    try {
+      const c = JSON.parse(fs.readFileSync(pending, 'utf8'));
+      if (c.username && c.apiKey) { current.username = String(c.username).trim(); current.apiKey = String(c.apiKey).trim(); imported = true; }
+    } catch { }
+    try { fs.unlinkSync(pending); } catch { }
+  }
+  // Pin the first-run defaults (save folders etc.) so later moves of the app don't change them.
+  if (firstRun || imported) save();
+  current.firstRun = firstRun && !imported;
   return current;
 }
 
 function save() {
   const out = { ...current };
+  delete out.firstRun;
   if (out.apiKey && safeStorage.isEncryptionAvailable()) {
     out.apiKeyEnc = safeStorage.encryptString(out.apiKey).toString('base64');
     delete out.apiKey;
@@ -81,7 +98,7 @@ function save() {
 function get() { return current || load(); }
 
 function update(patch) {
-  const next = { ...get(), ...patch };
+  const next = { ...get(), ...patch, firstRun: false };
   if (patch.saveRoots) next.saveRoots = { ...current.saveRoots, ...patch.saveRoots };
   if (patch.browse) next.browse = { ...current.browse, ...patch.browse };
   if (patch.defaultRatings) next.defaultRatings = { ...current.defaultRatings, ...patch.defaultRatings };
