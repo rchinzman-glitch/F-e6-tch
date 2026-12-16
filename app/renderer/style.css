@@ -151,3 +151,19 @@ body.selecting .selhint { display: none; }
 .toasts { position: fixed; right: 16px; bottom: 36px; display: flex; flex-direction: column; gap: 8px; z-index: 100; }
 .toast { background: var(--panel2); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 8px 12px; max-width: 420px; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); }
 .toast.err { border-left-color: var(--ex); } .toast.ok { border-left-color: var(--on); }
+
+/* Following */
+.badge { display: inline-block; min-width: 16px; padding: 0 5px; margin-left: 4px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
+.badge.hidden { display: none; }
+button.follow { padding: 3px 10px; font-size: 12px; }
+button.follow.on { color: #ffd257; }
+.cell .b.new { background: #c2410c; }
+.statusbar .link { cursor: pointer; color: var(--text); }
+.statusbar .link:empty { display: none; }
+.follow-list { max-height: 420px; }
+.follow-list .it .kind { min-width: 64px; }
+.follow-list .it .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 360px; }
+.follow-list .it .grow { flex: 1; }
+.follow-list .it .newcount { background: #c2410c; color: #fff; border-radius: 8px; padding: 0 7px; font-size: 11.5px; }
+.follow-list .it .err { color: var(--ex); }
+.follow-list .it button.unfollow { padding: 0 8px; }

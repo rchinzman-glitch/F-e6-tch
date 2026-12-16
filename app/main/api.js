@@ -268,8 +268,8 @@ const isPresent = (x) => x !== null && x !== undefined;
  * @param {SearchOptions} [opts]
  * @returns {Promise<Post[]>}
  */
-async function searchPosts({ tags = '', page, limit = 75, prio = 0, ttlMs = 3 * 60e3 } = {}) {
-  const r = await request('posts.json', { query: { tags: tags.trim(), page, limit }, prio, ttlMs });
+async function searchPosts({ tags = '', page, limit = 75, prio = 0, ttlMs = 3 * 60e3, fresh = false, maxTries = 4 } = {}) {
+  const r = await request('posts.json', { query: { tags: tags.trim(), page, limit }, prio, ttlMs, noCache: fresh === true, maxTries: Math.min(4, Math.max(1, Math.round(Number(maxTries)) || 4)) });
   if (!Array.isArray(r) && !Array.isArray(r?.posts)) throw new HttpError('e621 did not return a post list', 0, r);
   return asList(r, 'posts').map((p) => normalizePost(p)).filter(isPresent);
 }

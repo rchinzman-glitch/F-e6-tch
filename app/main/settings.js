@@ -42,6 +42,8 @@ function defaults() {
     sevenZipPath: '',          // blank = find 7z.exe automatically (bundled copy first)
     jxlDir: '',                // blank = find cjxl/djxl automatically (bundled copy first)
     keyReentrySkipped: false,  // Skip on "Sign in again"
+    follows: [],               // see normalizeFollow; changed only through main/follows.js
+    followCheckHours: 4,
   };
 }
 
@@ -101,7 +103,102 @@ function normalize(s) {
     cacheMaxMB: clamp(s.cacheMaxMB, 100, 1e6, 2048),
     postsPerPage: clamp(s.postsPerPage, 20, 320, 75),
     keyReentrySkipped: s.keyReentrySkipped === true,
+    followCheckHours: Math.round(clamp(s.followCheckHours, 1, 168, 4)),
+    follows: normalizeFollows(s.follows),
   };
+}
+
+// ---------- follows ----------
+
+const MAX_FOLLOWS = 200;
+const MAX_IDS = 300;
+/** @type {Record<FollowKind, RegExp>} what a follow's query may look like, per kind */
+const FOLLOW_QUERY = {
+  artist: /^[\x21-\x7e\u00a0-\uffff]{1,200}$/,                    // one tag, no spaces
+  tag: /^[\x21-\x7e\u00a0-\uffff][\x20-\x7e\u00a0-\uffff]{0,499}$/, // a search
+  pool: /^[1-9][0-9]{0,9}$/,
+  set: /^[\x21-\x7e]{1,100}$/,
+  fav: /^[\x21-\x39\x3b-\x7e]{1,64}$/,
+};
+
+/** @param {unknown} v @param {number} max */
+// eslint-disable-next-line no-control-regex -- control characters are exactly what it removes
+const text = (v, max) => (typeof v === 'string' ? v.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, max) : '');
+/** @param {unknown} v */
+const postId = (v) => (Number.isSafeInteger(v) && /** @type {number} */ (v) > 0 ? /** @type {number} */ (v) : 0);
+/** @param {unknown} v @returns {number[]} */
+const idList = (v) => (Array.isArray(v) ? [...new Set(v.map(postId).filter(Boolean))].slice(0, MAX_IDS) : []);
+
+/**
+ * A follow from the settings file or the window, cleaned; null when it can't be used.
+ * @param {unknown} raw
+ * @returns {Follow | null}
+ */
+function normalizeFollow(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const f = /** @type {Record<string, unknown>} */ (raw);
+  const kind = /** @type {FollowKind} */ (f.kind);
+  if (typeof kind !== 'string' || !Object.hasOwn(FOLLOW_QUERY, kind)) return null;
+  const query = text(f.query, 500).replace(/\s+/g, ' ');
+  if (!FOLLOW_QUERY[kind].test(query)) return null;
+  /** @type {FollowTarget | null} */
+  let saveTarget = null;
+  const t = f.saveTarget;
+  if (t && typeof t === 'object') {
+    const tt = /** @type {Record<string, unknown>} */ (t);
+    const category = String(tt.category);
+    const name = text(tt.name, 200);
+    if (CATEGORIES.includes(category) && name) {
+      saveTarget = { category, name };
+      const pid = postId(tt.poolId);
+      if (pid) saveTarget.poolId = pid;
+    }
+  }
+  const newIds = idList(f.newIds);
+  return {
+    id: `${kind}:${query}`,
+    kind,
+    query,
+    label: text(f.label, 200) || query,
+    name: text(f.name, 200),
+    saveTarget,
+    autoSave: f.autoSave === true,
+    lastSeenId: postId(f.lastSeenId),
+    knownIds: idList(f.knownIds),
+    newIds,
+    newCount: newIds.length,
+    lastChecked: Number.isFinite(f.lastChecked) && /** @type {number} */ (f.lastChecked) > 0 ? /** @type {number} */ (f.lastChecked) : 0,
+    lastError: text(f.lastError, 300),
+  };
+}
+
+/**
+ * @param {unknown} list
+ * @returns {Follow[]}
+ */
+function normalizeFollows(list) {
+  if (!Array.isArray(list)) return [];
+  /** @type {Map<string, Follow>} */
+  const out = new Map();
+  for (const raw of list) {
+    const f = normalizeFollow(raw);
+    if (f && !out.has(f.id)) out.set(f.id, f);
+    if (out.size >= MAX_FOLLOWS) break;
+  }
+  return [...out.values()];
+}
+
+/**
+ * Replaces the follows and saves. Only main/follows.js calls this; the window can't set
+ * follows through update().
+ * @param {Follow[]} list
+ * @returns {Follow[]}
+ */
+function setFollows(list) {
+  const next = normalize({ ...get(), follows: list });
+  current = next;
+  save(next);
+  return next.follows;
 }
 
 /** @returns {Settings} */
@@ -199,7 +296,8 @@ function clean(patch) {
   /** @type {Record<string, any>} */
   const out = {};
   for (const [k, v] of Object.entries(patch || {})) {
-    if (!Object.hasOwn(base, k) || v === undefined) continue;
+    // Follows change only through main/follows.js.
+    if (!Object.hasOwn(base, k) || v === undefined || k === 'follows') continue;
     const want = base[k];
     if (typeof want === 'object' && want !== null) {
       if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
@@ -228,8 +326,11 @@ function clean(patch) {
  * @returns {UiSettings}
  */
 function forUi(s = get()) {
-  const { apiKey, ...rest } = s;
-  return { ...rest, apiKey: '', hasApiKey: !!apiKey };
+  /** @type {Partial<Settings>} */
+  const rest = { ...s };
+  delete rest.apiKey;
+  delete rest.follows;
+  return { .../** @type {Omit<Settings, 'apiKey' | 'follows'>} */ (rest), apiKey: '', hasApiKey: !!s.apiKey };
 }
 
 /**
@@ -259,4 +360,4 @@ function update(rawPatch) {
   return next;
 }
 
-module.exports = { load, get, update, forUi, keyStorage, CATEGORIES, defaults };
+module.exports = { load, get, update, forUi, keyStorage, CATEGORIES, defaults, normalizeFollow, setFollows, MAX_FOLLOWS };

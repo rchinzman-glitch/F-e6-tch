@@ -13,6 +13,7 @@ const library = require('./library');
 const compact = require('./compact');
 const sevenzip = require('./sevenzip');
 const profile = require('./profile');
+const follows = require('./follows');
 
 // A separate profile (settings + cache) can be used for testing: F_E6_TCH_PROFILE=<folder>
 // (E6_DESKTOP_PROFILE still works). Otherwise always %APPDATA%\F-e6-tch, so the dev build
@@ -148,7 +149,8 @@ function registerIpc() {
   // Queue priorities from the window: 0 (first) to 3; anything else (NaN...) would break the sort.
   /** @param {unknown} v @param {number} d */
   const prio = (v, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(3, Math.max(0, n)) : d; };
-  handle('posts:search', (opts) => api.searchPosts({ ...(opts && typeof opts === 'object' ? opts : {}), prio: prio(opts?.prio, 0) }));
+  // Only what a search needs: the cache bypass and retry count are for follow checks.
+  handle('posts:search', (opts) => api.searchPosts({ tags: String(opts?.tags ?? ''), page: opts?.page, limit: opts?.limit, ttlMs: opts?.ttlMs, prio: prio(opts?.prio, 0) }));
   handle('posts:get', (id) => api.getPost(id));
   handle('posts:byIds', (ids) => api.getPostsByIds(ids, 0));
   handle('tags:info', (names, p) => api.tagInfo(Array.isArray(names) ? names.map(String) : [], prio(p, 2)));
@@ -198,6 +200,14 @@ function registerIpc() {
     return api.iqdb({ buffer: Buffer.from(bytes), filename: 'lookup.jpg', mime: 'image/jpeg' });
   });
 
+  handle('follows:list', () => follows.list());
+  handle('follows:status', () => follows.status());
+  handle('follows:add', (f) => follows.add(f));
+  handle('follows:remove', (id) => follows.remove(id));
+  handle('follows:autoSave', (id, on) => follows.setAutoSave(id, on));
+  handle('follows:seen', (id) => follows.markSeen(id));
+  handle('follows:checkNow', () => follows.checkNow());
+
   handle('cache:stats', () => cache.stats());
   handle('cache:clear', () => cache.clear());
   handle('shell:open', (url) => openExternal(url));
@@ -224,9 +234,10 @@ app.whenReady().then(async () => {
   createWindow();
   library.scan().then((r) => send('library:changed', r)).catch(() => { /* the window scans again on demand */ });
   cache.purge().catch(() => { /* housekeeping only; tried again later */ });
+  follows.start({ status: (s) => send('follows:status', s), changed: () => send('follows:changed', null) });
   setInterval(() => cache.purge().catch(() => { /* tried again next time */ }), 30 * 60e3);
 });
 
 app.on('window-all-closed', () => app.quit());
 // Don't leave 7-Zip running (and holding archives open) after the app is gone.
-app.on('will-quit', () => sevenzip.killAll());
+app.on('will-quit', () => { follows.stop(); sevenzip.killAll(); });

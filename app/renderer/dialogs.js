@@ -10,9 +10,11 @@ const Dialogs = (() => {
    * @param {string} title
    * @param {Kid | Kid[]} body
    * @param {Kid[]} [buttons]
-   * @param {{ wide?: boolean }} [opts]
+   * @param {{ wide?: boolean, onClose?: () => void }} [opts]  onClose runs however it closes
    */
-  function show(title, body, buttons = [], { wide = false } = {}) {
+  function show(title, body, buttons = [], { wide = false, onClose: whenClosed } = {}) {
+    if (!$('#modal').classList.contains('hidden')) close();
+    onClose = whenClosed || null;
     const dlg = $('#dlg');
     dlg.className = 'dlg' + (wide ? ' wide' : '');
     dlg.replaceChildren(h('h2', {}, title), ...[body].flat().map((k) => (k instanceof Node ? k : k === null || k === undefined || k === false ? '' : String(k))), h('div', { class: 'btns' }, ...buttons));
@@ -468,6 +470,7 @@ const Dialogs = (() => {
     const hours = num(s.cacheHours, 1, 24);
     const maxMb = num(s.cacheMaxMB, 100, 100000);
     const perPage = num(s.postsPerPage, 20, 320);
+    const followHours = num(s.followCheckHours, 1, 168);
     const sz = h('input', { value: s.sevenZipPath || '', placeholder: 'blank = find 7-Zip automatically', spellcheck: 'false' });
     const autoplay = h('input', { type: 'checkbox', checked: s.autoplayVideo });
     const mute = h('input', { type: 'checkbox', checked: s.muteVideo });
@@ -489,6 +492,7 @@ const Dialogs = (() => {
         cacheHours: Number(hours.value), cacheMaxMB: Number(maxMb.value), postsPerPage: Number(perPage.value), // the main process clamps it
         autoplayVideo: autoplay.checked, muteVideo: mute.checked, sevenZipPath: sz.value.trim(),
         defaultRatings: { s: rs.s.checked, q: rs.q.checked, e: rs.e.checked },
+        followCheckHours: Number(followHours.value),
       };
       try {
         const before = S.settings;
@@ -518,6 +522,8 @@ const Dialogs = (() => {
         row('Posts per page', perPage),
         row('Cache', cacheInfo, h('button', { onclick: async () => { await e6.cache.clear(); cacheInfo.textContent = 'cleared'; } }, 'Clear cache')),
         h('div', { class: 'note' }, `User-Agent: ${info.userAgent || ''}`)),
+      h('fieldset', {}, h('legend', {}, 'Following'),
+        row('Check every (hours)', followHours, h('span', { class: 'small' }, 'at least 1; also checked 30 seconds after the app starts'))),
       h('fieldset', {}, h('legend', {}, 'Compact'), row('7-Zip program', sz)),
       h('fieldset', {}, h('legend', {}, 'Video'), h('div', { class: 'row' }, h('label', {}, autoplay, ' Autoplay'), h('label', {}, mute, ' Start muted'))),
     ], [cancelBtn(), saveBtn], { wide: true });
@@ -558,6 +564,6 @@ const Dialogs = (() => {
   return {
     /** @param {string | undefined} k */
     open: (k) => { if (k && Object.hasOwn(table, k)) table[/** @type {keyof typeof table} */ (k)](); },
-    save, browse, close, welcome,
+    save, browse, close, welcome, show,
   };
 })();

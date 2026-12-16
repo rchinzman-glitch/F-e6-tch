@@ -58,6 +58,7 @@ The full walkthrough, with screenshots, is in the **[user guide](docs/USER_GUIDE
 | Save offline | Save one post or a selection into Artist / Tag / Pool / Favorites / Set folders, MD5-checked, tags in `_posts.json` |
 | Blacklist | Empty until you fill it in; e621 syntax |
 | Library | Browse what you've saved, offline, including archived posts |
+| Following | Follow an artist, search, pool, set or favorites; checked every few hours (one request each); new posts badged; optional auto-save per follow |
 | Browse mode | Start from a post or tags; shows posts with any tag in the mix; every N posts add a related tag; **drift** sets how far afield it goes |
 | Reverse search | Drop a picture or video: exact match by MD5, else e621's IQDB similar-image search |
 | Compact | JPEG → lossless JPEG XL (~15% smaller, rebuilt and checked byte for byte), 7-Zip max compression (videos don't shrink), `_archive.json` listing contents with tags and post info |

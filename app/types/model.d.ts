@@ -101,13 +101,18 @@ interface Settings {
   keyReentry?: boolean;
   /** The user chose Skip on "Sign in again": don't ask on every start. */
   keyReentrySkipped: boolean;
+  /** Followed artists, searches, pools, sets and favorites (at most 200). */
+  follows: Follow[];
+  /** How often follows are checked, in hours (1 to 168). */
+  followCheckHours: number;
 }
 
-/** Settings as the window sees them: the API key never leaves the main process. */
-type UiSettings = Omit<Settings, 'apiKey'> & { apiKey: ''; hasApiKey: boolean };
+/** Settings as the window sees them: the API key never leaves the main process, and
+ *  follows come through e6.follows. */
+type UiSettings = Omit<Settings, 'apiKey' | 'follows'> & { apiKey: ''; hasApiKey: boolean };
 
 /** A change from the window. A blank apiKey keeps the saved key; removeApiKey clears it. */
-interface SettingsPatch extends Partial<Omit<Settings, 'saveRoots' | 'browse' | 'defaultRatings' | 'firstRun' | 'keyReentry'>> {
+interface SettingsPatch extends Partial<Omit<Settings, 'saveRoots' | 'browse' | 'defaultRatings' | 'firstRun' | 'keyReentry' | 'follows'>> {
   saveRoots?: Record<string, string>;
   browse?: Partial<BrowseConfig>;
   defaultRatings?: Partial<Record<Rating, boolean>>;
@@ -150,6 +155,10 @@ interface SearchOptions {
   limit?: number;
   prio?: number;
   ttlMs?: number;
+  /** Skip the cache (follow checks). */
+  fresh?: boolean;
+  /** 1 to 4; follow checks use 1 so a 429 stops the round at once. */
+  maxTries?: number;
 }
 
 interface ApiStatus { queued: number; busy: boolean; pausedUntil: number }
@@ -219,3 +228,71 @@ interface AppInfo { userAgent: string; version: string; userData: string; keySto
 
 /** How a handler's result or error crosses IPC (see main.js handle and preload.js call). */
 type IpcResult<T> = { ok: true; value: T } | { ok: false; error: string; status?: number };
+
+// ---------- following ----------
+
+type FollowKind = 'artist' | 'tag' | 'pool' | 'set' | 'fav';
+
+/** Where auto-saved posts of a follow go (null: the category folder for its kind). */
+interface FollowTarget { category: string; name: string; poolId?: number }
+
+interface Follow {
+  /** kind:query, so the same thing can't be followed twice. */
+  id: string;
+  kind: FollowKind;
+  /** The tags (artist, tag), the pool id, the set's short name, or the user (fav). */
+  query: string;
+  label: string;
+  /** The pool's or set's name, for folder names. */
+  name: string;
+  saveTarget: FollowTarget | null;
+  autoSave: boolean;
+  /** Newest post id seen (artist, tag, pool): checks ask for id:>lastSeenId. */
+  lastSeenId: number;
+  /** Latest post ids of a set or favorites list, to spot additions (at most 300). */
+  knownIds: number[];
+  /** Posts found since the follow was last opened, newest first (at most 300). */
+  newIds: number[];
+  newCount: number;
+  /** When it was last checked (ms), 0 for never. */
+  lastChecked: number;
+  lastError: string;
+}
+
+/** A follow as the window sees it. */
+type UiFollow = Omit<Follow, 'knownIds'>;
+
+/** What the window sends to follow the current view. */
+interface NewFollow {
+  kind: FollowKind;
+  query: string;
+  label: string;
+  name?: string;
+  /** Newest post id on screen, so only later posts count as new. */
+  lastSeenId?: number;
+  /** Post ids on screen (sets, favorites). */
+  knownIds?: number[];
+}
+
+interface FollowStatus {
+  newTotal: number;
+  /** Progress of a check round, or null when none runs. */
+  checking: { done: number; total: number } | null;
+  /** Auto-save progress for the status bar, or ''. */
+  saving: string;
+  lastRound: number;
+}
+
+interface FollowRoundResult {
+  checked: number;
+  /** Checked less than 10 minutes ago (Check now) or within the interval. */
+  skipped: number;
+  failed: number;
+  /** New posts found in this round. */
+  found: number;
+  /** Why the round stopped early (e621 busy or unreachable), or null. */
+  stopped: string | null;
+}
+
+/** One blacklist line: all of `all`, none of `none`, and at least one of `any` (if given). */
+interface BlacklistRule { all: string[]; none: string[]; any: string[] }

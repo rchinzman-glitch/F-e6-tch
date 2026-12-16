@@ -64,6 +64,17 @@ const bridge = {
     md5: (token) => call('reverse:md5', token),
     iqdb: (args) => call('reverse:iqdb', args),
   },
+  follows: {
+    list: () => call('follows:list'),
+    status: () => call('follows:status'),
+    add: (f) => call('follows:add', f),
+    remove: (id) => call('follows:remove', id),
+    setAutoSave: (id, on) => call('follows:autoSave', id, on),
+    seen: (id) => call('follows:seen', id),
+    checkNow: () => call('follows:checkNow'),
+    onStatus: on('follows:status'),
+    onChanged: on('follows:changed'),
+  },
   cache: { stats: () => call('cache:stats'), clear: () => call('cache:clear') },
   shell: {
     open: (url) => call('shell:open', url),

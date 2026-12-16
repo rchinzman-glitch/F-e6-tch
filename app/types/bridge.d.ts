@@ -49,6 +49,18 @@ interface E6Bridge {
     md5(token: string): Promise<Md5Result>;
     iqdb(args: IqdbArgs): Promise<IqdbHit[]>;
   };
+  follows: {
+    list(): Promise<UiFollow[]>;
+    status(): Promise<FollowStatus>;
+    add(f: NewFollow): Promise<UiFollow>;
+    remove(id: string): Promise<void>;
+    setAutoSave(id: string, on: boolean): Promise<UiFollow | null>;
+    /** The follow was opened: its new posts count as seen. */
+    seen(id: string): Promise<void>;
+    checkNow(): Promise<FollowRoundResult>;
+    onStatus: Subscribe<FollowStatus>;
+    onChanged: Subscribe<null>;
+  };
   cache: {
     stats(): Promise<CacheStats>;
     clear(): Promise<void>;

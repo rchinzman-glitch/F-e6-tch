@@ -24,6 +24,7 @@
       <button data-open="library" title="Posts you have saved, viewable offline">Library</button>
     </nav>
     <div class="right">
+      <button id="followingBtn" title="What you follow, and their new posts">Following <span id="followBadge" class="badge hidden"></span></button>
       <button data-open="compact" title="Pack saved posts into archives to save disk space">Compact</button>
       <button data-open="settings" title="Account, save folders, blacklist and more">Settings</button>
     </div>
@@ -49,6 +50,7 @@
 
   <main class="main">
     <div class="toolbar">
+      <button id="followBtn" class="follow" disabled>☆ Follow</button>
       <div class="query" id="queryText" title="The exact search sent to e621"></div>
       <div class="groups" id="groupBtns">
         <span title="Sort the posts already loaded into sections. Click again to turn off.">Group</span>
@@ -79,6 +81,7 @@
     <span id="stApi" title="Whether the app is talking to e621 right now">e621: idle</span>
     <span id="stJob"></span>
     <span id="stCount"></span>
+    <span id="stFollow" class="link"></span>
     <span class="grow"></span>
     <span id="stLib"></span>
     <span id="stUser"></span>
@@ -108,5 +111,6 @@
   <script src="app.js"></script>
   <script src="dialogs.js"></script>
   <script src="browse.js"></script>
+  <script src="follows.js"></script>
 </body>
 </html>

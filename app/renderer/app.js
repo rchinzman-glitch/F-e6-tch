@@ -103,6 +103,7 @@ const S = {
   cats: new Map(),             // tag -> category
   poolNames: new Map(),
   saved: new Set(),
+  newIds: new Set(),           // posts marked "new" (opened from Following)
   blRules: [], showHidden: false,
   cells: new Map(),
   view: { list: [], idx: -1, original: false },
@@ -163,11 +164,12 @@ function sourceLabel() {
 // ---------- loading ----------
 /**
  * @param {Source} src
- * @param {{ keepTags?: boolean }} [opts]
+ * @param {{ keepTags?: boolean, newIds?: Set<number> }} [opts]  newIds: posts to mark "new"
  */
-function setSource(src, { keepTags = false } = {}) {
+function setSource(src, { keepTags = false, newIds = new Set() } = {}) {
   if (S.source.type === 'browse' && src.type !== 'browse') Browse.stop();
   S.source = src;
+  S.newIds = newIds;
   if (!keepTags) S.tagStates.clear();
   S.selected.clear();
   reload();
@@ -184,6 +186,7 @@ function reload() {
   $('#queryText').textContent = queryString() || '(no tags: newest posts first)';
   renderSidebar();
   updateCounts();
+  Follows.refreshStar();
   loadMore();
 }
 const reloadSoon = debounce(reload, 450);
@@ -344,7 +347,8 @@ function cellFor(p) {
     p.ext === 'gif' ? h('span', { class: 'b gif' }, 'GIF') : null,
     p.ext === 'swf' ? h('span', { class: 'b' }, 'SWF') : null,
     h('span', { class: 'b' }, `★${p.score}`),
-    h('span', { class: 'b saved', 'data-saved': '1' }, 'saved'));
+    h('span', { class: 'b saved', 'data-saved': '1' }, 'saved'),
+    S.newIds.has(p.id) ? h('span', { class: 'b new', title: 'New since you last opened this from Following' }, 'new') : null);
   const src = thumbOf(p);
   c = h('div', { class: 'cell', 'data-id': p.id, title: `#${p.id}  ${p.tags.slice(0, 30).join(' ')}` },
     src ? h('img', { src, loading: 'lazy', decoding: 'async', draggable: 'false' }) : h('div', { class: 'empty', style: { padding: '30% 8px', fontSize: '12px' }, title: p.deleted ? 'This post was deleted on e621.' : 'e621 hides this post from guests. Add your username and API key in Settings to see it.' }, p.deleted ? 'Deleted' : 'Hidden from guests'),
@@ -509,6 +513,7 @@ function renderSidebar() {
     box.append(h('div', { class: 'cat-h' }, c, h('span', {}, String(items.length))));
     for (const [t, n] of items.slice(0, cap)) box.append(tagRow(t, n));
   }
+  Follows.refreshStar();
 }
 
 // ---------- tag input with autocomplete ----------
@@ -706,6 +711,7 @@ async function init() {
   setupTagInput();
   setupViewer();
   setupStatus();
+  Follows.setup();
 
   $('#grid').addEventListener('click', onGridClick);
   $('#brand').onclick = () => setSource({ type: 'latest' });

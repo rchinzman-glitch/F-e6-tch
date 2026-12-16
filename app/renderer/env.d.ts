@@ -34,11 +34,10 @@ interface AppState {
   cats: Map<string, TagCategory>;
   poolNames: Map<number, string>;
   saved: Set<number>;
+  newIds: Set<number>;
   blRules: BlacklistRule[];
   showHidden: boolean;
   cells: Map<number, HTMLElement>;
   view: { list: Post[]; idx: number; original: boolean; external?: boolean };
 }
 
-/** One blacklist line: all of `all`, none of `none`, and at least one of `any` (if given). */
-interface BlacklistRule { all: string[]; none: string[]; any: string[] }

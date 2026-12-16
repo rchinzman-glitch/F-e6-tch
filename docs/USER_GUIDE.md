@@ -122,6 +122,19 @@ Files are named the same way as the PowerShell downloader: `<post id>.<ext>`, an
 
 **Library** shows what you've saved, without needing the internet, either everything or one folder at a time. The sidebar tags and ratings filter it. Posts packed by Compact show up here too, and open straight from their archive.
 
+## Following
+
+Follow an artist, a search, a pool, a set or someone's favorites to hear about new posts without looking.
+
+- Open what you want to follow, then click **☆ Follow** above the grid. Click **★ Following** to stop.
+- The **Following** button in the top bar lists everything you follow, with a count of new posts, when each was last checked, and an **×** to unfollow. You can follow up to 200 things.
+- Click one to open it. Its new posts carry an orange **new** badge, and they count as seen from then on.
+- The status bar shows "N new in Following" while there are some; click it to open the list.
+- The app checks 30 seconds after it starts and then every 4 hours while it's open (change it under **Settings → Following**). **Check now** checks straight away, leaving out anything checked in the last 10 minutes.
+- Each follow costs one request, sent in the same queue as everything else, so 60 follows take about a minute. If e621 is busy or down, checking stops and picks up the rest next time.
+- **Auto-save** (off unless you tick it, per follow) saves new posts as they're found into the matching save folder: Artist\<name>, Pool\<id> - <name> (numbered in reading order), Set\<name>, Favorites\<user> or Tag\<search>. Your blacklist still applies. Nothing downloads for follows without it.
+- Sets and favorites are compared with the newest 75 posts in them, so a post added far down the list (an old post favorited, say) isn't spotted.
+
 ## Browse mode
 
 Browse mode starts from a post or a few tags, then wanders outward. It shows posts that match any tag in its **tag mix** (not all of them), and every so often adds one related tag. Tags you switched on in the sidebar are set aside while it runs.
@@ -184,6 +197,7 @@ If you upgraded from 0.1.0, the app folder is still `e6 desktop` in place of `F-
 - **Blacklist**: empty until you fill it in. One rule per line, in e621's style. A post is hidden when it matches every word on any one line. You can use `-tag` (must not have), `~tag` (any of these), `rating:s|q|e`, `score:<0`, `type:webm`. Lines starting with `#` are notes. Hidden posts are counted in the status bar. **Show blacklisted** in the toolbar shows them blurred.
 - **Default ratings**: which ratings are ticked when the app starts.
 - **Network and cache**: spacing between requests to e621 (at least 0.5 s, 1 s by default), the pause between file downloads when saving, how many images load at once, how long the cache keeps things (up to 24 hours), cache size, posts per page, and **Clear cache**.
+- **Following**: how often follows are checked (every 1 to 168 hours, 4 by default).
 - **Compact**: where 7-Zip is, if you want a different copy from the bundled one.
 - **Video**: autoplay and start muted.
 
@@ -193,6 +207,7 @@ If you upgraded from 0.1.0, the app folder is still `e6 desktop` in place of `F-
 - If e621 says to slow down, or has a hiccup, the app waits and retries with growing pauses.
 - Every request carries a User-Agent naming the app (and your username when you're signed in), as e621 asks.
 - Search results, tag details and images are cached on your PC and reused, and nothing is kept longer than 24 hours.
+- Follow checks are one request per follow at the lowest priority, so they wait behind anything you're doing.
 - Saving pauses briefly between files, and copies from the cache instead of downloading again when it can.
 
 ## Where things are stored
