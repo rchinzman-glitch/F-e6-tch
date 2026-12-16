@@ -94,6 +94,14 @@ const bridge = {
     saveJson: (name, data) => call('file:saveJson', name, data),
     openJson: () => call('file:openJson'),
   },
+  lock: {
+    status: () => call('lock:status'),
+    lock: () => call('lock:lock'),
+    unlock: (pin) => call('lock:unlock', pin),
+    setPin: (current, next) => call('lock:setPin', current, next),
+    forgot: () => call('lock:forgot'),
+    onChanged: on('lock:changed'),
+  },
   backup: {
     save: (opts) => call('backup:save', opts),
     open: () => call('backup:open'),

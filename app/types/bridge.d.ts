@@ -63,6 +63,18 @@ interface E6Bridge {
     run(folders: string[], opts: CompactOptions): Promise<CompactResult[] | null>;
     onProgress: Subscribe<CompactProgress>;
   };
+  lock: {
+    status(): Promise<LockStatus>;
+    /** Locks now (with no PIN set, the screen is just covered). */
+    lock(): Promise<LockStatus>;
+    /** ok, or how long to wait before the next try and how many tries are left before waits start. */
+    unlock(pin: string): Promise<{ ok: boolean, waitMs: number, left: number | null }>;
+    /** Sets, changes ('' removes) the PIN; needs the current one when there is one. */
+    setPin(current: string, next: string): Promise<LockStatus>;
+    /** Clears only the PIN, then the app restarts. */
+    forgot(): Promise<boolean>;
+    onChanged: Subscribe<LockStatus>;
+  };
   backup: {
     /** Asks where, then writes a backup; the path, or null if cancelled. */
     save(opts: { includeKey?: boolean, includeViewed?: boolean }): Promise<string | null>;
@@ -170,3 +182,5 @@ interface E6Bridge {
 }
 
 interface BackupRestoreOptions { mode: 'merge' | 'replace'; folders?: Record<string, string>; keepAccount?: boolean }
+
+interface LockStatus { hasPin: boolean; locked: boolean; idleMin: number; waitMs: number }

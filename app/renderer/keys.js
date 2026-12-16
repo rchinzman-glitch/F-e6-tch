@@ -58,6 +58,7 @@ const Keys = (() => {
   /** @param {KeyboardEvent} e */
   function onKey(e) {
     if (e.defaultPrevented || e.isComposing) return;
+    if (document.body.classList.contains('locked')) return; // the lock screen handles its own keys
     const combo = comboOf(e);
     if (!combo) return;
     const inField = isTextField(document.activeElement);

@@ -310,6 +310,19 @@ function normalizeShortcuts(v) {
     // [] means "no key"; keys that were all unusable leave the defaults in place.
     if (ok.length || !keys.length) out[id] = ok;
   }
+  // A key may do one thing per place: the user's own keys that clash with another action's
+  // keys (its own or its default) are dropped, the earlier one winning.
+  /** @type {Array<{ contexts: string[], keys: string[] }>} */
+  const taken = SHORTCUTS.filter((d) => !Object.hasOwn(out, d.id)).map((d) => ({ contexts: d.contexts, keys: d.keys }));
+  const overlaps = (/** @type {string[]} */ a, /** @type {string[]} */ b) => a.includes('global') || b.includes('global') || a.some((c) => b.includes(c));
+  for (const [id, keys] of Object.entries(out)) {
+    const def = /** @type {ShortcutDef} */ (SHORTCUTS.find((d) => d.id === id));
+    const kept = keys.filter((k) => !taken.some((t) => t.keys.includes(k) && overlaps(t.contexts, def.contexts)));
+    // All of them clashed: back to the action's own keys rather than none.
+    if (keys.length && !kept.length) { delete out[id]; taken.push({ contexts: def.contexts, keys: def.keys }); continue; }
+    out[id] = kept;
+    taken.push({ contexts: def.contexts, keys: kept });
+  }
   return out;
 }
 
@@ -652,7 +665,13 @@ function setLockState(patch) {
  */
 function restore(patch, { replace, follows, readerProgress: progress }) {
   const prev = get();
-  const base = replace ? { ...defaults(), username: prev.username, apiKey: prev.apiKey, keyReentrySkipped: prev.keyReentrySkipped } : prev;
+  // Replace starts from the defaults, but never touches the sign-in (unless the backup has
+  // one), the PIN lock or the program locations: none of those come from a backup.
+  const base = replace ? {
+    ...defaults(), username: prev.username, apiKey: prev.apiKey, keyReentrySkipped: prev.keyReentrySkipped,
+    pinHash: prev.pinHash, pinSalt: prev.pinSalt, pinFails: prev.pinFails, pinWaitUntil: prev.pinWaitUntil,
+    sevenZipPath: prev.sevenZipPath, jxlDir: prev.jxlDir,
+  } : prev;
   if (patch.apiKey !== undefined) unreadableKeyEnc = '';
   const next = normalize({
     ...base,
@@ -660,6 +679,8 @@ function restore(patch, { replace, follows, readerProgress: progress }) {
     saveRoots: { ...base.saveRoots, ...patch.saveRoots },
     browse: { ...base.browse, ...patch.browse },
     defaultRatings: { ...base.defaultRatings, ...patch.defaultRatings },
+    // Merge: the backup's own keys are added to yours (normalize drops any that clash).
+    shortcuts: replace ? (patch.shortcuts || {}) : { ...base.shortcuts, ...patch.shortcuts },
     follows,
     readerProgress: progress,
     firstRun: false,

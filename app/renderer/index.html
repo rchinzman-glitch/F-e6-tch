@@ -69,6 +69,7 @@
         <label class="small" title="Posts you've looked at for a second or more in the viewer or the Reader">Viewed <select id="viewedMode" aria-label="Posts you've viewed"><option value="show">Show</option><option value="dim">Dim</option><option value="hide">Hide</option></select></label>
         <input type="range" id="thumbSize" min="110" max="320" value="180" title="Thumbnail size" aria-label="Thumbnail size">
         <span class="selhint small">Ctrl+click to select · ? for shortcuts</span>
+        <button id="ssStart" data-key="slideshow.start" data-tip="Slideshow of the selection, or of every post shown">▶ Slideshow</button>
         <button id="selAll" title="Select every post shown">Select all</button>
         <button id="selNone" title="Clear the selection">Select none</button>
         <button id="removeSel" class="hidden" title="Move the selected saved posts to the trash and remember them as removed">Remove</button>
@@ -107,6 +108,7 @@
         <button id="vNext" data-key="viewer.next" data-tip="Next post" title="Next post">›</button>
         <button id="vSel" data-key="viewer.select" data-tip="Add to or remove from the selection for saving" title="Add to or remove from the selection for saving">Select</button>
         <button id="vSave" class="accent" data-key="save" data-tip="Save this post offline" title="Save this post offline">Save</button>
+        <button id="vSlides" data-key="slideshow.start" data-tip="Slideshow from this post">▶</button>
         <button id="vBrowse" title="Start Browse mode with tags from this post">Browse from here</button>
         <button id="vOpen" title="Open this post in your web browser">Open on e621</button>
         <button id="vRemove" class="hidden" title="Move this post's saved copies to the trash and remember it as removed">Remove from library</button>
@@ -132,6 +134,8 @@
   <script src="viewed.js"></script>
   <script src="actions.js"></script>
   <script src="backup.js"></script>
+  <script src="slideshow.js"></script>
+  <script src="lock.js"></script>
   <script src="app.js"></script>
   <script src="dialogs.js"></script>
   <script src="browse.js"></script>

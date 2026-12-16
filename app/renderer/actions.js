@@ -204,5 +204,8 @@ const Actions = (() => {
   /** @param {1 | -1} dir */
   const viewerVote = (dir) => { const p = currentPost(); if (p && signedIn()) vote(p, dir); else if (p) toast('Sign in first: add your username and API key in Settings.', 'err'); };
 
-  return { setup, zoomFocus, closeZoom, paintCell, paintViewer, onGridClick, viewerFav, viewerVote, isFav };
+  /** F in the slideshow. @param {Post} p */
+  const favoritePost = (p) => { if (signedIn()) toggleFav(p); else toast('Sign in first: add your username and API key in Settings.', 'err'); };
+
+  return { favoritePost, setup, zoomFocus, closeZoom, paintCell, paintViewer, onGridClick, viewerFav, viewerVote, isFav };
 })();

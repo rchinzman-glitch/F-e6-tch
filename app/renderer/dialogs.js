@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, $$, tokenOf, parseToken, Keys, TagCheck, Viewed, Reader, Tidy, Searches, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText, Backup */
+/* global e6, S, h, $, $$, tokenOf, parseToken, Keys, TagCheck, Viewed, Reader, Tidy, Searches, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText, Backup, PinLock */
 
 const Dialogs = (() => {
   /** @type {(() => void) | null} */
@@ -598,7 +598,10 @@ const Dialogs = (() => {
     const mute = h('input', { type: 'checkbox', checked: s.muteVideo });
     const keepTyped = h('input', { type: 'checkbox', checked: !!s.keepTypedTags });
     const viewedPart = Viewed.settingsRows(s);
-    const backupPart = Backup.settingsPart(s);
+    /** Back up, Restore and Undo save these settings first, and come back here after. */
+    const backupHooks = { saveFirst: async () => true };
+    const backupPart = Backup.settingsPart(s, () => backupHooks.saveFirst());
+    const lockPart = PinLock.settingsPart(s);
     const flOn = h('input', { type: 'checkbox', checked: !!s.fluffleEnabled });
     const flNsfw = h('input', { type: 'checkbox', checked: s.fluffleNsfw !== false });
     const rs = { s: h('input', { type: 'checkbox', checked: s.defaultRatings.s }), q: h('input', { type: 'checkbox', checked: s.defaultRatings.q }), e: h('input', { type: 'checkbox', checked: s.defaultRatings.e }) };
@@ -608,7 +611,8 @@ const Dialogs = (() => {
     e6.cache.stats().then((c) => { cacheInfo.textContent = `${c.files} files, ${fmtBytes(c.bytes)}`; }).catch(() => { /* the size just stays blank */ });
 
     const saveBtn = h('button', { class: 'accent' }, 'Save settings');
-    saveBtn.onclick = async () => {
+    /** Saves what's in the dialog; true when it worked. @param {boolean} [stay] keep the dialog open */
+    const saveSettings = async (stay = false) => {
       const patch = {
         username: user.value.trim(),
         ...(key.value.trim() ? { apiKey: key.value.trim() } : {}),
@@ -617,7 +621,7 @@ const Dialogs = (() => {
         blacklist: bl.value,
         requestIntervalMs: Number(interval.value), downloadDelayMs: Number(dl.value), mediaConcurrency: Number(conc.value),
         cacheHours: Number(hours.value), cacheMaxMB: Number(maxMb.value), postsPerPage: Number(perPage.value), // the main process clamps it
-        zoomDelay: Number(zoomSel.value), autoplayVideo: autoplay.checked, muteVideo: mute.checked, keepTypedTags: keepTyped.checked, viewedForgetDays: viewedPart.value(), viewedKeep: viewedPart.keep(), ...backupPart.value(), fluffleEnabled: flOn.checked, fluffleNsfw: flNsfw.checked, sevenZipPath: sz.value.trim(),
+        zoomDelay: Number(zoomSel.value), autoplayVideo: autoplay.checked, muteVideo: mute.checked, keepTypedTags: keepTyped.checked, viewedForgetDays: viewedPart.value(), viewedKeep: viewedPart.keep(), ...backupPart.value(), ...lockPart.value(), fluffleEnabled: flOn.checked, fluffleNsfw: flNsfw.checked, sevenZipPath: sz.value.trim(),
         defaultRatings: { s: rs.s.checked, q: rs.q.checked, e: rs.e.checked },
         followCheckHours: Number(followHours.value),
         savedElsewhere: /** @type {'copy' | 'skip'} */ (elsewhere.value === 'skip' ? 'skip' : 'copy'),
@@ -626,13 +630,15 @@ const Dialogs = (() => {
         const before = S.settings;
         applySettings(await e6.settings.set(patch));
         if (before.viewedForgetDays !== S.settings.viewedForgetDays || before.viewedKeep !== S.settings.viewedKeep) Viewed.refresh();
-        close();
-        toast('Settings saved.', 'ok');
+        if (!stay) { close(); toast('Settings saved.', 'ok'); }
         if (before.username !== S.settings.username || before.hasApiKey !== S.settings.hasApiKey || patch.apiKey || before.postsPerPage !== S.settings.postsPerPage) reload();
         else { renderGrid(); renderSidebar(); updateCounts(); }
         refreshLibraryCount();
-      } catch (e) { toast('Could not save settings: ' + errText(e), 'err'); }
+        return true;
+      } catch (e) { toast('Could not save settings: ' + errText(e), 'err'); return false; }
     };
+    saveBtn.onclick = () => { saveSettings(); };
+    backupHooks.saveFirst = () => saveSettings(true);
     const keysPart = Keys.settingsSection();
     show('Settings', [
       h('fieldset', {}, h('legend', {}, 'e621 account (optional)'),
@@ -669,6 +675,7 @@ const Dialogs = (() => {
           h('button', { onclick: () => Searches.importPresets(), title: 'Add saved searches from a JSON file (same names get a number)' }, 'Import…'),
           h('span', { class: 'small' }, `${(S.settings.presets || []).length} saved`))),
       h('fieldset', {}, h('legend', {}, 'Backup'), backupPart.el),
+      h('fieldset', {}, h('legend', {}, 'PIN lock'), lockPart.el),
       h('fieldset', {}, h('legend', {}, 'Compact'), row('7-Zip program', sz)),
       h('fieldset', {}, h('legend', {}, 'Shortcuts (saved as you change them)'),
         h('div', { class: 'note' }, 'Changes save straight away; Cancel below doesn\'t undo them. A key can only do one thing in each place. Press ? anywhere for the list.'),

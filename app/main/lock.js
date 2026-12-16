@@ -1,0 +1,123 @@
+'use strict';
+// The PIN lock. The PIN (4 to 8 digits) is kept only as a salted scrypt hash in settings. With
+// a PIN set the app starts locked, and locks again after the chosen idle time (system-wide
+// idle), when the computer locks or sleeps, or on Ctrl+Shift+L. While locked the window's
+// calls to the main process are refused (except the lock's own), media isn't served, the
+// title is plain and the window's content is protected from screen capture.
+//
+// It hides the app; it doesn't encrypt anything. Saved posts are ordinary files.
+
+const crypto = require('crypto');
+const { powerMonitor } = require('electron');
+const settings = require('./settings');
+
+const PIN_RE = /^\d{4,8}$/;
+const SCRYPT = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+/** Waits after wrong tries: the 5th wrong one waits 5 s, the 6th 30 s, then 2 min each. */
+const WAITS_MS = [5000, 30000, 120000];
+const FREE_TRIES = 4;
+
+let locked = false;
+/** Wrong tries in a row, and when the next try is allowed; kept across restarts. */
+let fails = 0;
+let waitUntil = 0;
+/** @type {(locked: boolean) => void} */
+let onChange = () => { /* set by start() */ };
+/** @type {ReturnType<typeof setInterval> | null} */
+let idleTimer = null;
+
+const hasPin = () => !!settings.get().pinHash;
+const isLocked = () => locked;
+
+/** @param {string} pin @param {string} saltHex @returns {Promise<Buffer>} */
+function hash(pin, saltHex) {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(pin, Buffer.from(saltHex, 'hex'), 32, SCRYPT, (err, key) => (err ? reject(err) : resolve(key)));
+  });
+}
+
+/** @param {unknown} pin */
+async function matches(pin) {
+  const s = settings.get();
+  if (!s.pinHash || !s.pinSalt || typeof pin !== 'string' || !PIN_RE.test(pin)) return false;
+  const want = Buffer.from(s.pinHash, 'hex');
+  const got = await hash(pin, s.pinSalt);
+  return want.length === got.length && crypto.timingSafeEqual(want, got);
+}
+
+function persistTries() { settings.setLockState({ pinFails: fails, pinWaitUntil: waitUntil }); }
+
+/** @param {boolean} on */
+function set(on) {
+  if (locked === on) return;
+  locked = on;
+  onChange(on);
+}
+
+/** Locks now (no PIN: the screen is covered, and a click opens it). */
+function lock() { set(true); return status(); }
+
+/**
+ * @param {unknown} pin
+ * @returns {Promise<{ ok: boolean, waitMs: number, left: number | null }>}
+ */
+async function unlock(pin) {
+  if (!locked) return { ok: true, waitMs: 0, left: null };
+  if (!hasPin()) { set(false); return { ok: true, waitMs: 0, left: null }; }
+  const now = Date.now();
+  if (waitUntil > now) return { ok: false, waitMs: waitUntil - now, left: 0 };
+  if (await matches(pin)) {
+    fails = 0; waitUntil = 0; persistTries();
+    set(false);
+    return { ok: true, waitMs: 0, left: null };
+  }
+  fails++;
+  if (fails > FREE_TRIES) waitUntil = Date.now() + WAITS_MS[Math.min(fails - FREE_TRIES - 1, WAITS_MS.length - 1)];
+  persistTries();
+  return { ok: false, waitMs: Math.max(0, waitUntil - Date.now()), left: Math.max(0, FREE_TRIES + 1 - fails) };
+}
+
+/**
+ * Sets or changes the PIN. Changing or removing one needs the current PIN.
+ * @param {unknown} current @param {unknown} next  '' removes it
+ */
+async function setPin(current, next) {
+  if (hasPin() && !(await matches(current))) throw new Error('The current PIN isn\'t right.');
+  if (next === '') { settings.setLockState({ pinHash: '', pinSalt: '', pinFails: 0, pinWaitUntil: 0 }); fails = 0; waitUntil = 0; return status(); }
+  if (typeof next !== 'string' || !PIN_RE.test(next)) throw new Error('A PIN is 4 to 8 digits.');
+  const salt = crypto.randomBytes(16).toString('hex');
+  const key = await hash(next, salt);
+  settings.setLockState({ pinHash: key.toString('hex'), pinSalt: salt, pinFails: 0, pinWaitUntil: 0 });
+  fails = 0; waitUntil = 0;
+  return status();
+}
+
+/** Forgot PIN: clears only the PIN (nothing else), then the app restarts. */
+function forgot() {
+  settings.setLockState({ pinHash: '', pinSalt: '', pinFails: 0, pinWaitUntil: 0 });
+}
+
+function status() {
+  return { hasPin: hasPin(), locked, idleMin: settings.get().lockIdleMin, waitMs: Math.max(0, waitUntil - Date.now()) };
+}
+
+/** @param {(locked: boolean) => void} changed */
+function start(changed) {
+  onChange = changed;
+  const s = settings.get();
+  fails = Number(s.pinFails) || 0;
+  waitUntil = Number(s.pinWaitUntil) || 0;
+  if (waitUntil > Date.now() + WAITS_MS[WAITS_MS.length - 1]) waitUntil = Date.now() + WAITS_MS[WAITS_MS.length - 1]; // a clock moved back
+  locked = hasPin();
+  const lockIfPin = () => { if (hasPin()) set(true); };
+  powerMonitor.on('lock-screen', lockIfPin);
+  powerMonitor.on('suspend', lockIfPin);
+  if (!idleTimer) {
+    idleTimer = setInterval(() => {
+      const min = settings.get().lockIdleMin;
+      if (!locked && hasPin() && min > 0 && powerMonitor.getSystemIdleTime() >= min * 60) set(true);
+    }, 15000);
+  }
+}
+
+module.exports = { start, lock, unlock, setPin, forgot, status, isLocked, hasPin, PIN_RE };

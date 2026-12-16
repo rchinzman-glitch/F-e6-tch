@@ -8,6 +8,8 @@
 /** @type {ShortcutDef[]} */
 const SHORTCUTS = [
   { id: 'help', label: 'Show keyboard shortcuts', keys: ['?'], contexts: ['global'] },
+  { id: 'lock', label: 'Lock the app now (PIN lock)', keys: ['Ctrl+Shift+L'], contexts: ['global'], inField: true },
+  { id: 'slideshow.start', label: 'Slideshow of the selection, or of every post shown', keys: ['P'], contexts: ['grid', 'viewer'] },
   { id: 'save', label: 'Save (the selection, or the post in focus)', keys: ['S'], contexts: ['grid', 'viewer'] },
 
   { id: 'grid.left', label: 'Move left', keys: ['ArrowLeft'], contexts: ['grid'] },
@@ -37,6 +39,13 @@ const SHORTCUTS = [
   { id: 'viewer.favorite', label: 'Favorite or unfavorite on e621 (signed in)', keys: ['F'], contexts: ['viewer'] },
   { id: 'viewer.voteUp', label: 'Vote up on e621 (again to take it back)', keys: ['+', '='], contexts: ['viewer'] },
   { id: 'viewer.voteDown', label: 'Vote down on e621 (again to take it back)', keys: ['-'], contexts: ['viewer'] },
+
+  { id: 'slideshow.toggle', label: 'Pause or play', keys: ['Space'], contexts: ['slideshow'] },
+  { id: 'slideshow.next', label: 'Next', keys: ['ArrowRight'], contexts: ['slideshow'] },
+  { id: 'slideshow.prev', label: 'Previous', keys: ['ArrowLeft'], contexts: ['slideshow'] },
+  { id: 'slideshow.save', label: 'Save this post', keys: ['S'], contexts: ['slideshow'] },
+  { id: 'slideshow.favorite', label: 'Favorite on e621 (signed in)', keys: ['F'], contexts: ['slideshow'] },
+  { id: 'slideshow.close', label: 'Close the slideshow', keys: ['Escape'], contexts: ['slideshow'] },
 
   { id: 'reader.right', label: 'Page to the right (the next page; right to left, the one before)', keys: ['ArrowRight'], contexts: ['reader'] },
   { id: 'reader.left', label: 'Page to the left (the page before; right to left, the next one)', keys: ['ArrowLeft'], contexts: ['reader'] },

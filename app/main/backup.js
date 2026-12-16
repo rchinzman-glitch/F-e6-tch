@@ -174,6 +174,7 @@ async function open(file) {
     createdAt: typeof s.createdAt === 'string' ? s.createdAt.slice(0, 40) : '',
     version: typeof s.version === 'string' ? s.version.slice(0, 20) : '',
     includesKey: typeof plan.settings.apiKey === 'string' && !!plan.settings.apiKey,
+    account: typeof plan.settings.apiKey === 'string' && plan.settings.apiKey ? plan.settings.username || '' : '',
     /** The account the backup's key is for, when it isn't the one signed in now. */
     otherAccount: typeof plan.settings.apiKey === 'string' && plan.settings.apiKey && (plan.settings.username || '') !== cur.username ? { from: cur.username, to: plan.settings.username || '' } : null,
     autoSaveFollows: plan.follows.filter((f) => f.autoSave).length,

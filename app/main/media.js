@@ -14,6 +14,7 @@ const { protocol } = require('electron');
 const cache = require('./cache');
 const settings = require('./settings');
 const library = require('./library');
+const lock = require('./lock');
 const api = require('./api');
 const jxl = require('./jxl');
 const { extractEntry } = require('./compact');
@@ -206,6 +207,7 @@ async function serveSaved(rec, req, reader = null) {
  * @returns {Promise<Response>}
  */
 async function handle(req) {
+  if (lock.isLocked()) return new Response('locked', { status: 423 });
   try {
     const u = new URL(req.url);
     if (u.host === 'post') {

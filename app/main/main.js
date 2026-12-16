@@ -10,6 +10,7 @@ const cache = require('./cache');
 const api = require('./api');
 const fluffle = require('./fluffle');
 const backup = require('./backup');
+const lock = require('./lock');
 const viewed = require('./viewed');
 const media = require('./media');
 const library = require('./library');
@@ -54,6 +55,7 @@ function createWindow() {
       sandbox: true,
     },
   });
+  if (lock.isLocked()) win.setContentProtection(true);
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' }; });
   // The window is a single page: it never navigates. Web links go to the browser.
@@ -112,6 +114,8 @@ function trustedSender(e) {
 function handle(channel, fn) {
   ipcMain.handle(channel, async (e, ...args) => {
     if (!trustedSender(e)) return { ok: false, error: 'Refused: not the app window' };
+    // Locked: only the lock's own calls are answered.
+    if (lock.isLocked() && !channel.startsWith('lock:')) return { ok: false, error: 'The app is locked', status: 423 };
     try { return { ok: true, value: await fn(...args) }; }
     catch (err) { return { ok: false, error: errorMessage(err), status: /** @type {{ status?: number }} */ (err).status }; }
   });
@@ -245,6 +249,16 @@ function registerIpc() {
     try { return JSON.parse(await fsp.readFile(r.filePaths[0], 'utf8')); }
     catch { throw new Error('That file isn\'t valid JSON'); }
   });
+  // The PIN lock.
+  handle('lock:status', () => lock.status());
+  handle('lock:lock', () => lock.lock());
+  handle('lock:unlock', (pin) => lock.unlock(pin));
+  handle('lock:setPin', (current, next) => lock.setPin(current, next));
+  handle('lock:forgot', () => {
+    lock.forgot();
+    setTimeout(() => { app.relaunch(); app.quit(); }, 300);
+    return true;
+  });
   // Backup and restore.
   handle('backup:save', async (opts) => {
     const o = /** @type {Record<string, unknown>} */ (opts && typeof opts === 'object' ? opts : {});
@@ -365,6 +379,14 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   settings.load();
+  lock.start((locked) => {
+    if (win && !win.isDestroyed()) {
+      // Not in screenshots or screen shares while locked; the title says nothing.
+      win.setContentProtection(locked);
+      win.setTitle('F-e6-tch');
+    }
+    send('lock:changed', lock.status());
+  });
   cache.init();
   media.install();
   registerIpc();

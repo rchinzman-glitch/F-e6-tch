@@ -3,11 +3,11 @@
 // Archives are LZMA2 at maximum level, non-solid so one file can be read back quickly.
 
 const fs = require('fs');
-const { isLocalPath } = require('./util');
 const fsp = fs.promises;
 const path = require('path');
 const { spawn } = require('child_process');
 const settings = require('./settings');
+const { isLocalPath } = require('./util');
 
 /** @type {string[]} */
 const CANDIDATES = /** @type {string[]} */ ([

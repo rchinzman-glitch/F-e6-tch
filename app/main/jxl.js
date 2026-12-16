@@ -4,13 +4,13 @@
 // file, byte for byte, with djxl.
 
 const fs = require('fs');
-const { isLocalPath } = require('./util');
 const fsp = fs.promises;
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const settings = require('./settings');
+const { isLocalPath } = require('./util');
 
 /** @typedef {{ cjxl: string, djxl: string, dir: string }} JxlTools */
 

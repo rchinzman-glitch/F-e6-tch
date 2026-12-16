@@ -480,6 +480,8 @@ interface BackupSummary {
   version: string;
   includesKey: boolean;
   counts: { settings: number, follows: number, presets: number, history: number, readerProgress: number, viewed: number | null, removed: number | null };
+  /** The username that goes with the backup's key ('' without a key). */
+  account: string;
   /** The account the backup's key is for, when it isn't the one signed in now. */
   otherAccount: { from: string, to: string } | null;
   /** Follows in the backup that save new posts on their own. */

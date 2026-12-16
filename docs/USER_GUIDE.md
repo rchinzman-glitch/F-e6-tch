@@ -10,6 +10,7 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
 - [Viewing a post](#viewing-a-post)
   - [Hover zoom](#hover-zoom)
   - [Favorite and vote](#favorite-and-vote)
+  - [Slideshow](#slideshow)
   - [Viewed posts](#viewed-posts)
 - [Grouping](#grouping)
 - [Saved searches and history](#saved-searches-and-history)
@@ -27,6 +28,7 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
 - [Keyboard](#keyboard)
 - [Settings and blacklist](#settings-and-blacklist)
   - [Backup and restore](#backup-and-restore)
+  - [PIN lock](#pin-lock)
 - [How the app treats e621's servers](#how-the-app-treats-e621s-servers)
 - [Where things are stored](#where-things-are-stored)
 - [Questions](#questions)
@@ -119,6 +121,14 @@ Rest the mouse on a thumbnail for a moment and a larger picture appears beside i
 When you're signed in (username and API key in Settings), thumbnails show **♥ ▲ ▼** when you point at them (only **♥** on the smallest thumbnails, so a vote isn't cast by a slip), and the viewer has **♡ Favorite**, **▲**, the score and **▼**. Keys in the viewer: **F** favorite, **+** vote up, **−** vote down.
 
 These change your e621 account straight away, as they would on the site: the favorite is added to (or removed from) your favorites, and the vote counts on the post. Voting the same way again takes your vote back. The button changes at once and goes back if e621 says no; "Check your API key in Settings" means e621 didn't accept your key. A change still on its way has to finish before you can change that post again. Favorites lists you opened earlier are fetched again after a change, so they're up to date.
+
+### Slideshow
+
+**▶ Slideshow** above the grid (or **P**) shows the selected posts full-window, or every post shown when nothing is selected. **▶** in the viewer starts from that post. Blacklisted posts and Flash are skipped.
+
+Pictures stay 6 seconds by default (2 to 60; choose in the slideshow's bar). GIFs stay at least their length when e621 gives it. Videos play to the end, at most a minute. **Shuffle** and **Loop** are in the bar too, and the app remembers all three. Move the mouse to show the bar.
+
+Keys: **Space** pause or play, **← →** previous and next, **S** save this post, **F** favorite it (signed in), **Esc** close. Each post shown counts as viewed. The next picture loads while this one shows, so saved and already-seen posts play offline.
 
 ### Viewed posts
 
@@ -320,11 +330,13 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 | Keys | Does |
 |---|---|
 | <kbd>?</kbd> | Show keyboard shortcuts |
+| <kbd>Ctrl+Shift+L</kbd> | Lock the app now (PIN lock) |
 
 **Post grid**
 
 | Keys | Does |
 |---|---|
+| <kbd>P</kbd> | Slideshow of the selection, or of every post shown |
 | <kbd>S</kbd> | Save (the selection, or the post in focus) |
 | <kbd>←</kbd> | Move left |
 | <kbd>→</kbd> | Move right |
@@ -350,6 +362,7 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 
 | Keys | Does |
 |---|---|
+| <kbd>P</kbd> | Slideshow of the selection, or of every post shown |
 | <kbd>S</kbd> | Save (the selection, or the post in focus) |
 | <kbd>→</kbd> or <kbd>D</kbd> | Next post |
 | <kbd>←</kbd> or <kbd>A</kbd> | Previous post |
@@ -373,6 +386,17 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 | <kbd>R</kbd> | Reading direction |
 | <kbd>Esc</kbd> | Close the Reader (move the mouse to show its bar) |
 
+**Slideshow**
+
+| Keys | Does |
+|---|---|
+| <kbd>Space</kbd> | Pause or play |
+| <kbd>→</kbd> | Next |
+| <kbd>←</kbd> | Previous |
+| <kbd>S</kbd> | Save this post |
+| <kbd>F</kbd> | Favorite on e621 (signed in) |
+| <kbd>Esc</kbd> | Close the slideshow |
+
 <!-- /shortcuts -->
 
 ## Settings and blacklist
@@ -388,6 +412,7 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 - **Compact**: where 7-Zip is, if you want a different copy from the bundled one.
 - **Video**: autoplay and start muted.
 - **Backup**: see below.
+- **PIN lock**: see below.
 
 ### Backup and restore
 
@@ -403,6 +428,14 @@ The API key is left out unless you tick **Include my API key**. It's then stored
 A backup without the API key keeps your username and key as they are. One with a key for a different account says so, and you can keep the account you're signed in with. Save folders stay as they are on this computer unless you pick the backup's (only offered when that folder exists here) or **Choose…** another; network folders in a backup are never opened or used. The 7-Zip and JPEG XL program locations are never in a backup. Before restoring, the app backs up what's here now (in the backups folder), and **Undo last restore** puts it back until you close the app.
 
 Tick **Back up automatically every week** for automatic backups in the backups folder (**Open backups folder**). The last 5 are kept, and they never include the API key.
+
+### PIN lock
+
+**Settings → PIN lock → Set a PIN…** (4 to 8 digits). From then on the app asks for it when it starts, after you've been away (no mouse or keyboard on the computer) for the time you choose (15 minutes by default; 5, 30, 60, or never), and when your computer locks or sleeps. **Ctrl+Shift+L** locks it at once; with no PIN set, it just covers the window until you click **Unlock**.
+
+While locked, pictures and videos are unloaded, the window title is just "F-e6-tch", and the window is left out of screenshots and screen sharing. After 5 wrong PINs you wait 5 seconds, then 30 seconds, then 2 minutes before each try, also after a restart. **Forgot PIN?** removes the PIN (nothing else) and restarts the app.
+
+The lock hides the app from someone at your computer. It doesn't encrypt anything: your saved posts are ordinary files in your folders, and anyone who can open those folders can see them. The PIN is stored only as a salted hash, and it's never in a backup.
 
 ## How the app treats e621's servers
 

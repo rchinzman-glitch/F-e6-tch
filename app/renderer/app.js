@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, Blacklist, Dialogs, Browse, TagCheck, Viewed, Actions */
+/* global e6, Blacklist, Dialogs, Browse, TagCheck, Viewed, Actions, Slideshow, PinLock */
 
 // ---------- small helpers ----------
 /** The message of anything thrown. @param {unknown} e */
@@ -962,6 +962,7 @@ function applySettings(s) {
 
 // ---------- startup ----------
 async function init() {
+  await PinLock.gate(); // with a PIN: nothing loads until it's unlocked
   applySettings(await e6.settings.get());
   S.ratings = { ...S.settings.defaultRatings };
   setupTagInput();
@@ -974,6 +975,8 @@ async function init() {
   Reader.setup();
   Searches.setup();
   Actions.setup();
+  Slideshow.setup();
+  PinLock.setup();
   Viewed.setup();
   $('#readBtn').addEventListener('click', readCurrent);
 
