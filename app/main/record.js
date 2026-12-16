@@ -6,10 +6,8 @@
 // Get-E6 -RecordPath reads the same file to skip removed posts.
 
 const path = require('path');
-const fs = require('fs');
-const fsp = fs.promises;
 const { app } = require('electron');
-const { errorMessage } = require('./util');
+const { errorMessage, readJsonFile, jsonStore } = require('./util');
 
 const MAX_REMOVED = 200000;
 const MAX_IGNORED = 50000;
@@ -17,20 +15,11 @@ const WRITE_DELAY_MS = 2000;
 
 /** @type {{ saved: Record<string, RecordSaved>, removed: Record<string, RecordRemoved>, ignored: Map<number, number> }} */
 let rec = { saved: {}, removed: {}, ignored: new Map() };
-/** Set once the file has been read: nothing is written before that. */
-let file = '';
 /** For the window when the file couldn't be read. @type {{ message: string, folder: string } | null} */
 let problem = null;
-/** Set when the file couldn't be read and wasn't moved aside: it's left alone this session. */
-let readOnly = false;
-/** Bumped on every change; written: the newest version on disk. */
-let version = 0;
-let written = 0;
 let savedKey = '';
-/** @type {ReturnType<typeof setTimeout> | null} */
-let timer = null;
-/** @type {Promise<void>} */
-let writing = Promise.resolve();
+// Written at most every 2 s; left alone this session if it couldn't be read.
+const store = jsonStore(() => serial(), WRITE_DELAY_MS);
 
 /** @param {unknown} v */
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? /** @type {Record<string, any>} */ (v) : {});
@@ -82,78 +71,26 @@ function capRemoved(r) {
 async function load() {
   const f = path.join(app.getPath('userData'), 'record.json');
   const folder = path.dirname(f);
-  /** @type {unknown} */
-  let raw = {};
-  for (let attempt = 0; ; attempt++) {
-    try {
-      let text = await fsp.readFile(f, 'utf8');
-      if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-      raw = JSON.parse(text);
-      break;
-    } catch (e) {
-      const code = /** @type {NodeJS.ErrnoException} */ (e).code;
-      if (code === 'ENOENT') break;
-      if (e instanceof SyntaxError) {
-        const bad = path.join(folder, `record.json.bad-${new Date().toISOString().replace(/[:.]/g, '-')}`);
-        try {
-          await fsp.rename(f, bad);
-          problem = { message: `Your list of removed posts couldn't be read, so it starts empty. The old file was kept as ${path.basename(bad)}.`, folder };
-        } catch {
-          readOnly = true;
-          problem = { message: 'Your list of removed posts couldn\'t be read, and the file couldn\'t be moved aside, so it\'s left as it is: nothing you remove this session is remembered after you quit.', folder };
-        }
-        break;
-      }
-      // Busy (antivirus, a sync client): try a few times before giving up for this session.
-      if ((code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') && attempt < 3) { await new Promise((r) => setTimeout(r, 300 * (attempt + 1))); continue; }
-      readOnly = true;
-      problem = { message: `Your list of removed posts couldn't be opened (${errorMessage(e)}). It's left as it is: nothing you remove this session is remembered after you quit. Restart the app to try again.`, folder };
-      break;
-    }
-  }
-  const r = normalize(raw);
+  const r0 = await readJsonFile(f);
+  if (r0.status === 'corrupt') problem = { message: `Your list of removed posts couldn't be read, so it starts empty. The old file was kept as ${path.basename(r0.bad || '')}.`, folder };
+  else if (r0.status === 'stuck') problem = { message: 'Your list of removed posts couldn\'t be read, and the file couldn\'t be moved aside, so it\'s left as it is: nothing you remove this session is remembered after you quit.', folder };
+  else if (r0.status === 'error') problem = { message: `Your list of removed posts couldn't be opened (${errorMessage(r0.error)}). It's left as it is: nothing you remove this session is remembered after you quit. Restart the app to try again.`, folder };
+  const r = normalize(r0.raw ?? {});
   // Anything recorded while the file was being read is kept.
   rec = { saved: Object.keys(rec.saved).length ? rec.saved : r.saved, removed: { ...r.removed, ...rec.removed }, ignored: new Map([...r.ignored, ...rec.ignored]) };
-  file = f;
+  store.open(f, r0.status === 'stuck' || r0.status === 'error');
 }
 
 /** The problem reading the file at start, once. @returns {{ message: string, folder: string } | null} */
 function takeProblem() { const p = problem; problem = null; return p; }
 
-function schedule() {
-  version++;
-  if (!timer) timer = setTimeout(() => { timer = null; flush(); }, WRITE_DELAY_MS);
-}
-
+const schedule = () => store.schedule();
 /** Writes pending changes now. @returns {Promise<void>} */
-function flush() {
-  if (timer) { clearTimeout(timer); timer = null; }
-  if (!file || readOnly || version === written) return writing;
-  const v = version;
-  const text = JSON.stringify(serial());
-  writing = writing.then(async () => {
-    if (v <= written) return; // something newer is on disk already
-    const tmp = `${file}.${process.pid}.${v}.tmp`;
-    try {
-      await fsp.writeFile(tmp, text);
-      // Renamed synchronously, so flushSync (on quit) can't slip in between the check and it.
-      if (v > written) { fs.renameSync(tmp, file); written = v; } else await fsp.rm(tmp, { force: true });
-    } catch { await fsp.rm(tmp, { force: true }).catch(() => { /* nothing to clean */ }); }
-  });
-  return writing;
-}
+const flush = () => store.flush();
+/** On quit. */
+const flushSync = () => store.flushSync();
 
 const serial = () => ({ saved: rec.saved, removed: rec.removed, ignored: [...rec.ignored] });
-
-/** On quit: anything not on disk yet is written before the process ends. */
-function flushSync() {
-  if (timer) { clearTimeout(timer); timer = null; }
-  if (!file || readOnly || version <= written) return;
-  const v = version;
-  const tmp = `${file}.${process.pid}.sync.tmp`;
-  try { fs.writeFileSync(tmp, JSON.stringify(serial())); fs.renameSync(tmp, file); written = v; }
-  catch { try { fs.rmSync(tmp, { force: true }); } catch { /* nothing to clean */ } }
-}
 
 /**
  * Rebuilds the saved half from a full library scan.

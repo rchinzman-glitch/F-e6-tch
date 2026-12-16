@@ -44,14 +44,15 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * @param {number} maxTries
  * @param {(attempt: number) => number} backoffMs
  * @param {(e: HttpError, waitMs: number) => void} [onRetry]
+ * @param {(e: unknown) => boolean} [shouldRetry]  which failures to retry (default: network errors and busy answers)
  * @returns {Promise<T>}
  */
-async function withRetry(fn, maxTries, backoffMs, onRetry) {
+async function withRetry(fn, maxTries, backoffMs, onRetry, shouldRetry = isRetryable) {
   for (let attempt = 1; ; attempt++) {
     try {
       return await fn();
     } catch (e) {
-      if (!isRetryable(e) || attempt >= maxTries) throw e;
+      if (!shouldRetry(e) || attempt >= maxTries) throw e;
       const wait = backoffMs(attempt);
       if (onRetry) onRetry(/** @type {HttpError} */ (e), wait);
       await sleep(wait);
@@ -232,8 +233,99 @@ function withLock(key, fn) {
  */
 const folderLockKey = (folder) => 'folder:' + path.resolve(folder).toLowerCase();
 
+// ---------- small JSON files in userData (record.json, viewed.json) ----------
+
+/**
+ * Reads a JSON file. Missing: { raw: undefined }. Not JSON: kept as <name>.bad-<time>
+ * (moved: 'corrupt'; couldn't be moved: 'stuck'). Busy (antivirus, a sync client) is tried a
+ * few times; any other failure is 'error'. Callers must not write a file they couldn't read.
+ * @param {string} file
+ * @returns {Promise<{ raw: unknown, status: 'ok' | 'missing' | 'corrupt' | 'stuck' | 'error', bad?: string, error?: unknown }>}
+ */
+async function readJsonFile(file) {
+  const fsp = require('fs').promises;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      let text = await fsp.readFile(file, 'utf8');
+      if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+      return { raw: JSON.parse(text), status: 'ok' };
+    } catch (e) {
+      const code = /** @type {NodeJS.ErrnoException} */ (e).code;
+      if (code === 'ENOENT') return { raw: undefined, status: 'missing' };
+      if (e instanceof SyntaxError) {
+        const bad = `${file}.bad-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+        try { await fsp.rename(file, bad); return { raw: undefined, status: 'corrupt', bad }; }
+        catch (e2) { return { raw: undefined, status: 'stuck', error: e2 }; }
+      }
+      if ((code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') && attempt < 3) { await sleep(300 * (attempt + 1)); continue; }
+      return { raw: undefined, status: 'error', error: e };
+    }
+  }
+}
+
+/**
+ * Writes a JSON file at most every delayMs after a change, through a temporary file renamed
+ * over it, with a synchronous write for quitting. Nothing is written until open() is
+ * called, nor ever when opened read-only.
+ * @param {() => unknown} serialize  what to write
+ * @param {number} delayMs
+ */
+function jsonStore(serialize, delayMs) {
+  const fs = require('fs');
+  const fsp = fs.promises;
+  let file = '';
+  let readOnly = false;
+  /** Bumped on every change; written: the newest version on disk. */
+  let version = 0;
+  let written = 0;
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let timer = null;
+  /** @type {Promise<void>} */
+  let writing = Promise.resolve();
+
+  /** Writes pending changes now. @returns {Promise<void>} */
+  function flush() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (!file || readOnly || version === written) return writing;
+    const v = version;
+    const text = JSON.stringify(serialize());
+    const f = file;
+    writing = writing.then(async () => {
+      if (v <= written) return; // something newer is on disk already
+      const tmp = `${f}.${process.pid}.${v}.tmp`;
+      try {
+        await fsp.writeFile(tmp, text);
+        // Renamed synchronously, so flushSync (on quit) can't slip in between the check and it.
+        if (v > written) { fs.renameSync(tmp, f); written = v; } else await fsp.rm(tmp, { force: true });
+      } catch { await fsp.rm(tmp, { force: true }).catch(() => { /* nothing to clean */ }); }
+    });
+    return writing;
+  }
+
+  return {
+    /** @param {string} f @param {boolean} [ro] */
+    open(f, ro = false) { file = f; readOnly = ro; },
+    get readOnly() { return readOnly; },
+    get opened() { return !!file; },
+    schedule() {
+      version++;
+      if (!timer) timer = setTimeout(() => { timer = null; flush(); }, delayMs);
+    },
+    flush,
+    /** On quit: anything not on disk yet is written before the process ends. */
+    flushSync() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (!file || readOnly || version <= written) return;
+      const v = version;
+      const tmp = `${file}.${process.pid}.sync.tmp`;
+      try { fs.writeFileSync(tmp, JSON.stringify(serialize())); fs.renameSync(tmp, file); written = v; }
+      catch { try { fs.rmSync(tmp, { force: true }); } catch { /* nothing to clean */ } }
+    },
+  };
+}
+
 module.exports = {
   RETRYABLE_STATUS, HttpError, isRetryable, sleep, withRetry, errorMessage,
   parseMediaName, safeName, md5File, readJson, writeJsonAtomic, exists,
-  mimeOf, isVideoExt, Semaphore, withLock, folderLockKey,
+  mimeOf, isVideoExt, Semaphore, withLock, folderLockKey, readJsonFile, jsonStore,
 };

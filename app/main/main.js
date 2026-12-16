@@ -304,9 +304,12 @@ function registerIpc() {
     return fluffle.search(Buffer.from(bytes));
   });
 
+  handle('posts:favorite', (id, on) => api.setFavorite(Number(id), on === true));
+  handle('posts:vote', (id, score) => api.vote(Number(id), score === 1 ? 1 : score === -1 ? -1 : /** @type {any} */ (0)));
   handle('viewed:list', () => viewed.list());
   handle('viewed:mark', (ids) => viewed.mark(ids));
   handle('viewed:clear', () => viewed.clear());
+  handle('viewed:undoClear', () => viewed.undoClear());
 
   handle('follows:list', () => follows.list());
   handle('follows:status', () => follows.status());

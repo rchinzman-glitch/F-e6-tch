@@ -29,6 +29,9 @@ interface AppState {
   done: boolean;
   gen: number;
   emptyPages: number;
+  /** Pages in a row that Hide (viewed) left empty; paging pauses after 3. */
+  viewedEmpty: number;
+  viewedPaused: boolean;
   selected: Set<number>;
   anchor: number | null;
   groupBy: string | null;

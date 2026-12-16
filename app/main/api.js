@@ -247,6 +247,8 @@ function normalizePost(p, { remember: keep = true } = {}) {
     uploader: p.uploader_name || null,
     pending: !!p.flags?.pending,
     deleted: !!p.flags?.deleted,
+    // Only in answers to signed-in requests.
+    ...(typeof p.is_favorited === 'boolean' ? { isFavorited: p.is_favorited } : {}),
   };
 }
 
@@ -272,6 +274,8 @@ const isPresent = (x) => x !== null && x !== undefined;
  * @returns {Promise<Post[]>}
  */
 async function searchPosts({ tags = '', page, limit = 75, prio = 0, ttlMs = 3 * 60e3, fresh = false, maxTries = 4 } = {}) {
+  // A favorites list cached before you favorited or unfavorited something is out of date.
+  if (favsChangedAt && /(^|\s)-?fav:/i.test(tags)) ttlMs = Math.max(0, Math.min(ttlMs, Date.now() - favsChangedAt - 1));
   const r = await request('posts.json', { query: { tags: tags.trim(), page, limit }, prio, ttlMs, noCache: fresh === true, maxTries: Math.min(4, Math.max(1, Math.round(Number(maxTries)) || 4)) });
   if (!Array.isArray(r) && !Array.isArray(r?.posts)) throw new HttpError('e621 did not return a post list', 0, r);
   return asList(r, 'posts').map((p) => normalizePost(p)).filter(isPresent);
@@ -639,7 +643,71 @@ async function iqdb({ buffer, filename = 'upload.jpg', mime = 'image/jpeg', url 
   return hits.filter(/** @returns {h is IqdbHit} */ (h) => h.post !== null).sort((a, b) => b.score - a.score);
 }
 
+// ---------- writes: favorites and votes (act on the user's account) ----------
+
+let favsChangedAt = 0;
+/** One write per post at a time. @type {Set<string>} */
+const writing = new Set();
+
+/**
+ * A write to e621: never cached, retried only when e621 says to slow down (429).
+ * @param {string} path @param {string} method @param {Record<string, string> | null} form
+ */
+async function write(path, method, form) {
+  if (!authHeader()) throw new HttpError('Sign in first: add your username and API key in Settings.', 401);
+  const body = form ? new URLSearchParams(form) : undefined;
+  const url = `${BASE}/${path}`;
+  return retry(() => enqueue(0, () => callOnce(url, { method, body, headers: body ? { 'Content-Type': 'application/x-www-form-urlencoded' } : undefined })), 3,
+    () => 5000, undefined, (e) => e instanceof HttpError && e.status === 429); // the queue also waits out the 429 pause
+}
+
+/** @param {number} id @param {string} what @param {() => Promise<any>} fn */
+async function once(id, what, fn) {
+  const k = `${what}:${id}`;
+  if (writing.has(k)) throw new HttpError('Still working on the last change to this post.', 409);
+  writing.add(k);
+  try { return await fn(); } finally { writing.delete(k); }
+}
+
+/**
+ * Favorites or unfavorites a post. @param {number} id @param {boolean} on
+ * @returns {Promise<{ favorited: boolean, favs: number | null }>}
+ */
+async function setFavorite(id, on) {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Bad post id');
+  return once(id, 'fav', async () => {
+    /** @type {any} */
+    let r;
+    try {
+      r = on ? await write('favorites.json', 'POST', { post_id: String(id) }) : await write(`favorites/${id}.json`, 'DELETE', null);
+    } catch (e) {
+      // Already in the state asked for: e621 says so with 422 (favorite) or 404 (unfavorite).
+      const st = /** @type {any} */ (e).status;
+      if (!(on && st === 422) && !(!on && st === 404)) throw e;
+    }
+    favsChangedAt = Date.now();
+    const p = r && (r.post || r);
+    const favs = p && typeof p === 'object' ? (p.stats?.fav_count ?? p.fav_count ?? null) : null;
+    return { favorited: on, favs: typeof favs === 'number' ? favs : null };
+  });
+}
+
+/**
+ * Votes a post up (1) or down (-1); voting the same way again takes the vote back.
+ * @param {number} id @param {1 | -1} score
+ * @returns {Promise<{ score: number | null, up: number | null, down: number | null, ourScore: number }>}
+ */
+async function vote(id, score) {
+  if (!Number.isSafeInteger(id) || id <= 0 || (score !== 1 && score !== -1)) throw new Error('Bad vote');
+  return once(id, 'vote', async () => {
+    const r = await write(`posts/${id}/votes.json`, 'POST', { score: String(score), no_unvote: 'false' });
+    const num = (/** @type {unknown} */ v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    return { score: num(r?.score), up: num(r?.up), down: num(r?.down), ourScore: num(r?.our_score) ?? score };
+  });
+}
+
 module.exports = {
+  setFavorite, vote,
   searchPosts, getPost, getPostsByIds, getRawPost, normalizePost,
   tagInfo, autocomplete, aliases, suggestTags, editDistance, pools, findPool, poolPosts, findSet, md5Lookup, iqdb,
   userAgent, onStatus, TAG_CATEGORIES,

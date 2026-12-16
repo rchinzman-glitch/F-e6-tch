@@ -1,15 +1,6 @@
 'use strict';
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
-/** An error from the main process; status is the HTTP status when there was one. */
-class BridgeError extends Error {
-  /** @param {string} message @param {number} [status] */
-  constructor(message, status) {
-    super(message);
-    this.status = status;
-  }
-}
-
 /**
  * Calls a main-process handler and unwraps its IpcResult.
  * @param {string} channel
@@ -19,7 +10,9 @@ class BridgeError extends Error {
 async function call(channel, ...args) {
   /** @type {IpcResult<unknown>} */
   const r = await ipcRenderer.invoke(channel, ...args);
-  if (!r.ok) throw new BridgeError(r.error, r.status);
+  // A plain object, not an Error: an Error crossing to the page keeps only its message, and
+  // the page needs the HTTP status too (Reader's offline fallback, "check your API key").
+  if (!r.ok) throw { message: r.error, status: r.status ?? 0 };
   return r.value;
 }
 
@@ -41,6 +34,8 @@ const bridge = {
   posts: {
     search: (o) => call('posts:search', o),
     get: (id) => call('posts:get', id),
+    favorite: (id, on) => call('posts:favorite', id, on),
+    vote: (id, score) => call('posts:vote', id, score),
     byIds: (ids) => call('posts:byIds', ids),
   },
   tags: { info: (names, prio) => call('tags:info', names, prio), autocomplete: (q) => call('tags:autocomplete', q),
@@ -60,7 +55,7 @@ const bridge = {
     onChanged: on('library:changed'),
   },
   compact: { plan: () => call('compact:plan'), tools: () => call('compact:tools'), run: (folders, opts) => call('compact:run', folders, opts), onProgress: on('compact:progress') },
-  viewed: { list: () => call('viewed:list'), mark: (ids) => call('viewed:mark', ids), clear: () => call('viewed:clear') },
+  viewed: { list: () => call('viewed:list'), mark: (ids) => call('viewed:mark', ids), clear: () => call('viewed:clear'), undoClear: () => call('viewed:undoClear') },
   reverse: {
     // Both give { token, name, size }; the file itself stays in the main process and is
     // read through e6media://pick/<token>.

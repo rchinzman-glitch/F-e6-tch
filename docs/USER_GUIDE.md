@@ -8,6 +8,8 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
 - [Tags: on, exclude, any of, off](#tags-on-exclude-any-of-off)
   - [Typing tags](#typing-tags)
 - [Viewing a post](#viewing-a-post)
+  - [Hover zoom](#hover-zoom)
+  - [Favorite and vote](#favorite-and-vote)
   - [Viewed posts](#viewed-posts)
 - [Grouping](#grouping)
 - [Saved searches and history](#saved-searches-and-history)
@@ -107,15 +109,27 @@ The side panel shows the post's details, pools, parent and child posts, sources 
 
 Buttons: **‹ ›** step through posts (or use the arrow keys), **Select** (Space), **Save** (S), **Browse from here**, **Open on e621**, **✕** (Esc). The tag list's **~** adds a tag as "any of".
 
+### Hover zoom
+
+Rest the mouse on a thumbnail for a moment and a larger picture appears beside it, up to about 60% of the window. Videos show their still with ▶. It goes when you move away, scroll or press Esc. With the keyboard, press **Z** on the post in focus (again to close). Posts your blacklist hides are never zoomed. Change the delay, or turn it off, in **Settings → Thumbnails**.
+
+### Favorite and vote
+
+When you're signed in (username and API key in Settings), thumbnails show **♥ ▲ ▼** when you point at them, and the viewer has **♡ Favorite**, **▲**, the score and **▼**. Keys in the viewer: **F** favorite, **+** vote up, **−** vote down.
+
+These change your e621 account straight away, as they would on the site: the favorite is added to (or removed from) your favorites, and the vote counts on the post. Voting the same way again takes your vote back. The button changes at once and goes back if e621 says no; "Check your API key in Settings" means e621 didn't accept your key. A change still on its way has to finish before you can change that post again. Favorites lists you opened earlier are fetched again after a change, so they're up to date.
+
 ### Viewed posts
 
 A post you look at for a second or more, in the viewer or the Reader, counts as viewed. The **Viewed** menu above the grid chooses what happens to viewed posts everywhere, Library included:
 
 - **Dim** (the default): their thumbnails are faded, and full again when you point at them;
-- **Hide**: they're left out of the grid, and the status bar says how many (`· 12 viewed, hidden`). Posts you view while in Hide stay until you leave that view, so the grid doesn't jump. When a whole page is hidden, the app simply loads the next one, as it would when you scroll;
+- **Hide**: they're left out of the grid, and the status bar says how many (`· 12 viewed, hidden`; click it to dim them instead). Posts you view while in Hide stay, faded, until you leave that view, so the grid doesn't jump. When a page is all viewed the next one loads, as it would when you scroll; after three such pages in a row the app stops and asks (**Load more**), so a search you've mostly seen isn't fetched end to end;
 - **Show**: as before.
 
-The app remembers viewed posts for 30 days. Change that, or forget them all, in **Settings → Viewed posts** (0 days means never forget). It keeps at most the latest 100,000.
+The Reader always shows every page of a pool, viewed or not.
+
+The app remembers viewed posts for 30 days. Change that, forget them all (with Undo), or stop keeping the list at all, in **Settings → Viewed posts** (0 days means never forget). It keeps at most the latest 100,000. The first time a post is faded, a note says why, with **Turn off**.
 
 ## Grouping
 
@@ -329,6 +343,7 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 | <kbd>Ctrl+Z</kbd> | Undo the last change to the search |
 | <kbd>Ctrl+Y</kbd> or <kbd>Ctrl+Shift+Z</kbd> | Redo |
 | <kbd>/</kbd> | Go to "Add a tag" |
+| <kbd>Z</kbd> | Zoom the post in focus (again to close) |
 
 **Viewer**
 
@@ -339,6 +354,9 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 | <kbd>←</kbd> or <kbd>A</kbd> | Previous post |
 | <kbd>Space</kbd> | Select or unselect this post |
 | <kbd>Esc</kbd> | Close the viewer |
+| <kbd>F</kbd> | Favorite or unfavorite on e621 (signed in) |
+| <kbd>+</kbd> or <kbd>=</kbd> | Vote up on e621 (again to take it back) |
+| <kbd>-</kbd> | Vote down on e621 (again to take it back) |
 
 **Reader**
 

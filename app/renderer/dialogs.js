@@ -594,6 +594,7 @@ const Dialogs = (() => {
     const elsewhere = h('select', {}, h('option', { value: 'copy', selected: s.savedElsewhere !== 'skip' }, 'copy it here too'), h('option', { value: 'skip', selected: s.savedElsewhere === 'skip' }, 'skip it'));
     const sz = h('input', { value: s.sevenZipPath || '', placeholder: 'blank = find 7-Zip automatically', spellcheck: 'false' });
     const autoplay = h('input', { type: 'checkbox', checked: s.autoplayVideo });
+    const zoomSel = h('select', {}, ...[[0, 'off'], [400, 'after 0.4 s'], [800, 'after 0.8 s']].map(([v, t]) => h('option', { value: String(v), selected: s.zoomDelay === v }, String(t))));
     const mute = h('input', { type: 'checkbox', checked: s.muteVideo });
     const keepTyped = h('input', { type: 'checkbox', checked: !!s.keepTypedTags });
     const viewedPart = Viewed.settingsRows(s);
@@ -615,7 +616,7 @@ const Dialogs = (() => {
         blacklist: bl.value,
         requestIntervalMs: Number(interval.value), downloadDelayMs: Number(dl.value), mediaConcurrency: Number(conc.value),
         cacheHours: Number(hours.value), cacheMaxMB: Number(maxMb.value), postsPerPage: Number(perPage.value), // the main process clamps it
-        autoplayVideo: autoplay.checked, muteVideo: mute.checked, keepTypedTags: keepTyped.checked, viewedForgetDays: viewedPart.value(), fluffleEnabled: flOn.checked, fluffleNsfw: flNsfw.checked, sevenZipPath: sz.value.trim(),
+        zoomDelay: Number(zoomSel.value), autoplayVideo: autoplay.checked, muteVideo: mute.checked, keepTypedTags: keepTyped.checked, viewedForgetDays: viewedPart.value(), viewedKeep: viewedPart.keep(), fluffleEnabled: flOn.checked, fluffleNsfw: flNsfw.checked, sevenZipPath: sz.value.trim(),
         defaultRatings: { s: rs.s.checked, q: rs.q.checked, e: rs.e.checked },
         followCheckHours: Number(followHours.value),
         savedElsewhere: /** @type {'copy' | 'skip'} */ (elsewhere.value === 'skip' ? 'skip' : 'copy'),
@@ -623,7 +624,7 @@ const Dialogs = (() => {
       try {
         const before = S.settings;
         applySettings(await e6.settings.set(patch));
-        if (before.viewedForgetDays !== S.settings.viewedForgetDays) Viewed.refresh();
+        if (before.viewedForgetDays !== S.settings.viewedForgetDays || before.viewedKeep !== S.settings.viewedKeep) Viewed.refresh();
         close();
         toast('Settings saved.', 'ok');
         if (before.username !== S.settings.username || before.hasApiKey !== S.settings.hasApiKey || patch.apiKey || before.postsPerPage !== S.settings.postsPerPage) reload();
@@ -656,6 +657,7 @@ const Dialogs = (() => {
       h('fieldset', {}, h('legend', {}, 'Typing tags'),
         h('label', { class: 'row' }, keepTyped, ' Keep the name I type when it\'s an alias (e.g. keep wolfy instead of switching to wolf)'),
         h('div', { class: 'note' }, 'e621 searches an alias as its tag either way. Tags with no posts get a red underline and suggestions; tags e621 marks as invalid get an orange one.')),
+      h('fieldset', {}, h('legend', {}, 'Thumbnails'), row('Zoom when the mouse rests on one', zoomSel, h('span', { class: 'small' }, 'or press Z on the post in focus'))),
       h('fieldset', {}, h('legend', {}, 'Viewed posts'), viewedPart.el),
       h('fieldset', {}, h('legend', {}, 'Reverse search'),
         h('label', { class: 'row' }, flOn, ' Also search Fluffle (fluffle.xyz), which covers Fur Affinity, Twitter, Bluesky, DeviantArt and more'),

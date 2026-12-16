@@ -112,6 +112,12 @@
         <button id="vRemove" class="hidden" title="Move this post's saved copies to the trash and remember it as removed">Remove from library</button>
         <button id="vClose" title="Close (Esc)">✕</button>
       </div>
+      <div id="vActs" class="v-votes hidden" title="These change your e621 account">
+        <button id="vFav" data-key="viewer.favorite" data-tip="Favorite on e621" title="Favorite on e621 (your account)">♡ Favorite</button>
+        <button id="vUp" data-key="viewer.voteUp" data-tip="Vote up" title="Vote up on e621 (again to take it back)" aria-label="Vote up">▲</button>
+        <span id="vScore" title="Score on e621"></span>
+        <button id="vDown" data-key="viewer.voteDown" data-tip="Vote down" title="Vote down on e621 (again to take it back)" aria-label="Vote down">▼</button>
+      </div>
       <div class="v-info" id="vInfo"></div>
       <div class="v-tags" id="vTags"></div>
     </div>
@@ -124,6 +130,7 @@
   <script src="shortcuts.js"></script>
   <script src="tagcheck.js"></script>
   <script src="viewed.js"></script>
+  <script src="actions.js"></script>
   <script src="app.js"></script>
   <script src="dialogs.js"></script>
   <script src="browse.js"></script>

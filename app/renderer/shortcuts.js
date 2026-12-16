@@ -28,11 +28,15 @@ const SHORTCUTS = [
   { id: 'search.undo', label: 'Undo the last change to the search', keys: ['Ctrl+Z'], contexts: ['grid'] },
   { id: 'search.redo', label: 'Redo', keys: ['Ctrl+Y', 'Ctrl+Shift+Z'], contexts: ['grid'] },
   { id: 'grid.findTag', label: 'Go to "Add a tag"', keys: ['/'], contexts: ['grid'] },
+  { id: 'grid.zoom', label: 'Zoom the post in focus (again to close)', keys: ['Z'], contexts: ['grid'] },
 
   { id: 'viewer.next', label: 'Next post', keys: ['ArrowRight', 'D'], contexts: ['viewer'] },
   { id: 'viewer.prev', label: 'Previous post', keys: ['ArrowLeft', 'A'], contexts: ['viewer'] },
   { id: 'viewer.select', label: 'Select or unselect this post', keys: ['Space'], contexts: ['viewer'] },
   { id: 'viewer.close', label: 'Close the viewer', keys: ['Escape'], contexts: ['viewer'] },
+  { id: 'viewer.favorite', label: 'Favorite or unfavorite on e621 (signed in)', keys: ['F'], contexts: ['viewer'] },
+  { id: 'viewer.voteUp', label: 'Vote up on e621 (again to take it back)', keys: ['+', '='], contexts: ['viewer'] },
+  { id: 'viewer.voteDown', label: 'Vote down on e621 (again to take it back)', keys: ['-'], contexts: ['viewer'] },
 
   { id: 'reader.right', label: 'Page to the right (the next page; right to left, the one before)', keys: ['ArrowRight'], contexts: ['reader'] },
   { id: 'reader.left', label: 'Page to the left (the page before; right to left, the next one)', keys: ['ArrowLeft'], contexts: ['reader'] },

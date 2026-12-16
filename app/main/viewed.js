@@ -5,27 +5,25 @@
 // Written at most every 10 s and on quit, through a temporary file (like record.json).
 
 const path = require('path');
-const fs = require('fs');
-const fsp = fs.promises;
 const { app } = require('electron');
 const settings = require('./settings');
+const { readJsonFile, jsonStore } = require('./util');
 
 const MAX = 100000;
 const WRITE_DELAY_MS = 10000;
 
 /** id -> epoch seconds, oldest first. @type {Map<number, number>} */
 let seen = new Map();
-let file = '';
-let loaded = false;
-let version = 0;
-let written = 0;
-/** @type {ReturnType<typeof setTimeout> | null} */
-let timer = null;
-/** @type {Promise<void>} */
-let writing = Promise.resolve();
+/** Set while loading, so the first list waits for the file. @type {Promise<void> | null} */
+let loading = null;
+/** When the last full pass ran (a full pass also catches entries out of order after a clock change). */
+let lastFull = 0;
+const store = jsonStore(() => Object.fromEntries(seen), WRITE_DELAY_MS);
 
 const isId = (/** @type {unknown} */ n) => Number.isSafeInteger(n) && Number(n) > 0;
 const now = () => Math.floor(Date.now() / 1000);
+/** Settings: keep a viewed list at all. */
+const keeping = () => settings.get().viewedKeep !== false;
 
 /** @param {unknown} raw @returns {Map<number, number>} */
 function normalize(raw) {
@@ -41,71 +39,51 @@ function normalize(raw) {
   return new Map(list.slice(-MAX));
 }
 
-/** Drops entries past the "forget after" setting and over the cap. @returns {boolean} changed */
-function prune() {
+/**
+ * Drops entries past the "forget after" setting and over the cap. The cheap trim stops at
+ * the first entry new enough (they're oldest first); a full pass also catches entries out of
+ * order, which only happens if the clock moved, so it runs on load and when the clock seems
+ * to have gone back.
+ * @param {boolean} [full] @returns {boolean} changed
+ */
+function prune(full = false) {
   const days = settings.get().viewedForgetDays;
+  const t = now();
+  if (t < lastFull) full = true; // the clock went back
   let changed = false;
   if (days > 0) {
-    const cut = now() - days * 86400;
-    for (const [id, at] of seen) { if (at >= cut) break; seen.delete(id); changed = true; } // oldest first
-    // Not quite sorted if the clock moved: a full pass catches the rest.
-    for (const [id, at] of seen) if (at < cut) { seen.delete(id); changed = true; }
+    const cut = t - days * 86400;
+    for (const [id, at] of seen) { if (at >= cut) break; seen.delete(id); changed = true; }
+    if (full) for (const [id, at] of seen) if (at < cut) { seen.delete(id); changed = true; }
   }
+  if (full) lastFull = t;
   while (seen.size > MAX) { seen.delete(/** @type {number} */ (seen.keys().next().value)); changed = true; }
   return changed;
 }
 
-async function load() {
-  file = path.join(app.getPath('userData'), 'viewed.json');
-  /** @type {unknown} */
-  let raw = {};
-  try {
-    let text = await fsp.readFile(file, 'utf8');
-    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-    raw = JSON.parse(text);
-  } catch { /* none yet, or unreadable: start empty (this list is only a convenience) */ }
-  const early = seen; // marked while loading
-  seen = normalize(raw);
-  for (const [id, at] of early) { seen.delete(id); seen.set(id, at); }
-  loaded = true;
-  if (prune() || early.size) schedule();
+/**
+ * Reads viewed.json. Not JSON: kept as viewed.json.bad-<time>, start empty. Any other
+ * problem (busy, no permission): this session's views are kept in memory and the file is
+ * left alone, so a passing lock can't wipe it.
+ */
+function load() {
+  const file = path.join(app.getPath('userData'), 'viewed.json');
+  loading = (async () => {
+    const r = await readJsonFile(file);
+    const early = seen; // marked while loading
+    seen = normalize(r.raw ?? {});
+    for (const [id, at] of early) { seen.delete(id); seen.set(id, at); }
+    store.open(file, r.status === 'stuck' || r.status === 'error');
+    if (prune(true) || early.size) store.schedule();
+  })();
+  return loading;
 }
 
-function schedule() {
-  version++;
-  if (!timer) timer = setTimeout(() => { timer = null; flush(); }, WRITE_DELAY_MS);
-}
-
-const serial = () => JSON.stringify(Object.fromEntries(seen));
-
-/** @returns {Promise<void>} */
-function flush() {
-  if (timer) { clearTimeout(timer); timer = null; }
-  if (!loaded || version === written) return writing;
-  const v = version;
-  const text = serial();
-  writing = writing.then(async () => {
-    if (v <= written) return;
-    const tmp = `${file}.${process.pid}.${v}.tmp`;
-    try {
-      await fsp.writeFile(tmp, text);
-      if (v > written) { fs.renameSync(tmp, file); written = v; } else await fsp.rm(tmp, { force: true });
-    } catch { await fsp.rm(tmp, { force: true }).catch(() => { /* nothing to clean */ }); }
-  });
-  return writing;
-}
-
-/** On quit. */
-function flushSync() {
-  if (timer) { clearTimeout(timer); timer = null; }
-  if (!loaded || version <= written) return;
-  const tmp = `${file}.${process.pid}.sync.tmp`;
-  try { fs.writeFileSync(tmp, serial()); fs.renameSync(tmp, file); written = version; }
-  catch { try { fs.rmSync(tmp, { force: true }); } catch { /* nothing to clean */ } }
-}
+const ready = () => loading || Promise.resolve();
 
 /** @param {unknown} ids @returns {number} how many were new */
 function mark(ids) {
+  if (!keeping()) return 0;
   const at = now();
   let n = 0;
   for (const x of Array.isArray(ids) ? ids.slice(0, 1000) : []) {
@@ -115,22 +93,47 @@ function mark(ids) {
     seen.delete(id); seen.set(id, at); // newest last
   }
   prune();
-  schedule();
+  store.schedule();
   return n;
 }
 
-/** Every viewed id. @returns {number[]} */
-const list = () => { if (prune()) schedule(); return [...seen.keys()]; };
+/** Every viewed id, once the file has been read. @returns {Promise<number[]>} */
+async function list() {
+  await ready();
+  if (prune(settings.get().viewedForgetDays !== lastDays)) store.schedule();
+  lastDays = settings.get().viewedForgetDays;
+  return [...seen.keys()];
+}
+let lastDays = -1;
+
+/** What the last clear() took, for Undo (this session only). @type {Map<number, number> | null} */
+let cleared = null;
 
 /** Forgets everything. @returns {number} how many */
 function clear() {
   const n = seen.size;
+  if (n) cleared = seen;
   seen = new Map();
-  schedule();
+  store.schedule();
   return n;
+}
+
+/** Undo for clear(): puts them back, with anything viewed since. @returns {number} how many there are now */
+function undoClear() {
+  if (!cleared) return seen.size;
+  const back = cleared;
+  cleared = null;
+  for (const [id, at] of seen) { back.delete(id); back.set(id, at); }
+  seen = back;
+  prune(true);
+  store.schedule();
+  return seen.size;
 }
 
 /** For backups. @returns {Record<string, number>} */
 const exportAll = () => Object.fromEntries(seen);
 
-module.exports = { load, mark, list, clear, flush, flushSync, exportAll, normalize, MAX };
+const flush = () => store.flush();
+const flushSync = () => store.flushSync();
+
+module.exports = { load, ready, mark, list, clear, undoClear, flush, flushSync, exportAll, normalize, MAX };

@@ -54,7 +54,10 @@ function defaults() {
     fluffleEnabled: false,     // Reverse search also asks Fluffle (sends the picture to fluffle.xyz)
     fluffleNsfw: true,         // show Fluffle results not marked safe for work
     viewedMode: 'dim',         // posts you've viewed: 'show' as usual, 'dim' them, or 'hide' them
+    viewedKeep: true,          // keep a list of posts you've viewed (for Dim and Hide)
+    viewedHintShown: false,    // the one-time note about faded thumbnails was shown
     viewedForgetDays: 30,      // forget a viewed post after this many days (0 = never)
+    zoomDelay: 400,            // hover zoom on thumbnails after this many ms; 0 = off (0, 400 or 800)
   };
 }
 
@@ -121,7 +124,10 @@ function normalize(s) {
     fluffleEnabled: s.fluffleEnabled === true,
     fluffleNsfw: s.fluffleNsfw !== false,
     viewedMode: s.viewedMode === 'show' || s.viewedMode === 'hide' ? s.viewedMode : 'dim',
+    viewedKeep: s.viewedKeep !== false,
+    viewedHintShown: s.viewedHintShown === true,
     viewedForgetDays: Math.round(clamp(s.viewedForgetDays, 0, 365, 30)),
+    zoomDelay: [0, 400, 800].includes(Number(s.zoomDelay)) ? Number(s.zoomDelay) : 400,
     follows: normalizeFollows(s.follows),
     shortcuts: normalizeShortcuts(s.shortcuts),
     readerProgress: normalizeReaderProgress(s.readerProgress),

@@ -14,6 +14,7 @@ interface RawPost {
   created_at?: string;
   description?: string;
   uploader_name?: string;
+  is_favorited?: boolean;
   sources?: string[];
   pools?: number[];
   tags?: string[] | Record<string, string[]>;
@@ -69,6 +70,8 @@ interface Post {
   local?: boolean;
   savedIn?: string;
   compacted?: boolean;
+  /** Whether you've favorited it; only when signed in. */
+  isFavorited?: boolean;
 }
 
 interface BrowseConfig {
@@ -101,7 +104,12 @@ interface Settings {
   /** Posts viewed for a second or more: shown as usual, dimmed or hidden. */
   viewedMode: 'show' | 'dim' | 'hide';
   /** Forget a viewed post after this many days; 0 = never. */
+  /** Keep a list of viewed posts at all. */
+  viewedKeep: boolean;
+  viewedHintShown: boolean;
   viewedForgetDays: number;
+  /** Hover zoom delay in ms: 0 (off), 400 or 800. */
+  zoomDelay: number;
   browse: BrowseConfig;
   sevenZipPath: string;
   jxlDir: string;

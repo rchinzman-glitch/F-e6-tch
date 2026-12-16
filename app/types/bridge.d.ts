@@ -14,6 +14,10 @@ interface E6Bridge {
     search(opts: SearchOptions): Promise<Post[]>;
     get(id: number): Promise<Post | null>;
     byIds(ids: number[]): Promise<Post[]>;
+    /** Favorites (on) or unfavorites a post on your e621 account. */
+    favorite(id: number, on: boolean): Promise<{ favorited: boolean, favs: number | null }>;
+    /** Votes up (1) or down (-1) on your account; the same vote again takes it back. */
+    vote(id: number, score: 1 | -1): Promise<{ score: number | null, up: number | null, down: number | null, ourScore: number }>;
   };
   tags: {
     info(names: string[], prio?: number): Promise<Record<string, TagInfo>>;
@@ -60,6 +64,8 @@ interface E6Bridge {
     mark(ids: number[]): Promise<number>;
     /** Forgets every viewed post; how many there were. */
     clear(): Promise<number>;
+    /** Puts back what the last clear() forgot; how many there are now. */
+    undoClear(): Promise<number>;
   };
   reverse: {
     /** Both give a token; the file itself stays in the main process (e6media://pick/<token>). */

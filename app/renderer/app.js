@@ -1,9 +1,9 @@
 'use strict';
-/* global e6, Blacklist, Dialogs, Browse, TagCheck, Viewed */
+/* global e6, Blacklist, Dialogs, Browse, TagCheck, Viewed, Actions */
 
 // ---------- small helpers ----------
 /** The message of anything thrown. @param {unknown} e */
-const errText = (e) => (e instanceof Error ? e.message : String(e));
+const errText = (e) => (e instanceof Error ? e.message : e && typeof e === 'object' && 'message' in e ? String(e.message) : String(e));
 /**
  * The element matching a selector. Throws when there is none: every $() lookup is of an
  * element the page always has, so a miss is a bug. Use querySelector for optional ones.
@@ -80,6 +80,13 @@ function fullOf(p, original) {
   return media(p.sampleUrl || p.fileUrl);
 }
 
+/** A larger still for hover zoom: the sample (a video's sample is its still). @param {Post} p */
+function sampleOf(p) {
+  if (p.local && !isVideo(p) && p.ext !== 'swf') return `e6media://post/${p.id}`;
+  if (isVideo(p) || p.ext === 'swf' || p.ext === 'gif') return media(p.sampleUrl) || thumbOf(p);
+  return media(p.sampleUrl || p.fileUrl);
+}
+
 /** @param {string | Node} msg @param {string} [kind] @param {number} [ms] */
 function toast(msg, kind = '', ms = 4500) {
   const t = h('div', { class: `toast ${kind}` }, msg);
@@ -98,6 +105,8 @@ const S = {
   ratings: { s: true, q: true, e: true },
   posts: [], postIds: new Set(),
   loading: false, done: false, gen: 0, emptyPages: 0,
+  /** Pages in a row that Hide (viewed) left empty; paging pauses after 3. */
+  viewedEmpty: 0, viewedPaused: false,
   selected: new Set(), anchor: null,
   groupBy: null,
   cats: new Map(),             // tag -> category
@@ -214,7 +223,7 @@ function setSource(src, { keepTags = false, newIds = new Set() } = {}) {
 function reload() {
   S.gen++;
   Viewed.newView();
-  S.posts = []; S.postIds = new Set(); S.done = false; S.loading = false; S.emptyPages = 0;
+  S.posts = []; S.postIds = new Set(); S.done = false; S.loading = false; S.emptyPages = 0; S.viewedEmpty = 0; S.viewedPaused = false;
   S.cells.clear();
   $('#grid').innerHTML = '';
   $('#endNote').textContent = '';
@@ -241,7 +250,7 @@ function readCurrent() {
 const reloadSoon = debounce(reload, 450);
 
 async function loadMore() {
-  if (S.loading || S.done) return;
+  if (S.loading || S.done || S.viewedPaused) return;
   if (searchTagCount() > TAG_LIMIT) {
     S.done = true;
     $('#endNote').textContent = `This search has ${searchTagCount()} tags; e621 takes at most ${TAG_LIMIT}. Remove some in the sidebar to search.`;
@@ -291,6 +300,10 @@ async function loadMore() {
     for (const p of batch) if (!S.postIds.has(p.id)) { S.postIds.add(p.id); S.posts.push(p); added.push(p); }
     await markSaved(added);
     if (gen !== S.gen) return;
+    // Hide: a long run of posts you've viewed would page through the whole search; pause after 3 pages.
+    if (added.length && Viewed.mode() === 'hide' && added.every((p) => Viewed.hidden(p.id) || !passesClient(p))) {
+      if (++S.viewedEmpty >= 3 && !S.done) S.viewedPaused = true;
+    } else if (added.length) S.viewedEmpty = 0;
     if (S.source.type === 'browse') Browse.onPostsShown(added.filter((p) => passesClient(p) && !isHidden(p)).length);
     renderGrid();
     renderSidebar();
@@ -314,14 +327,25 @@ async function loadMore() {
   }
   if (gen !== S.gen) return;
   const vis = visiblePosts().length;
-  $('#endNote').textContent = S.done ? (vis ? 'End of results.' : '') : '';
-  if (!vis && S.done) $('#grid').replaceChildren(h('div', { class: 'empty' }, emptyMessage()));
+  if (S.viewedPaused) {
+    const n = Viewed.hiddenCount(S.posts.filter(passesClient));
+    $('#endNote').replaceChildren(`${fmtNum(n)} viewed posts hidden so far. `,
+      h('button', { onclick: () => { S.viewedPaused = false; S.viewedEmpty = 0; loadMore(); } }, 'Load more'), ' ',
+      h('button', { onclick: () => Viewed.setMode('dim') }, 'Dim them instead'));
+  } else $('#endNote').textContent = S.done ? (vis ? 'End of results.' : '') : '';
+  if (!vis && (S.done || S.viewedPaused)) $('#grid').replaceChildren(h('div', { class: 'empty' }, emptyMessage()));
   // Keep filling while the bottom of the list is on screen.
   requestAnimationFrame(() => { if (!S.done && sentinelVisible()) setTimeout(loadMore, 50); });
 }
 
+/** @returns {string | Node} */
 function emptyMessage() {
   const loaded = S.posts.filter(passesClient);
+  const viewedN = Viewed.hiddenCount(loaded);
+  if (viewedN && loaded.every((p) => Viewed.hidden(p.id) || (!S.showHidden && isHidden(p)))) {
+    return h('span', {}, `You've viewed all ${fmtNum(viewedN)} posts ${S.viewedPaused ? 'loaded so far' : 'here'}, and Hide is on. `,
+      h('button', { onclick: () => Viewed.setMode('dim') }, 'Dim them instead'));
+  }
   if (loaded.length && !S.showHidden && loaded.every(isHidden)) return `Your blacklist hides all ${loaded.length} posts here. Tick "Show blacklisted" to see them blurred, or edit the blacklist in Settings.`;
   if (S.source.type === 'library') return S.tagStates.size ? 'No saved posts match these tags. Clear the sidebar tags to see everything you saved.' : 'Nothing saved here yet. Select posts and use "Save selected", or press S in the viewer. Click the F-e6-tch logo to go back to e621.';
   if (S.source.type === 'fav') return 'No favorites to show. This user may have none, or keeps them private (yours need your API key in Settings).';
@@ -404,7 +428,7 @@ function cellFor(p) {
     isVideo(p) ? h('span', { class: 'b vid' }, p.duration ? `▶ ${Math.round(p.duration)}s` : '▶') : null,
     p.ext === 'gif' ? h('span', { class: 'b gif' }, 'GIF') : null,
     p.ext === 'swf' ? h('span', { class: 'b' }, 'SWF') : null,
-    h('span', { class: 'b' }, `★${p.score}`),
+    h('span', { class: 'b', 'data-score': '1' }, `★${p.score}`),
     h('span', { class: 'b saved', 'data-saved': '1' }, 'saved'),
     h('span', { class: 'b removed', 'data-removed': '1', title: 'You removed this from your library before' }, 'removed'),
     S.newIds.has(p.id) ? h('span', { class: 'b new', title: 'New since you last opened this from Following' }, 'new') : null);
@@ -421,6 +445,7 @@ function paintCell(c, p) {
   c.classList.toggle('focus', S.focusId === p.id);
   c.classList.toggle('bl', isHidden(p));
   c.classList.toggle('viewed', Viewed.dimmed(p.id));
+  Actions.paintCell(c, p);
   const sv = c.querySelector('[data-saved]');
   if (!(sv instanceof HTMLElement)) return;
   sv.style.display = S.saved.has(p.id) || p.local ? '' : 'none';
@@ -489,7 +514,9 @@ function updateCounts() {
   const vis = S.posts.filter(passesClient);
   const hidden = vis.filter(isHidden).length;
   const seenHidden = Viewed.hiddenCount(vis);
-  $('#stCount').textContent = `${vis.length} posts${hidden ? ` · ${hidden} blacklisted` : ''}${seenHidden ? ` · ${seenHidden} viewed, hidden` : ''}${S.selected.size ? ` · ${S.selected.size} selected` : ''}`;
+  $('#stCount').replaceChildren(`${vis.length} posts${hidden ? ` · ${hidden} blacklisted` : ''}`,
+    seenHidden ? h('span', {}, ' · ', h('button', { class: 'link', title: 'Viewed posts are hidden. Click to dim them instead.', onclick: () => Viewed.setMode('dim') }, `${seenHidden} viewed, hidden`)) : '',
+    S.selected.size ? ` · ${S.selected.size} selected` : '');
   $('#saveSel').toggleAttribute('disabled', !S.selected.size);
   // Remove: for saved posts (Library, or posts here that are saved).
   const savedSel = [...S.selected].filter((id) => S.saved.has(id) || S.source.type === 'library');
@@ -502,6 +529,7 @@ function updateCounts() {
 
 /** @param {MouseEvent} e */
 function onGridClick(e) {
+  if (Actions.onGridClick(e)) return;
   const target = e.target instanceof Element ? e.target : null;
   const c = /** @type {HTMLElement | null} */ (target?.closest('.cell') ?? null);
   if (!c) return;
@@ -685,6 +713,7 @@ async function renderViewer() {
   const p = currentPost();
   if (!p) return closeViewer();
   Viewed.watch(p.id);
+  Actions.paintViewer(p);
   const stage = $('#vStage');
   const old = stage.querySelector('video'); if (old) old.pause();
   const s = S.settings;
@@ -881,6 +910,10 @@ function setupGridKeys() {
   });
   Keys.on('grid.clear', () => { if (!S.selected.size) return false; S.selected.clear(); repaint(); });
   Keys.on('grid.findTag', () => { $('#tagInput').focus(); });
+  Keys.on('viewer.favorite', () => Actions.viewerFav());
+  Keys.on('viewer.voteUp', () => Actions.viewerVote(1));
+  Keys.on('viewer.voteDown', () => Actions.viewerVote(-1));
+  Keys.on('grid.zoom', () => Actions.zoomFocus());
   Keys.on('save', () => {
     if (Keys.context() === 'viewer') { $('#vSave').click(); return; }
     const c = focusedCell();
@@ -940,6 +973,7 @@ async function init() {
   Jobs.setup();
   Reader.setup();
   Searches.setup();
+  Actions.setup();
   Viewed.setup();
   $('#readBtn').addEventListener('click', readCurrent);
 
