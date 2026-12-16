@@ -261,7 +261,7 @@ function registerIpc() {
     if (r.canceled || !r.filePaths[0]) return null;
     return backup.open(r.filePaths[0]);
   });
-  handle('backup:restore', (token, opts) => backup.restore(String(token), /** @type {any} */ (opts && typeof opts === 'object' ? opts : {})));
+  handle('backup:restore', (token, opts) => backup.restore(String(token), opts && typeof opts === 'object' ? /** @type {Record<string, unknown>} */ (opts) : {}));
   handle('backup:undo', () => backup.undo());
   handle('backup:status', () => backup.status());
   handle('backup:openFolder', async () => { const s = await backup.status(); await fsp.mkdir(s.folder, { recursive: true }); return openFolder(s.folder); });

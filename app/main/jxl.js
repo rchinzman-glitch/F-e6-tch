@@ -4,6 +4,7 @@
 // file, byte for byte, with djxl.
 
 const fs = require('fs');
+const { isLocalPath } = require('./util');
 const fsp = fs.promises;
 const os = require('os');
 const path = require('path');
@@ -18,7 +19,7 @@ function candidateDirs() {
   /** @type {string[]} */
   const dirs = [];
   const set = settings.get().jxlDir;
-  if (set && path.isAbsolute(set)) dirs.push(set);
+  if (set && isLocalPath(set)) dirs.push(set); // never a network folder
   // Bundled with the installed app (resources\tools\jxl).
   if (process.resourcesPath) dirs.push(path.join(process.resourcesPath, 'tools', 'jxl'));
   dirs.push(path.join(__dirname, '..', 'tools', 'jxl'));

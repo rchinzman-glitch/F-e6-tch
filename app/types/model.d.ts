@@ -114,6 +114,16 @@ interface Settings {
   autoBackup: boolean;
   /** Backups include the viewed list. */
   backupViewed: boolean;
+  /** Lock after this many idle minutes when a PIN is set: 0 (off), 5, 15, 30 or 60. */
+  lockIdleMin: number;
+  pinHash: string;
+  pinSalt: string;
+  pinFails: number;
+  pinWaitUntil: number;
+  /** Slideshow: seconds per picture, 2 to 60. */
+  slideInterval: number;
+  slideShuffle: boolean;
+  slideLoop: boolean;
   browse: BrowseConfig;
   sevenZipPath: string;
   jxlDir: string;
@@ -173,7 +183,7 @@ interface FolderPool { poolId: number | null; name: string; posts: Post[]; /** F
 
 /** Settings as the window sees them: the API key never leaves the main process, and
  *  follows come through e6.follows. */
-type UiSettings = Omit<Settings, 'apiKey' | 'follows' | 'readerProgress'> & { apiKey: ''; hasApiKey: boolean };
+type UiSettings = Omit<Settings, 'apiKey' | 'follows' | 'readerProgress' | 'pinHash' | 'pinSalt' | 'pinFails' | 'pinWaitUntil'> & { apiKey: ''; hasApiKey: boolean };
 
 /** A change from the window. A blank apiKey keeps the saved key; removeApiKey clears it. */
 interface SettingsPatch extends Partial<Omit<Settings, 'saveRoots' | 'browse' | 'defaultRatings' | 'firstRun' | 'keyReentry' | 'follows' | 'readerProgress'>> {
@@ -470,6 +480,10 @@ interface BackupSummary {
   version: string;
   includesKey: boolean;
   counts: { settings: number, follows: number, presets: number, history: number, readerProgress: number, viewed: number | null, removed: number | null };
-  /** Folders in the backup that aren't on this computer. */
-  missing: { category: string, path: string, current: string }[];
+  /** The account the backup's key is for, when it isn't the one signed in now. */
+  otherAccount: { from: string, to: string } | null;
+  /** Follows in the backup that save new posts on their own. */
+  autoSaveFollows: number;
+  /** The backup's save folders that differ from this computer's: ok (exists here), missing, or network (not checked). */
+  folders: { category: string, path: string, current: string, state: 'ok' | 'missing' | 'network' }[];
 }

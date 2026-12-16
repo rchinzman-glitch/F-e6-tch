@@ -307,3 +307,4 @@ button.mini { padding: 0 6px; font-size: 11px; margin-left: 6px; }
 #vFav.on { color: #ff5d8f; border-color: #ff5d8f; }
 #vUp.on { color: var(--on); } #vDown.on { color: var(--ex); }
 .warn-red { color: var(--ex); font-weight: 600; }
+.fold-row { padding: 6px 0; border-bottom: 1px solid var(--line); } .fold-row:last-child { border-bottom: 0; }

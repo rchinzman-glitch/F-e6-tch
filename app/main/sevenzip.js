@@ -3,6 +3,7 @@
 // Archives are LZMA2 at maximum level, non-solid so one file can be read back quickly.
 
 const fs = require('fs');
+const { isLocalPath } = require('./util');
 const fsp = fs.promises;
 const path = require('path');
 const { spawn } = require('child_process');
@@ -23,7 +24,7 @@ const CANDIDATES = /** @type {string[]} */ ([
  * @param {string} p
  */
 function isSevenZipPath(p) {
-  return path.isAbsolute(p) && /^7z[az]?(\.exe)?$/i.test(path.basename(p));
+  return isLocalPath(p) && /^7z[az]?(\.exe)?$/i.test(path.basename(p));
 }
 
 // Kept until the sevenZipPath setting changes or the program disappears.

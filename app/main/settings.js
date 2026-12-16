@@ -3,6 +3,7 @@
 // The API key is encrypted with Electron safeStorage (Windows DPAPI, or the desktop keyring on Linux) when available.
 
 const fs = require('fs');
+const { isLocalPath } = require('./util');
 const path = require('path');
 const { app, safeStorage } = require('electron');
 const { SHORTCUTS, COMBO_RE } = require('../renderer/shortcuts.js');
@@ -60,6 +61,14 @@ function defaults() {
     zoomDelay: 400,            // hover zoom on thumbnails after this many ms; 0 = off (0, 400 or 800)
     autoBackup: false,         // a backup in userData/backups once a week (keeps 5; never the API key)
     backupViewed: false,       // backups include the viewed list
+    lockIdleMin: 15,           // lock after this many idle minutes when a PIN is set (0 = off, 5, 15, 30, 60)
+    pinHash: '',               // the PIN lock: scrypt hash and salt (hex); only main/lock.js sets these
+    pinSalt: '',
+    pinFails: 0,               // wrong PINs in a row, and when the next try is allowed
+    pinWaitUntil: 0,
+    slideInterval: 6,          // slideshow: seconds per picture (2 to 60)
+    slideShuffle: false,
+    slideLoop: true,
   };
 }
 
@@ -131,6 +140,16 @@ function normalize(s) {
     viewedForgetDays: Math.round(clamp(s.viewedForgetDays, 0, 365, 30)),
     autoBackup: s.autoBackup === true,
     backupViewed: s.backupViewed === true,
+    sevenZipPath: isLocalPath(s.sevenZipPath) ? s.sevenZipPath : '',
+    jxlDir: isLocalPath(s.jxlDir) ? s.jxlDir : '',
+    lockIdleMin: [0, 5, 15, 30, 60].includes(Number(s.lockIdleMin)) ? Number(s.lockIdleMin) : 15,
+    pinHash: typeof s.pinHash === 'string' && /^[0-9a-f]{64}$/.test(s.pinHash) ? s.pinHash : '',
+    pinSalt: typeof s.pinSalt === 'string' && /^[0-9a-f]{32}$/.test(s.pinSalt) ? s.pinSalt : '',
+    pinFails: Math.round(clamp(s.pinFails, 0, 1000, 0)),
+    pinWaitUntil: Math.round(clamp(s.pinWaitUntil, 0, 8.64e15, 0)),
+    slideInterval: Math.round(clamp(s.slideInterval, 2, 60, 6)),
+    slideShuffle: s.slideShuffle === true,
+    slideLoop: s.slideLoop !== false,
     zoomDelay: [0, 400, 800].includes(Number(s.zoomDelay)) ? Number(s.zoomDelay) : 400,
     follows: normalizeFollows(s.follows),
     shortcuts: normalizeShortcuts(s.shortcuts),
@@ -529,13 +548,14 @@ function get() { return current || load(); }
  * @returns {SettingsPatch}
  */
 function clean(patch) {
+  // The PIN's hash and tries change only through main/lock.js.
   /** @type {Record<string, any>} */
   const base = defaults();
   /** @type {Record<string, any>} */
   const out = {};
   for (const [k, v] of Object.entries(patch || {})) {
     // Follows and Reader progress change only through their own calls.
-    if (!Object.hasOwn(base, k) || v === undefined || k === 'follows' || k === 'readerProgress') continue;
+    if (!Object.hasOwn(base, k) || v === undefined || k === 'follows' || k === 'readerProgress' || LOCK_KEYS.has(k)) continue;
     if (k === 'shortcuts') { out.shortcuts = normalizeShortcuts(v); continue; }
     if (k === 'presets') { out.presets = normalizePresets(v); continue; }
     if (k === 'searchHistory') { out.searchHistory = normalizeHistory(v); continue; }
@@ -554,6 +574,9 @@ function clean(patch) {
     } else if (typeof want === 'number') {
       const n = Number(v);
       if (Number.isFinite(n)) out[k] = n;
+    } else if ((k === 'sevenZipPath' || k === 'jxlDir') && typeof v === 'string') {
+      // Programs the app runs: only from a folder on this computer (or blank: find them).
+      if (!v.trim() || isLocalPath(v.trim())) out[k] = v.trim();
     } else if (typeof v === typeof want) out[k] = typeof v === 'string' && (k === 'username' || k === 'apiKey') ? v.trim() : v;
   }
   if (out.username !== undefined && !validUsername(out.username)) throw new Error('The username can only use letters, numbers and symbols: no spaces, colons or accented letters.');
@@ -572,6 +595,7 @@ function forUi(s = get()) {
   delete rest.apiKey;
   delete rest.follows;
   delete rest.readerProgress;
+  for (const k of LOCK_KEYS) delete /** @type {Record<string, unknown>} */ (rest)[k];
   return { .../** @type {Omit<Settings, 'apiKey' | 'follows' | 'readerProgress'>} */ (rest), apiKey: '', hasApiKey: !!s.apiKey };
 }
 
@@ -604,6 +628,20 @@ function update(rawPatch) {
   return next;
 }
 
+/** Settings only main/lock.js may change. */
+const LOCK_KEYS = new Set(['pinHash', 'pinSalt', 'pinFails', 'pinWaitUntil']);
+
+/**
+ * The PIN lock's own state, written straight away.
+ * @param {{ pinHash?: string, pinSalt?: string, pinFails?: number, pinWaitUntil?: number }} patch
+ */
+function setLockState(patch) {
+  const next = normalize({ ...get(), ...patch });
+  current = next;
+  if (pendingSaveTimer) { clearTimeout(pendingSaveTimer); pendingSaveTimer = null; }
+  save(next);
+}
+
 /**
  * A backup being restored. patch is already through clean(). Replace starts from the
  * defaults (keeping the username and key unless the backup has them); Merge starts from
@@ -633,4 +671,4 @@ function restore(patch, { replace, follows, readerProgress: progress }) {
   return next;
 }
 
-module.exports = { restore, clean, normalizeFollows, normalizeHistory, normalizeReaderProgress, load, get, update, forUi, keyStorage, CATEGORIES, defaults, normalizeFollow, setFollows, flush, stripOrder, MAX_FOLLOWS, setReaderProgress, readerProgress, setSearchHistory, MAX_PRESETS, normalizePresets, normalizeSearchState };
+module.exports = { LOCK_KEYS, setLockState, restore, clean, normalizeFollows, normalizeHistory, normalizeReaderProgress, load, get, update, forUi, keyStorage, CATEGORIES, defaults, normalizeFollow, setFollows, flush, stripOrder, MAX_FOLLOWS, setReaderProgress, readerProgress, setSearchHistory, MAX_PRESETS, normalizePresets, normalizeSearchState };

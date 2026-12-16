@@ -68,7 +68,8 @@ interface E6Bridge {
     save(opts: { includeKey?: boolean, includeViewed?: boolean }): Promise<string | null>;
     /** Asks for a backup file and reads it; what's in it, or null if cancelled. */
     open(): Promise<BackupSummary | null>;
-    restore(token: string, opts: { mode: 'merge' | 'replace', keepFolders?: string[], folders?: Record<string, string> }): Promise<{ undo: string }>;
+    /** folders: category -> 'backup' or a folder chosen here; others keep this computer's. */
+    restore(token: string, opts: BackupRestoreOptions): Promise<{ undo: string }>;
     undo(): Promise<void>;
     status(): Promise<{ canUndo: boolean, folder: string, lastAuto: string }>;
     openFolder(): Promise<void>;
@@ -167,3 +168,5 @@ interface E6Bridge {
   };
   onApiStatus: Subscribe<ApiStatus>;
 }
+
+interface BackupRestoreOptions { mode: 'merge' | 'replace'; folders?: Record<string, string>; keepAccount?: boolean }

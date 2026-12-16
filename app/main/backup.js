@@ -20,7 +20,10 @@ const settings = require('./settings');
 const record = require('./record');
 const viewed = require('./viewed');
 const follows = require('./follows');
-const { writeJsonAtomic } = require('./util');
+const { writeJsonAtomic, isLocalPath } = require('./util');
+
+/** Never in a backup and never restored: programs the app runs, and the PIN lock. */
+const MACHINE_KEYS = ['sevenZipPath', 'jxlDir', ...settings.LOCK_KEYS];
 
 const APP_NAME = 'F-e6-tch';
 const FORMAT = 1;
@@ -38,7 +41,7 @@ function build({ includeKey = false, includeViewed = false } = {}) {
   const s = settings.get();
   /** @type {Record<string, unknown>} */
   const st = { ...s };
-  for (const k of ['follows', 'readerProgress', 'presets', 'searchHistory', 'firstRun', 'keyReentry', 'apiKey']) delete st[k];
+  for (const k of ['follows', 'readerProgress', 'presets', 'searchHistory', 'firstRun', 'keyReentry', 'apiKey', ...MACHINE_KEYS]) delete st[k];
   if (includeKey && s.apiKey) st.apiKey = s.apiKey;
   return {
     app: APP_NAME,
@@ -76,8 +79,8 @@ async function writeInternal(kind, opts) {
 
 /** Saves a backup where the user chose. @param {string} file @param {{ includeKey?: boolean, includeViewed?: boolean }} opts */
 async function saveTo(file, opts) {
-  await writeJsonAtomic(file, build(opts));
-  if (opts.includeKey && process.platform !== 'win32') await fsp.chmod(file, 0o600).catch(() => { /* best effort */ });
+  // With the key: owner-only from the first byte (Linux and macOS; Windows ignores the mode).
+  await writeJsonAtomic(file, build(opts), true, opts.includeKey ? 0o600 : undefined);
   return file;
 }
 
@@ -88,7 +91,8 @@ const pending = new Map();
 
 /**
  * @typedef {object} Plan
- * @property {SettingsPatch} settings
+ * @property {SettingsPatch} settings  without the save folders, which go through the folder step
+ * @property {Record<string, string>} folders  the backup's save folders
  * @property {Follow[]} follows
  * @property {SearchPreset[]} presets
  * @property {SearchHistoryEntry[]} history
@@ -110,15 +114,20 @@ function toPlan(raw) {
   if (!b || b.app !== APP_NAME) throw new Error('That file isn\'t a backup from this app.');
   if (b.format !== FORMAT) throw new Error(`That backup is in a format this version doesn't know (${String(b.format)}). Update the app and try again.`);
   const st = { ...(obj(b.settings) || {}) };
+  for (const k of MACHINE_KEYS) delete st[k];
   // The username and key go together: a backup without the key keeps yours.
   if (typeof st.apiKey !== 'string' || !st.apiKey) { delete st.apiKey; delete st.username; }
   /** @type {SettingsPatch} */
   let patch;
+  // clean() refuses a bad username or key outright: then the rest is used without them.
   try { patch = settings.clean(st); } catch { delete st.apiKey; delete st.username; patch = settings.clean(st); }
   delete patch.presets; delete patch.searchHistory;
+  const folders = /** @type {Record<string, string>} */ ({ ...(patch.saveRoots || {}) });
+  delete patch.saveRoots;
   const removedRaw = obj(b.record)?.removed;
   return {
     settings: patch,
+    folders,
     follows: settings.normalizeFollows(b.follows),
     presets: settings.normalizePresets(b.presets),
     history: settings.normalizeHistory(b.history),
@@ -146,21 +155,28 @@ async function open(file) {
   for (const [k, v] of pending) if (Date.now() - v.at > 30 * 60e3) pending.delete(k);
   const token = crypto.randomBytes(12).toString('hex');
   pending.set(token, { plan, at: Date.now() });
-  // Folders in the backup that aren't on this computer.
-  /** @type {{ category: string, path: string, current: string }[]} */
-  const missing = [];
+  // The backup's save folders that differ from these. Network and device paths are never
+  // looked at (Windows would send the user's sign-in to that server).
+  /** @type {BackupSummary['folders']} */
+  const folders = [];
   const here = settings.get().saveRoots;
-  for (const [category, p] of Object.entries(plan.settings.saveRoots || {})) {
-    const ok = await fsp.stat(p).then((x) => x.isDirectory(), () => false);
-    if (!ok) missing.push({ category, path: p, current: here[category] || '' });
+  for (const [category, p] of Object.entries(plan.folders)) {
+    const current = here[category] || '';
+    if (p === current) continue;
+    const state = !isLocalPath(p) ? 'network' : (await fsp.stat(p).then((x) => x.isDirectory(), () => false)) ? 'ok' : 'missing';
+    folders.push({ category, path: p, current, state });
   }
   const s = obj(raw) || {};
+  const cur = settings.get();
   return {
     token,
     file: path.basename(file),
     createdAt: typeof s.createdAt === 'string' ? s.createdAt.slice(0, 40) : '',
     version: typeof s.version === 'string' ? s.version.slice(0, 20) : '',
     includesKey: typeof plan.settings.apiKey === 'string' && !!plan.settings.apiKey,
+    /** The account the backup's key is for, when it isn't the one signed in now. */
+    otherAccount: typeof plan.settings.apiKey === 'string' && plan.settings.apiKey && (plan.settings.username || '') !== cur.username ? { from: cur.username, to: plan.settings.username || '' } : null,
+    autoSaveFollows: plan.follows.filter((f) => f.autoSave).length,
     counts: {
       settings: Object.keys(plan.settings).length,
       follows: plan.follows.length,
@@ -170,7 +186,7 @@ async function open(file) {
       viewed: plan.viewed ? Object.keys(plan.viewed).length : null,
       removed: plan.removed ? Object.keys(plan.removed).length : null,
     },
-    missing,
+    folders,
   };
 }
 
@@ -180,16 +196,45 @@ async function open(file) {
 /** @type {{ file: string, username: string, apiKey: string, keyChanged: boolean } | null} */
 let lastRestore = null;
 
+/** @param {unknown} a @param {unknown} b */
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
 /**
- * Applies a plan. Merge: settings in the backup replace yours one by one; follows, saved
- * searches, Reader progress, viewed and removed posts are added to yours. Replace: yours
- * are set to the backup's (your username and key stay unless the backup has them).
+ * Merge keeps your own settings: the backup's value is used only where yours is still the
+ * default (each part of a grouped setting on its own). The sign-in comes from a backup with a key.
+ * @param {SettingsPatch} patch @param {Settings} prev
+ * @returns {SettingsPatch}
+ */
+function mergeSettings(patch, prev) {
+  /** @type {Record<string, any>} */
+  const def = settings.defaults();
+  /** @type {Record<string, any>} */
+  const out = {};
+  for (const [k, v] of Object.entries(patch)) {
+    if (k === 'username' || k === 'apiKey') { out[k] = v; continue; }
+    const mine = /** @type {Record<string, any>} */ (prev)[k];
+    if (v && typeof v === 'object' && !Array.isArray(v) && mine && typeof mine === 'object') {
+      /** @type {Record<string, unknown>} */
+      const sub = {};
+      for (const [k2, v2] of Object.entries(v)) if (same(mine[k2], def[k]?.[k2])) sub[k2] = v2;
+      if (Object.keys(sub).length) out[k] = sub;
+    } else if (same(mine, def[k])) out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * Applies a plan. Merge: the backup's settings fill in only what you haven't changed;
+ * follows, saved searches, Reader progress, viewed and removed posts are added to yours.
+ * Replace: everything is set to the backup's (your username and key stay unless the backup
+ * has them). Save folders come from the folder step.
  * @param {Plan} plan
  * @param {boolean} replace
+ * @param {Record<string, string>} roots  save folders to set
  */
-function apply(plan, replace) {
+function apply(plan, replace, roots) {
   const prev = settings.get();
-  const patch = { ...plan.settings };
+  const patch = { ...(replace ? plan.settings : mergeSettings(plan.settings, prev)), saveRoots: roots };
   /** @type {Follow[]} */
   let fl = plan.follows;
   /** @type {ReaderProgress[]} */
@@ -212,23 +257,28 @@ function apply(plan, replace) {
 
 /**
  * @param {string} token
- * @param {{ mode?: string, keepFolders?: unknown, folders?: unknown }} opts
- *   keepFolders: categories whose folder stays as it is here; folders: category -> a new path
+ * @param {{ mode?: unknown, folders?: unknown, keepAccount?: unknown }} opts
+ *   folders: category -> 'backup' (use the backup's folder, if it's on this computer) or a
+ *   folder the user chose here; any other category keeps this computer's folder.
+ *   keepAccount: stay signed in as now even though the backup has a key.
  */
 async function restore(token, opts) {
   const p = pending.get(String(token));
   if (!p) throw new Error('That backup was read too long ago. Choose it again.');
   const replace = opts?.mode === 'replace';
-  const plan = { ...p.plan, settings: { ...p.plan.settings, saveRoots: { ...(p.plan.settings.saveRoots || {}) } } };
-  const roots = /** @type {Record<string, string>} */ (plan.settings.saveRoots);
-  for (const c of Array.isArray(opts?.keepFolders) ? opts.keepFolders : []) delete roots[String(c)];
-  const chosen = obj(opts?.folders) || {};
-  for (const [c, v] of Object.entries(chosen)) if (settings.CATEGORIES.includes(c) && typeof v === 'string' && path.isAbsolute(v)) roots[c] = v;
-  // Replace with a folder kept: keep yours, not the default.
-  if (replace) for (const c of Array.isArray(opts?.keepFolders) ? opts.keepFolders : []) { const cur = settings.get().saveRoots[String(c)]; if (cur) roots[String(c)] = cur; }
+  const plan = { ...p.plan, settings: { ...p.plan.settings } };
+  if (opts?.keepAccount === true) { delete plan.settings.username; delete plan.settings.apiKey; }
   const prev = settings.get();
+  /** @type {Record<string, string>} */
+  const roots = { ...prev.saveRoots };
+  for (const [c, v] of Object.entries(obj(opts?.folders) || {})) {
+    if (!settings.CATEGORIES.includes(c) || typeof v !== 'string') continue;
+    const want = v === 'backup' ? p.plan.folders[c] : v;
+    // Only folders on this computer; never a network path from a backup.
+    if (want && isLocalPath(want)) roots[c] = want;
+  }
   const before = await writeInternal('before-restore', { includeViewed: true });
-  apply(plan, replace);
+  apply(plan, replace, roots);
   pending.delete(String(token));
   const now = settings.get();
   lastRestore = { file: before, username: prev.username, apiKey: prev.apiKey, keyChanged: now.apiKey !== prev.apiKey || now.username !== prev.username };
@@ -243,7 +293,7 @@ async function undo() {
   const raw = JSON.parse(await fsp.readFile(file, 'utf8'));
   const plan = toPlan(raw);
   if (keyChanged) { plan.settings.username = username; plan.settings.apiKey = apiKey; }
-  apply(plan, true);
+  apply(plan, true, plan.folders);
   lastRestore = null;
 }
 
@@ -256,7 +306,8 @@ async function status() {
 
 // ---------- weekly ----------
 
-let weeklyTimer = /** @type {ReturnType<typeof setInterval> | null} */ (null);
+/** @type {ReturnType<typeof setInterval> | null} */
+let weeklyTimer = null;
 
 /** Writes the weekly backup if it's on and the last one is a week old. */
 async function weekly() {

@@ -393,16 +393,16 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 
 **Settings → Backup → Back up…** saves one file (`F-e6-tch-backup-<date>.json`, in Documents unless you choose elsewhere) with your settings, follows, saved searches, search history, where you are in each pool, and the list of posts you removed. Tick **Include the posts I've viewed** to add that list. Your saved posts aren't in it; they're in your folders.
 
-The API key is left out unless you tick **Include my API key**. Anyone with a file that has the key can use your e621 account, so keep such a file private.
+The API key is left out unless you tick **Include my API key**. It's then stored in the file as plain text, and anyone with the file can use your e621 account, so keep such a file private.
 
 **Restore…** reads a backup and shows what's in it first. Then choose:
 
-- **Merge** (the default): the backup's settings replace yours, and its follows, saved searches, history, reading places, viewed and removed posts are added to yours;
-- **Replace**: everything becomes as it is in the backup.
+- **Merge** (the default): the backup's follows, saved searches, history, reading places, viewed and removed posts are added to yours. Settings you've changed stay as they are; the backup fills in the ones you haven't;
+- **Replace everything**: everything becomes as it is in the backup, and anything not in it is removed.
 
-A backup without the API key keeps your username and key as they are. Folders in the backup that don't exist on this computer are listed: keep yours, or **Choose…** another. Before restoring, the app backs up what's here now (in the backups folder), and **Undo last restore** puts it back during the same session.
+A backup without the API key keeps your username and key as they are. One with a key for a different account says so, and you can keep the account you're signed in with. Save folders stay as they are on this computer unless you pick the backup's (only offered when that folder exists here) or **Choose…** another; network folders in a backup are never opened or used. The 7-Zip and JPEG XL program locations are never in a backup. Before restoring, the app backs up what's here now (in the backups folder), and **Undo last restore** puts it back until you close the app.
 
-Tick **Back up once a week on its own** for automatic backups in the backups folder (**Open backups folder**). The last 5 are kept, and they never include the API key.
+Tick **Back up automatically every week** for automatic backups in the backups folder (**Open backups folder**). The last 5 are kept, and they never include the API key.
 
 ## How the app treats e621's servers
 

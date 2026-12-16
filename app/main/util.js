@@ -129,16 +129,29 @@ async function readJson(file, fallback) {
 }
 
 /**
+ * A path on this computer: absolute, and not a network (\\server\share, //server) or device
+ * (\\?\, \\.\) path. Programs the app runs must come from such a path, and the app never
+ * touches a network path it was handed (Windows would send the user's credentials).
+ * @param {unknown} p
+ */
+function isLocalPath(p) {
+  if (typeof p !== 'string' || !p || [...p].some((c) => c.charCodeAt(0) < 32)) return false;
+  if (/^[\\/]{2}/.test(p)) return false;
+  return path.isAbsolute(p);
+}
+
+/**
  * Writes JSON through a temp file and a rename, so a crash mid-write can't truncate it.
  * @param {string} file
  * @param {unknown} value
  * @param {boolean} [pretty]
+ * @param {number} [mode]  file permissions from the start (the temp file too), e.g. 0o600
  */
-async function writeJsonAtomic(file, value, pretty = true) {
+async function writeJsonAtomic(file, value, pretty = true, mode) {
   // Unique temp name so overlapping writers never share (and clobber) one temp file.
   const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   try {
-    await fsp.writeFile(tmp, JSON.stringify(value, null, pretty ? 2 : 0), 'utf8');
+    await fsp.writeFile(tmp, JSON.stringify(value, null, pretty ? 2 : 0), mode === undefined ? 'utf8' : { encoding: 'utf8', mode });
     await fsp.rename(tmp, file);
   } catch (e) {
     await fsp.unlink(tmp).catch(() => { /* never written */ });
@@ -324,5 +337,5 @@ function jsonStore(serialize, delayMs) {
 module.exports = {
   RETRYABLE_STATUS, HttpError, isRetryable, sleep, withRetry, errorMessage,
   parseMediaName, safeName, md5File, readJson, writeJsonAtomic, exists,
-  mimeOf, isVideoExt, Semaphore, withLock, folderLockKey, readJsonFile, jsonStore,
+  mimeOf, isVideoExt, Semaphore, withLock, folderLockKey, readJsonFile, jsonStore, isLocalPath,
 };

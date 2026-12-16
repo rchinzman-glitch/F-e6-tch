@@ -16,7 +16,7 @@ const Backup = (() => {
   function save() {
     const key = /** @type {HTMLInputElement} */ (h('input', { type: 'checkbox' }));
     const vw = /** @type {HTMLInputElement} */ (h('input', { type: 'checkbox', checked: S.settings.backupViewed }));
-    const warn = h('div', { class: 'note warn-red hidden' }, 'Anyone with this file can use your e621 account (favorite, vote, comment as you). Keep it somewhere private, and don\'t share it.');
+    const warn = h('div', { class: 'note warn-red hidden' }, 'The key is stored in the file as plain text. Anyone with this file can use your e621 account (favorite, vote, comment as you). Keep it somewhere private, and don\'t share it.');
     key.addEventListener('change', () => warn.classList.toggle('hidden', !key.checked));
     const go = h('button', { class: 'accent' }, 'Save backup…');
     go.onclick = async () => {
@@ -25,12 +25,14 @@ const Backup = (() => {
         const f = await e6.backup.save({ includeKey: key.checked, includeViewed: vw.checked });
         if (!f) { go.disabled = false; return; }
         Dialogs.close();
-        toast(`Backup saved: ${f}`, 'ok', 7000);
+        const show = h('button', { class: 'toast-btn' }, 'Show in folder');
+        show.onclick = () => e6.shell.openPath(f.replace(/[\\/][^\\/]*$/, '')).catch((e) => toast(errText(e), 'err'));
+        toast(h('span', {}, `Backup saved: ${f.split(/[\\/]/).pop()} `, show), 'ok', 9000);
       } catch (e) { go.disabled = false; toast(`Couldn't save the backup: ${errText(e)}`, 'err', 8000); }
     };
     Dialogs.show('Back up', [
       h('div', { class: 'note' }, 'Saves your settings, follows, saved searches, search history, where you are in each pool, and the list of posts you removed. Your saved posts aren\'t in it: they\'re in your folders.'),
-      h('label', { class: 'row' }, vw, ' Include the posts I\'ve viewed'),
+      h('label', { class: 'row' }, vw, ' Include the posts I\'ve viewed (up to 100,000, so the file can get a few MB larger)'),
       h('label', { class: 'row' }, key, ' Include my API key'),
       warn,
     ], [h('button', { onclick: () => Dialogs.close() }, 'Cancel'), go]);
@@ -45,50 +47,68 @@ const Backup = (() => {
     const when = sum.createdAt ? new Date(sum.createdAt).toLocaleString() : 'unknown date';
     const merge = /** @type {HTMLInputElement} */ (h('input', { type: 'radio', name: 'rmode', checked: true }));
     const repl = /** @type {HTMLInputElement} */ (h('input', { type: 'radio', name: 'rmode' }));
-    /** @type {Map<string, { keep: HTMLInputElement, chosen: string }>} */
-    const fixes = new Map();
-    const folderRows = sum.missing.map((m) => {
-      const keep = /** @type {HTMLInputElement} */ (h('input', { type: 'checkbox', checked: true }));
-      const fix = { keep, chosen: '' };
-      fixes.set(m.category, fix);
-      const shown = h('span', { class: 'small' }, `keep ${m.current || 'the default'}`);
+    const replNote = h('div', { class: 'note warn-red hidden' }, 'Your settings, follows, saved searches and lists become exactly the backup\'s: anything not in the backup is removed. You can undo this until you close the app.');
+    // Save folders: this computer's are kept unless you choose otherwise.
+    /** @type {Map<string, string>} */
+    const folderChoice = new Map();
+    const folderRows = sum.folders.map((f) => {
+      const name = `fold-${f.category}`;
+      const keep = /** @type {HTMLInputElement} */ (h('input', { type: 'radio', name, checked: true }));
+      const theirs = /** @type {HTMLInputElement} */ (h('input', { type: 'radio', name, disabled: f.state !== 'ok' }));
+      const mine = /** @type {HTMLInputElement} */ (h('input', { type: 'radio', name, disabled: true }));
+      const mineLabel = h('span', {}, ' a folder I choose');
       const pick = h('button', { class: 'mini' }, 'Choose…');
       pick.onclick = async () => {
-        const f = await e6.shell.pickFolder(m.current || '');
-        if (!f) return;
-        fix.chosen = f; keep.checked = false; shown.textContent = `use ${f}`;
+        const got = await e6.shell.pickFolder(f.current || '');
+        if (!got) return;
+        mine.disabled = false; mine.checked = true; mineLabel.textContent = ` ${got}`;
+        folderChoice.set(f.category, got);
       };
-      keep.addEventListener('change', () => { if (keep.checked) { fix.chosen = ''; shown.textContent = `keep ${m.current || 'the default'}`; } else if (!fix.chosen) shown.textContent = `use ${m.path} (not found here)`; });
-      return h('div', { class: 'row' }, h('label', {}, keep, ` ${m.category}: `), h('code', {}, m.path), ' ', shown, ' ', pick);
+      keep.onchange = () => folderChoice.delete(f.category);
+      theirs.onchange = () => folderChoice.set(f.category, 'backup');
+      mine.onchange = () => { const t = mineLabel.textContent.trim(); if (t) folderChoice.set(f.category, t); };
+      const why = f.state === 'network' ? 'a network folder (not checked)' : f.state === 'missing' ? 'which isn\'t on this computer' : 'which is on this computer too';
+      return h('div', { class: 'fold-row' },
+        h('div', {}, h('b', {}, `${f.category}: `), 'the backup uses ', h('code', {}, f.path), `, ${why}.`),
+        h('label', { class: 'row' }, keep, ` Keep using ${f.current || 'the default folder'}`),
+        f.state === 'ok' ? h('label', { class: 'row' }, theirs, ` Use ${f.path}`) : null,
+        h('div', { class: 'row' }, h('label', {}, mine, mineLabel), pick));
     });
+    const keepAcct = /** @type {HTMLInputElement} */ (h('input', { type: 'checkbox' }));
     const line = (/** @type {string} */ what, /** @type {number | null} */ n) => (n === null ? null : h('li', {}, `${what}: ${fmtNum(n)}`));
     const go = h('button', { class: 'accent' }, 'Restore');
+    const paintMode = () => {
+      replNote.classList.toggle('hidden', !repl.checked);
+      go.textContent = repl.checked ? 'Replace everything' : 'Restore';
+      go.classList.toggle('danger', repl.checked);
+      go.classList.toggle('accent', !repl.checked);
+    };
+    merge.onchange = paintMode; repl.onchange = paintMode;
     go.onclick = async () => {
       go.disabled = true;
-      /** @type {string[]} */
-      const keepFolders = [];
-      /** @type {Record<string, string>} */
-      const folders = {};
-      for (const [cat, f] of fixes) { if (f.chosen) folders[cat] = f.chosen; else if (f.keep.checked) keepFolders.push(cat); }
       try {
-        await e6.backup.restore(sum.token, { mode: repl.checked ? 'replace' : 'merge', keepFolders, folders });
+        await e6.backup.restore(sum.token, { mode: repl.checked ? 'replace' : 'merge', folders: Object.fromEntries(folderChoice), keepAccount: keepAcct.checked });
       } catch (e) { go.disabled = false; toast(`Couldn't restore: ${errText(e)}`, 'err', 9000); return; }
       Dialogs.close();
       await refreshAll();
       const undo = h('button', { class: 'toast-btn' }, 'Undo');
       undo.onclick = async () => { undo.disabled = true; await undoLast(); };
-      toast(h('span', {}, 'Backup restored. What was here before was backed up first. ', undo), 'ok', 15000);
+      toast(h('span', {}, 'Backup restored. You can undo this until you close the app. ', undo), 'ok', 15000);
     };
     Dialogs.show('Restore a backup', [
       h('div', { class: 'note' }, `${sum.file}, made ${when}${sum.version ? ` by version ${sum.version}` : ''}. It has:`),
       h('ul', { class: 'small' },
         line('settings', c.settings), line('follows', c.follows), line('saved searches', c.presets), line('searches in history', c.history),
         line('pools with a reading place', c.readerProgress), line('viewed posts', c.viewed), line('removed posts', c.removed),
-        sum.includesKey ? h('li', {}, 'your username and API key') : h('li', {}, 'no API key: yours stays as it is')),
-      h('label', { class: 'row' }, merge, ' Merge: settings from the backup, and its follows, searches and lists added to yours'),
+        sum.includesKey ? h('li', {}, 'a username and API key') : h('li', {}, 'no API key: yours stays as it is')),
+      sum.autoSaveFollows ? h('div', { class: 'note' }, `${sum.autoSaveFollows} of its follows save new posts on their own (into your save folders).`) : null,
+      sum.otherAccount ? h('div', { class: 'note warn' }, `This switches the e621 account from ${sum.otherAccount.from || 'none'} to ${sum.otherAccount.to || 'none'}. `,
+        h('label', {}, keepAcct, ' Keep the account I\'m signed in with')) : null,
+      h('label', { class: 'row' }, merge, ' Merge: add the backup\'s follows, searches and lists to yours. Settings you\'ve changed stay; the backup fills in the rest.'),
       h('label', { class: 'row' }, repl, ' Replace: make everything the way it is in the backup'),
-      sum.missing.length ? h('fieldset', {}, h('legend', {}, 'Folders not on this computer'), ...folderRows) : null,
-      h('div', { class: 'note' }, 'Before restoring, the app backs up what\'s here now, so you can undo it.'),
+      replNote,
+      sum.folders.length ? h('fieldset', {}, h('legend', {}, 'Save folders'), ...folderRows) : null,
+      h('div', { class: 'note' }, 'Before restoring, the app backs up what\'s here now, so you can undo it until you close the app.'),
     ], [h('button', { onclick: () => Dialogs.close() }, 'Cancel'), go], { wide: true });
   }
 
@@ -101,16 +121,26 @@ const Backup = (() => {
   /** The Settings part. @param {UiSettings} s */
   function settingsPart(s) {
     const weekly = /** @type {HTMLInputElement} */ (h('input', { type: 'checkbox', checked: s.autoBackup }));
-    const undoBtn = /** @type {HTMLButtonElement} */ (h('button', { disabled: true, onclick: () => { Dialogs.close(); undoLast(); } }, 'Undo last restore'));
+    const undoBtn = /** @type {HTMLButtonElement} */ (h('button', { disabled: true, title: 'Puts back what you had before the last restore. Only until you close the app.' }, 'Undo last restore'));
+    undoBtn.onclick = async () => {
+      if (!await Dialogs.confirm('Undo the last restore?', 'Settings closes, and changes you haven\'t saved in it are lost.', 'Undo restore')) return;
+      undoLast();
+    };
     const last = h('span', { class: 'small' });
-    e6.backup.status().then((st) => { undoBtn.disabled = !st.canUndo; last.textContent = st.lastAuto ? `last: ${st.lastAuto.replace(/^auto-|\.json$/g, '').slice(0, 10)}` : ''; }).catch(() => { /* buttons stay as they are */ });
+    e6.backup.status().then((st) => {
+      undoBtn.disabled = !st.canUndo;
+      const d = st.lastAuto.match(/^auto-(\d{4})-(\d\d)-(\d\d)/);
+      last.textContent = d ? `Last weekly backup: ${new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3])).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : s.autoBackup ? 'No weekly backup yet' : '';
+    }).catch(() => { /* buttons stay as they are */ });
     const el = h('div', {},
+      h('div', { class: 'note' }, 'Backup and restore happen right away. They don\'t need Save.'),
       h('div', { class: 'row' },
         h('button', { onclick: save }, 'Back up…'),
         h('button', { onclick: restore }, 'Restore…'),
         undoBtn,
         h('button', { onclick: () => e6.backup.openFolder().catch((e) => toast(errText(e), 'err')) }, 'Open backups folder')),
-      h('label', { class: 'row' }, weekly, ' Back up once a week on its own (keeps the last 5, never with the API key) ', last));
+      h('label', { class: 'row' }, weekly, ' Back up automatically every week (keeps the last 5, never includes your API key)'),
+      h('div', { class: 'row' }, last));
     return { el, value: () => ({ autoBackup: weekly.checked }) };
   }
 
