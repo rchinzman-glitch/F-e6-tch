@@ -489,3 +489,37 @@ interface BackupSummary {
   /** The backup's save folders that differ from this computer's: ok (exists here), missing, or network (not checked). */
   folders: { category: string, path: string, current: string, state: 'ok' | 'missing' | 'network' }[];
 }
+
+/** One problem Check and repair found. */
+interface CheckIssue {
+  kind: 'missing' | 'corrupt' | 'unlisted' | 'posts-missing' | 'posts-bad' | 'archive-missing' | 'archive-bad' | 'archive-unlisted' | 'archive-unchecked';
+  /** Category/target. */
+  folder: string;
+  folderPath: string;
+  id?: number;
+  file?: string;
+  archive?: string;
+  message: string;
+}
+
+interface CheckReport {
+  issues: CheckIssue[];
+  /** Issues past the first 20000, not sent. */
+  more: number;
+  folders: number;
+  files: number;
+  archives: number;
+  posts: number;
+  bytes: number;
+  deep: boolean;
+  stopped?: string;
+  at: number;
+}
+
+interface RepairResult {
+  fixed: number;
+  failed: Array<{ id: number, folder: string, message: string }>;
+  /** Posts e621 has deleted. */
+  deleted: number[];
+  stopped?: string;
+}

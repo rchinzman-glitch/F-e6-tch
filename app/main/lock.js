@@ -57,6 +57,32 @@ function set(on) {
 /** Locks now (no PIN: the screen is covered, and a click opens it). */
 function lock() { set(true); return status(); }
 
+/** One PIN check at a time, so parallel tries can't skip the waits. @type {Promise<unknown>} */
+let checking = Promise.resolve();
+
+/**
+ * Checks a PIN against the wait and the counter: every try is counted (and saved) before
+ * the hash runs, and taken back only when it was right.
+ * @param {unknown} pin
+ * @returns {Promise<{ ok: boolean, waitMs: number, left: number | null }>}
+ */
+function tryPin(pin) {
+  const run = checking.then(async () => {
+    const now = Date.now();
+    if (waitUntil > now) return { ok: false, waitMs: waitUntil - now, left: 0 };
+    fails++;
+    if (fails > FREE_TRIES) waitUntil = now + WAITS_MS[Math.min(fails - FREE_TRIES - 1, WAITS_MS.length - 1)];
+    persistTries();
+    if (await matches(pin)) {
+      fails = 0; waitUntil = 0; persistTries();
+      return { ok: true, waitMs: 0, left: null };
+    }
+    return { ok: false, waitMs: Math.max(0, waitUntil - Date.now()), left: Math.max(0, FREE_TRIES + 1 - fails) };
+  });
+  checking = run.catch(() => { /* the next try goes ahead */ });
+  return run;
+}
+
 /**
  * @param {unknown} pin
  * @returns {Promise<{ ok: boolean, waitMs: number, left: number | null }>}
@@ -64,25 +90,22 @@ function lock() { set(true); return status(); }
 async function unlock(pin) {
   if (!locked) return { ok: true, waitMs: 0, left: null };
   if (!hasPin()) { set(false); return { ok: true, waitMs: 0, left: null }; }
-  const now = Date.now();
-  if (waitUntil > now) return { ok: false, waitMs: waitUntil - now, left: 0 };
-  if (await matches(pin)) {
-    fails = 0; waitUntil = 0; persistTries();
-    set(false);
-    return { ok: true, waitMs: 0, left: null };
-  }
-  fails++;
-  if (fails > FREE_TRIES) waitUntil = Date.now() + WAITS_MS[Math.min(fails - FREE_TRIES - 1, WAITS_MS.length - 1)];
-  persistTries();
-  return { ok: false, waitMs: Math.max(0, waitUntil - Date.now()), left: Math.max(0, FREE_TRIES + 1 - fails) };
+  const r = await tryPin(pin);
+  if (r.ok) set(false);
+  return r;
 }
 
 /**
- * Sets or changes the PIN. Changing or removing one needs the current PIN.
+ * Sets or changes the PIN. Changing or removing one needs the current PIN, checked with the
+ * same counter and waits as unlocking. Never while locked.
  * @param {unknown} current @param {unknown} next  '' removes it
  */
 async function setPin(current, next) {
-  if (hasPin() && !(await matches(current))) throw new Error('The current PIN isn\'t right.');
+  if (locked) throw new Error('The app is locked');
+  if (hasPin()) {
+    const r = await tryPin(current);
+    if (!r.ok) throw new Error(r.waitMs ? `Too many wrong PINs: wait ${Math.ceil(r.waitMs / 1000)} s.` : 'The current PIN isn\'t right.');
+  }
   if (next === '') { settings.setLockState({ pinHash: '', pinSalt: '', pinFails: 0, pinWaitUntil: 0 }); fails = 0; waitUntil = 0; return status(); }
   if (typeof next !== 'string' || !PIN_RE.test(next)) throw new Error('A PIN is 4 to 8 digits.');
   const salt = crypto.randomBytes(16).toString('hex');

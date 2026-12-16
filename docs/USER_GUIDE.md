@@ -124,11 +124,11 @@ These change your e621 account straight away, as they would on the site: the fav
 
 ### Slideshow
 
-**▶ Slideshow** above the grid (or **P**) shows the selected posts full-window, or every post shown when nothing is selected. **▶** in the viewer starts from that post. Blacklisted posts and Flash are skipped.
+**▶ Slideshow** above the grid (or **P**) shows the selected posts full-window when two or more are selected. Otherwise it plays every post shown, starting from the selected one if there is one, and loads the next page of results when it gets to the end. **▶** in the viewer starts from that post. Blacklisted posts and Flash are skipped. **⛶** in the bar makes it full screen.
 
 Pictures stay 6 seconds by default (2 to 60; choose in the slideshow's bar). GIFs stay at least their length when e621 gives it. Videos play to the end, at most a minute. **Shuffle** and **Loop** are in the bar too, and the app remembers all three. Move the mouse to show the bar.
 
-Keys: **Space** pause or play, **← →** previous and next, **S** save this post, **F** favorite it (signed in), **Esc** close. Each post shown counts as viewed. The next picture loads while this one shows, so saved and already-seen posts play offline.
+Keys: **Space** pause or play, **← →** previous and next (going round the ends only with Loop on), **S** save this post, **F** favorite it (signed in), **Esc** close. Each post shown counts as viewed. The next picture loads while this one shows, so saved and already-seen posts play offline.
 
 ### Viewed posts
 
@@ -433,9 +433,9 @@ Tick **Back up automatically every week** for automatic backups in the backups f
 
 **Settings → PIN lock → Set a PIN…** (4 to 8 digits). From then on the app asks for it when it starts, after you've been away (no mouse or keyboard on the computer) for the time you choose (15 minutes by default; 5, 30, 60, or never), and when your computer locks or sleeps. **Ctrl+Shift+L** locks it at once; with no PIN set, it just covers the window until you click **Unlock**.
 
-While locked, pictures and videos are unloaded, the window title is just "F-e6-tch", and the window is left out of screenshots and screen sharing. After 5 wrong PINs you wait 5 seconds, then 30 seconds, then 2 minutes before each try, also after a restart. **Forgot PIN?** removes the PIN (nothing else) and restarts the app.
+While locked, pictures and videos are unloaded, the window title is just "F-e6-tch", and on Windows and macOS the window is left out of screenshots and screen sharing (Linux has no way to ask for that). After 5 wrong PINs you wait 5 seconds, then 30 seconds, then 2 minutes before each try, also after a restart. Changing or removing the PIN needs the current one and counts the same way. **Forgot PIN?** removes the PIN (nothing else) and restarts the app; anyone at your computer can use it.
 
-The lock hides the app from someone at your computer. It doesn't encrypt anything: your saved posts are ordinary files in your folders, and anyone who can open those folders can see them. The PIN is stored only as a salted hash, and it's never in a backup.
+The lock hides the app from someone at your computer. It doesn't encrypt anything: your saved posts are ordinary files in your folders, and anyone who can open those folders can see them. The PIN is kept only as a salted hash in `settings.json`, and it's never in a backup.
 
 ## How the app treats e621's servers
 

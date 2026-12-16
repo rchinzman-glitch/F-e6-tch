@@ -9,7 +9,7 @@
 const SHORTCUTS = [
   { id: 'help', label: 'Show keyboard shortcuts', keys: ['?'], contexts: ['global'] },
   { id: 'lock', label: 'Lock the app now (PIN lock)', keys: ['Ctrl+Shift+L'], contexts: ['global'], inField: true },
-  { id: 'slideshow.start', label: 'Slideshow of the selection, or of every post shown', keys: ['P'], contexts: ['grid', 'viewer'] },
+  { id: 'slideshow.start', label: 'Slideshow of the selected posts (2 or more), or of every post shown from the one in focus', keys: ['P'], contexts: ['grid', 'viewer'] },
   { id: 'save', label: 'Save (the selection, or the post in focus)', keys: ['S'], contexts: ['grid', 'viewer'] },
 
   { id: 'grid.left', label: 'Move left', keys: ['ArrowLeft'], contexts: ['grid'] },

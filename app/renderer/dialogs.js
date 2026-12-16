@@ -30,7 +30,7 @@ const Dialogs = (() => {
   }
   $('#modal').addEventListener('mousedown', (e) => { if (e.target === $('#modal') && !$('#dlg').dataset.busy) close(); });
   // preventDefault: the same Esc mustn't also close the viewer underneath (renderer/keys.js).
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden') && !$('#dlg').dataset.busy) { e.preventDefault(); close(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.body.classList.contains('locked') && !$('#modal').classList.contains('hidden') && !$('#dlg').dataset.busy) { e.preventDefault(); close(); } });
 
   const cancelBtn = (label = 'Cancel') => h('button', { onclick: close }, label);
 
@@ -601,7 +601,7 @@ const Dialogs = (() => {
     /** Back up, Restore and Undo save these settings first, and come back here after. */
     const backupHooks = { saveFirst: async () => true };
     const backupPart = Backup.settingsPart(s, () => backupHooks.saveFirst());
-    const lockPart = PinLock.settingsPart(s);
+    const lockPart = PinLock.settingsPart(s, () => backupHooks.saveFirst());
     const flOn = h('input', { type: 'checkbox', checked: !!s.fluffleEnabled });
     const flNsfw = h('input', { type: 'checkbox', checked: s.fluffleNsfw !== false });
     const rs = { s: h('input', { type: 'checkbox', checked: s.defaultRatings.s }), q: h('input', { type: 'checkbox', checked: s.defaultRatings.q }), e: h('input', { type: 'checkbox', checked: s.defaultRatings.e }) };

@@ -97,6 +97,25 @@ function zipEntriesMd5(zipFile) {
   });
 }
 
+/**
+ * The entry names of a zip (its central directory only; nothing is decompressed).
+ * @param {string} zipFile
+ * @returns {Promise<Set<string>>}
+ */
+function zipNames(zipFile) {
+  return new Promise((resolve, reject) => {
+    yauzl.open(zipFile, { lazyEntries: true }, (err, zf) => {
+      if (err || !zf) return reject(err);
+      /** @type {Set<string>} */
+      const names = new Set();
+      zf.on('error', reject);
+      zf.on('end', () => resolve(names));
+      zf.on('entry', (entry) => { if (!/\/$/.test(entry.fileName)) names.add(entry.fileName); zf.readEntry(); });
+      zf.readEntry();
+    });
+  });
+}
+
 /** @typedef {{ name: string, path: string, size: number, md5: string, crc: string, ext: string }} StoredFile */
 
 /**
@@ -387,4 +406,4 @@ function tools() {
 // rebuilds the original JPEGs from .jxl entries (djxl), checks each against its md5
 // from _archive.json, restores the loose files and removes the archives + sidecar.
 
-module.exports = { plan, compact, extractEntry, tools };
+module.exports = { plan, compact, extractEntry, tools, zipNames, zipEntriesMd5 };

@@ -37,6 +37,8 @@ let win = null;
  * @param {unknown} payload
  */
 function send(channel, payload) {
+  // Locked: the window hears nothing but the lock (it catches up on unlock).
+  if (lock.isLocked() && channel !== 'lock:changed') return;
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
@@ -61,7 +63,7 @@ function createWindow() {
   // The window is a single page: it never navigates. Web links go to the browser.
   win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); openExternal(url); });
   win.webContents.on('will-redirect', (e) => e.preventDefault());
-  if (process.argv.includes('--devtools')) win.webContents.openDevTools({ mode: 'detach' });
+  if (!app.isPackaged && process.argv.includes('--devtools')) win.webContents.openDevTools({ mode: 'detach' });
   // Closing with jobs running: ask first. A save stops between files, so nothing is half-written.
   win.on('close', (e) => {
     const n = jobs.active();
@@ -206,6 +208,7 @@ function registerIpc() {
   handle('search:setHistory', (list) => settings.setSearchHistory(list));
   ipcMain.on('reader:setProgressSync', (e, entry) => {
     e.returnValue = null;
+    if (lock.isLocked()) return;
     if (!trustedSender(e)) return;
     try { settings.setReaderProgress(entry); settings.flush(); } catch { /* best effort on quit */ }
   });
@@ -386,6 +389,7 @@ app.whenReady().then(async () => {
       win.setTitle('F-e6-tch');
     }
     send('lock:changed', lock.status());
+    if (!locked) { send('library:changed', library.count()); send('jobs:changed', jobs.list()); send('follows:changed', null); }
   });
   cache.init();
   media.install();

@@ -732,4 +732,4 @@ async function replace(oldId, newId, file) {
   return { folder: `${loc.category}/${loc.target}`, bytes, others };
 }
 
-module.exports = { count, copiesOf, removePosts, removeCopies, duplicates, betterJob, replace, folderPool, cleanLeftovers, scan, listTargets, lookupId, lookupMd5, savedIds, savePosts, saveJob, libraryPosts, scanFolder };
+module.exports = { download, backupPosts, isBareName, count, copiesOf, removePosts, removeCopies, duplicates, betterJob, replace, folderPool, cleanLeftovers, scan, listTargets, lookupId, lookupMd5, savedIds, savePosts, saveJob, libraryPosts, scanFolder };

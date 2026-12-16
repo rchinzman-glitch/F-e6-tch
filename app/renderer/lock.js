@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, $$, toast, errText, Dialogs, Keys, Actions, Slideshow */
+/* global e6, S, h, $$, toast, errText, Dialogs, Keys, Actions, Slideshow, repaint, Follows */
 
 // The lock screen. With a PIN set the app starts locked; it locks again after the idle time
 // in Settings, when the computer locks or sleeps, and on Ctrl+Shift+L. While it's up, every
@@ -34,13 +34,20 @@ const PinLock = (() => {
     }
   }
 
+  /** While locked, keys reach only the lock screen. @param {KeyboardEvent} e */
+  const guard = (e) => { if (screen && !(e.target instanceof Node && screen.contains(e.target))) { e.stopImmediatePropagation(); e.preventDefault(); } };
+
   function show() {
     if (screen) return;
+    window.addEventListener('keydown', guard, true);
     Actions.closeZoom();
     if (typeof Slideshow !== 'undefined') Slideshow.pause();
-    if (!$('#modal').classList.contains('hidden')) Dialogs.close();
     unloadMedia();
+    // Everything else stays as it was (an open dialog too), out of sight and out of reach.
+    for (const el of /** @type {HTMLElement[]} */ ([...document.body.children])) el.inert = true;
     document.body.classList.add('locked');
+    /** When the wait after wrong PINs ends (0: no wait). */
+    let waitingUntil = 0;
     const pin = /** @type {HTMLInputElement} */ (h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: 8, placeholder: 'PIN', 'aria-label': 'PIN', spellcheck: 'false' }));
     const msg = h('div', { class: 'lock-msg', role: 'status' });
     const go = /** @type {HTMLButtonElement} */ (h('button', { class: 'accent' }, 'Unlock'));
@@ -51,17 +58,16 @@ const PinLock = (() => {
         pin.value = '';
         if (r.ok) return; // lock:changed hides the screen
         countdown(r.waitMs, r.left);
-      } catch (e) { msg.textContent = errText(e); } finally { if (!st.waitMs) go.disabled = false; pin.focus(); }
+      } catch (e) { msg.textContent = errText(e); } finally { if (waitingUntil <= Date.now()) go.disabled = false; pin.focus(); }
     };
     /** @param {number} waitMs @param {number | null} left */
     function countdown(waitMs, left) {
       clearInterval(tick);
       if (waitMs <= 0) { msg.textContent = left ? `That PIN isn't right. ${left} more ${left === 1 ? 'try' : 'tries'} before you have to wait.` : 'That PIN isn\'t right.'; return; }
-      const end = Date.now() + waitMs;
-      st.waitMs = waitMs;
+      waitingUntil = Date.now() + waitMs;
       const paint = () => {
-        const s = Math.ceil((end - Date.now()) / 1000);
-        if (s <= 0) { clearInterval(tick); st.waitMs = 0; go.disabled = false; pin.disabled = false; msg.textContent = 'Try again.'; pin.focus(); return; }
+        const s = Math.ceil((waitingUntil - Date.now()) / 1000);
+        if (s <= 0) { clearInterval(tick); waitingUntil = 0; go.disabled = false; pin.disabled = false; msg.textContent = 'Try again.'; pin.focus(); return; }
         go.disabled = true; pin.disabled = true;
         msg.textContent = `Too many wrong PINs. Wait ${s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`}.`;
       };
@@ -73,12 +79,13 @@ const PinLock = (() => {
     go.onclick = tryIt;
     const forgot = h('button', { class: 'link' }, 'Forgot PIN?');
     forgot.onclick = () => {
-      msg.replaceChildren('This removes the PIN (nothing else) and restarts the app. ',
+      msg.replaceChildren('Anyone at this computer can do this: it removes the PIN (nothing else) and restarts the app, unlocked. ',
         h('button', { class: 'danger', onclick: () => e6.lock.forgot().catch((e) => { msg.textContent = errText(e); }) }, 'Remove PIN and restart'));
     };
     screen = h('div', { id: 'lockScreen', class: 'lock-screen', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Locked' },
       h('div', { class: 'lock-box' },
         h('div', { class: 'lock-title' }, 'F-e6-tch'),
+        h('div', { class: 'lock-sub' }, st.hasPin ? 'Locked. Enter your PIN to go on.' : 'Locked.'),
         st.hasPin ? h('div', { class: 'lock-row' }, pin, go) : h('div', { class: 'lock-row' }, go),
         msg,
         st.hasPin ? forgot : null));
@@ -90,10 +97,14 @@ const PinLock = (() => {
   function hide() {
     clearInterval(tick);
     if (!screen) return;
+    window.removeEventListener('keydown', guard, true);
     screen.remove();
     screen = null;
     document.body.classList.remove('locked');
+    for (const el of /** @type {HTMLElement[]} */ ([...document.body.children])) el.inert = false;
     reloadMedia();
+    // Pictures asked for while locked were refused: ask again. Follows caught up too.
+    if (S.settings) { repaint(); Follows.refresh(); }
     const w = waiting; waiting = [];
     for (const f of w) f();
   }
@@ -137,6 +148,10 @@ const PinLock = (() => {
     };
     ok.onclick = () => submit(next.value);
     remove.onclick = () => submit('');
+    for (const el of [cur, next, again]) {
+      el.addEventListener('input', () => { el.value = el.value.replace(/\D/g, '').slice(0, 8); });
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok.click(); } });
+    }
     const row = (/** @type {string} */ label, /** @type {HTMLElement} */ el) => h('div', { class: 'row' }, h('label', {}, label), el);
     Dialogs.show(hasPin ? 'Change PIN' : 'Set a PIN', [
       hasPin ? row('Current PIN', cur) : null,
@@ -144,17 +159,19 @@ const PinLock = (() => {
       row('New PIN again', again),
       msg,
       h('div', { class: 'note' }, 'The lock hides the app from anyone at your computer. It doesn\'t encrypt anything: your saved posts are ordinary files in your folders.'),
-    ], [h('button', { onclick: () => Dialogs.close() }, 'Cancel'), ...(hasPin ? [remove] : []), ok]);
+    ], [h('button', { onclick: () => { Dialogs.close(); done(); } }, 'Cancel'), ...(hasPin ? [remove] : []), ok]);
     setTimeout(() => (hasPin ? cur : next).focus(), 50);
   }
 
-  /** The Settings part. @param {UiSettings} s */
-  function settingsPart(s) {
+  /** The Settings part.
+   * @param {UiSettings} s @param {() => Promise<boolean>} saveFirst  saves the Settings dialog's edits */
+  function settingsPart(s, saveFirst) {
     const idle = /** @type {HTMLSelectElement} */ (h('select', {}, ...[[0, 'never'], [5, 'after 5 min'], [15, 'after 15 min'], [30, 'after 30 min'], [60, 'after 1 hour']]
       .map(([v, t]) => h('option', { value: String(v), selected: s.lockIdleMin === v }, String(t)))));
     const state = h('span', { class: 'small' }, st.hasPin ? 'A PIN is set.' : 'No PIN set.');
     const btn = h('button', {}, st.hasPin ? 'Change or remove PIN…' : 'Set a PIN…');
-    btn.onclick = () => pinDialog(st.hasPin, () => { /* Settings reopens with the new state */ });
+    // Saves the rest of Settings first; Settings comes back after, with the new state.
+    btn.onclick = async () => { if (await saveFirst()) pinDialog(st.hasPin, () => Dialogs.open('settings')); };
     const el = h('div', {},
       h('div', { class: 'row' }, btn, state),
       h('div', { class: 'row' }, h('label', {}, 'Lock when I\'m away'), idle, h('span', { class: 'small' }, 'away = no mouse or keyboard on this computer')),

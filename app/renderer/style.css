@@ -323,4 +323,5 @@ button.mini { padding: 0 6px; font-size: 11px; margin-left: 6px; }
 .lock-row { display: flex; gap: 8px; }
 .lock-row input { width: 160px; font-size: 18px; letter-spacing: 4px; text-align: center; }
 .lock-msg { min-height: 1.4em; color: var(--warn); max-width: 420px; text-align: center; }
-body.locked > :not(.lock-screen):not(#toasts) { visibility: hidden; }
+body.locked > :not(.lock-screen) { visibility: hidden; }
+.lock-sub { color: var(--muted); }
