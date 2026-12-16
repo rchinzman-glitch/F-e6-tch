@@ -104,6 +104,10 @@ interface E6Bridge {
     /** Synchronous, for beforeunload. */
     setProgressNow(entry: Omit<ReaderProgress, 'updatedAt'>): void;
   };
+  search: {
+    /** Written within 3 s (or on quit); gives the list as kept. */
+    setHistory(list: SearchHistoryEntry[]): Promise<SearchHistoryEntry[]>;
+  };
   jobs: {
     list(): Promise<JobInfo[]>;
     cancel(id: number): Promise<void>;

@@ -62,6 +62,9 @@ const Follows = (() => {
     return follows.find((x) => ids.includes(x.id)) || null;
   }
 
+  /** For saved searches' ★. @param {FollowKind} kind @param {string} query */
+  const isFollowing = (kind, query) => !!existingFor(/** @type {NewFollow} */ ({ kind, query }));
+
   /** Updates the star for the current view. */
   function refreshStar() {
     const btn = $('#followBtn');
@@ -128,7 +131,8 @@ const Follows = (() => {
   async function refresh() {
     try { follows = await e6.follows.list(); } catch { /* kept as it was */ }
     refreshStar();
-    paintStatus();
+    if (redraw) redraw();
+    Searches.renderPresets(); // their ★
     if (redraw) redraw();
   }
 
@@ -277,5 +281,5 @@ const Follows = (() => {
     refresh();
   }
 
-  return { setup, refreshStar, panel, leaving, followCurrent };
+  return { setup, refreshStar, panel, leaving, followCurrent, isFollowing };
 })();

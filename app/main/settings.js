@@ -147,7 +147,7 @@ function lookupValueOk(kind, v) {
   const name = v.slice(i + 1);
   // A folder name as Library lists it: one level, no control characters or path tricks.
   // eslint-disable-next-line no-control-regex -- see above
-  return name.length > 0 && name.length <= 200 && !/[\\/\x00-\x1f]/.test(name) && name !== '.' && name !== '..';
+  return name.length > 0 && name.length <= 255 && !/[\\/\x00-\x1f]/.test(name) && name !== '.' && name !== '..';
 }
 
 /** @param {unknown} v @param {number} max @returns {string[]} */
@@ -393,6 +393,18 @@ function setReaderProgress(entry) {
   return e;
 }
 
+/**
+ * History of searches: held back like follows (written within 3 s, or on quit), so a
+ * search doesn't rewrite settings.json (and re-encrypt the key) every time.
+ * @param {unknown} list
+ * @returns {SearchHistoryEntry[]}
+ */
+function setSearchHistory(list) {
+  current = { ...get(), searchHistory: normalizeHistory(list) };
+  if (!pendingSaveTimer) pendingSaveTimer = setTimeout(flush, 3000);
+  return current.searchHistory;
+}
+
 /** @param {unknown} poolId @returns {ReaderProgress | null} */
 function readerProgress(poolId) {
   return get().readerProgress.find((x) => x.poolId === Number(poolId)) || null;
@@ -571,4 +583,4 @@ function update(rawPatch) {
   return next;
 }
 
-module.exports = { load, get, update, forUi, keyStorage, CATEGORIES, defaults, normalizeFollow, setFollows, flush, stripOrder, MAX_FOLLOWS, setReaderProgress, readerProgress, normalizePresets, normalizeSearchState };
+module.exports = { load, get, update, forUi, keyStorage, CATEGORIES, defaults, normalizeFollow, setFollows, flush, stripOrder, MAX_FOLLOWS, setReaderProgress, readerProgress, setSearchHistory, MAX_PRESETS, normalizePresets, normalizeSearchState };

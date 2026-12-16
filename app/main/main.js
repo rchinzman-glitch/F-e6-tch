@@ -194,6 +194,7 @@ function registerIpc() {
   handle('library:folderPool', (t) => library.folderPool(t));
   handle('reader:progress', (poolId) => settings.readerProgress(poolId));
   handle('reader:setProgress', (entry) => settings.setReaderProgress(entry));
+  handle('search:setHistory', (list) => settings.setSearchHistory(list));
   ipcMain.on('reader:setProgressSync', (e, entry) => {
     e.returnValue = null;
     if (!trustedSender(e)) return;
@@ -311,7 +312,7 @@ function registerIpc() {
     const r = await dialog.showOpenDialog(win, { defaultPath: typeof start === 'string' ? start : undefined, properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];
   });
-  handle('app:info', () => ({ userAgent: api.userAgent(), version: app.getVersion(), userData: app.getPath('userData'), keyStorage: settings.keyStorage(), platform: process.platform }));
+  handle('app:info', () => ({ userAgent: api.userAgent(), version: app.getVersion(), userData: app.getPath('userData'), keyStorage: settings.keyStorage(), platform: process.platform, maxPresets: settings.MAX_PRESETS }));
 
   api.onStatus((s) => send('api:status', s));
   jobs.setListener((list) => send('jobs:changed', list));

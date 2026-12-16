@@ -105,6 +105,9 @@ const bridge = {
     // For quitting: sendSync, so it arrives before the window goes.
     setProgressNow: (entry) => { ipcRenderer.sendSync('reader:setProgressSync', entry); },
   },
+  search: {
+    setHistory: (list) => call('search:setHistory', list),
+  },
   jobs: {
     list: () => call('jobs:list'),
     cancel: (id) => call('jobs:cancel', id),

@@ -98,11 +98,11 @@ e621 doesn't say which tags are artists, characters and so on when it sends post
 
 ## Saved searches and history
 
-**Save search** (next to Active tags, or "This search" for a pool, set, favorites or library folder) keeps the whole search under a name: where it starts, the tags on, excluded and "any of", the ratings and the grouping. Saved searches are listed at the top of the sidebar; click one to run it again. Hover one for ☆ (follow it), ✎ (rename) and × (delete, with Undo), and drag them into the order you like. Names are 1 to 60 characters and can't repeat; you can keep up to 200.
+**Save search** (next to Active tags, or "This search" for a pool, set, favorites or library folder) keeps the whole search under a name: where it starts, the tags on, excluded and "any of", the ratings and the grouping. Saved searches are listed at the top of the sidebar; click one to run it again. Hover one for ☆ (open it and follow it; ★ means you already follow it), ↑ ↓ (move it), ✎ (rename) and × (delete, with Undo). You can also drag them into the order you like, or press Alt+↑ / Alt+↓ on one. Names are 1 to 60 characters and can't repeat; you can keep up to 200.
 
 **History ▾** in the toolbar lists your last 50 searches, newest first. Tag clicks in a row count as one search.
 
-**Ctrl+Z** steps the search back (a tag, a rating, the grouping) and **Ctrl+Y** or **Ctrl+Shift+Z** steps forward again, up to 100 steps. In a text box they undo your typing instead.
+**Ctrl+Z** steps the search back (a tag, a rating, the grouping) and **Ctrl+Y** or **Ctrl+Shift+Z** steps forward again, up to 100 steps. In a text box they undo your typing instead. The undo steps last until you close the app; History keeps your last 50 between runs, and Clear history can be undone from its message.
 
 **Settings → Saved searches** exports them to a JSON file and imports one (from this app on another computer, say). Imported searches are checked like everything else in Settings; one with a name you already use gets a number, and anything that isn't valid is skipped and counted. None of this uses the network.
 
