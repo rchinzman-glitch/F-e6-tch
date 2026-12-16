@@ -15,6 +15,10 @@ interface E6Bridge {
     get(): Promise<UiSettings>;
     set(patch: SettingsPatch): Promise<UiSettings>;
     defaults(): Promise<UiSettings>;
+    /** Theme, font and text size; answered while locked too. */
+    appearance(): Promise<Appearance>;
+    /** The OS switched between light and dark (matters with theme 'system'). */
+    onAppearance: Subscribe<Appearance>;
   };
   posts: {
     search(opts: SearchOptions): Promise<Post[]>;

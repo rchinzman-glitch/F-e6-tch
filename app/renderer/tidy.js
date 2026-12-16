@@ -28,7 +28,7 @@ const Tidy = (() => {
     const ids = posts.map((p) => p.id);
     /** @type {{ loose: number[], archiveOnly: number[], bytes: number }} */
     let c;
-    try { c = await e6.library.copiesOf(ids); } catch (e) { toast('Remove failed: ' + errText(e), 'err', 8000); return false; }
+    try { c = await e6.library.copiesOf(ids); } catch (e) { toast('Couldn\'t remove: ' + errText(e), 'err', 8000); return false; }
     const one = posts.length === 1;
     const what = one ? `post #${posts[0].id}` : plural(posts.length, 'post');
     const allArchived = !c.loose.length && c.archiveOnly.length > 0;
@@ -50,7 +50,7 @@ const Tidy = (() => {
       }
       if (S.source.type === 'library') reload(); else repaint();
       return true;
-    } catch (e) { toast('Remove failed: ' + errText(e), 'err', 8000); return false; }
+    } catch (e) { toast('Couldn\'t remove: ' + errText(e), 'err', 8000); return false; }
   }
 
   // ---------- the dialog ----------
@@ -87,7 +87,7 @@ const Tidy = (() => {
   async function dups(body) {
     /** @type {DuplicateReport} */
     let rep;
-    try { rep = await e6.tidy.duplicates(); } catch (e) { body.replaceChildren(h('div', { class: 'note' }, 'Error: ' + errText(e))); return; }
+    try { rep = await e6.tidy.duplicates(); } catch (e) { body.replaceChildren(h('div', { class: 'note' }, 'Couldn\'t look for duplicates: ' + errText(e))); return; }
     if (!rep.groups.length) { body.replaceChildren(h('div', { class: 'note' }, 'No duplicates: every saved post is in one place.')); return; }
 
     /** @param {string[]} files @param {number} bytes @param {string} what @param {number} [groups] */
@@ -95,7 +95,7 @@ const Tidy = (() => {
       if (!files.length) { toast('Nothing to remove: the other copies are inside archives, which Tidy up never touches.', 'ok'); return; }
       if (!confirm(`Move ${plural(files.length, 'file')}${groups > 1 ? ` from ${groups} groups` : ''} (${fmtBytes(bytes)}) to the system trash?\n\n${what}`)) return;
       try { const r = await e6.tidy.removeCopies(files); toast(resultText(r), r.failed.length ? 'err' : 'ok', 8000); dups(body); }
-      catch (e) { toast('Remove failed: ' + errText(e), 'err', 8000); }
+      catch (e) { toast('Couldn\'t remove: ' + errText(e), 'err', 8000); }
     };
 
     const bulkFiles = rep.groups.flatMap((g) => g.copies.slice(1).filter((c) => !c.archived && c.file).map((c) => /** @type {string} */ (c.file)));
@@ -146,7 +146,7 @@ const Tidy = (() => {
         if (!r) { status.textContent = 'Cancelled.'; return; }
         lastBetter = r;
         showReport(r);
-      } catch (e) { status.textContent = 'Error: ' + errText(e); }
+      } catch (e) { status.textContent = 'Couldn\'t check for better versions: ' + errText(e); }
       finally { go.disabled = false; stop.disabled = true; jobId = null; }
     };
     // Stop listening once the dialog content goes.
@@ -175,7 +175,7 @@ const Tidy = (() => {
           if (lastBetter) lastBetter.items = lastBetter.items.filter((x) => x !== it);
           toast(msg, 'ok', 8000);
         }
-        catch (e) { toast('Replace failed: ' + errText(e), 'err', 8000); rep.disabled = false; rep.textContent = 'Replace'; }
+        catch (e) { toast('Couldn\'t replace: ' + errText(e), 'err', 8000); rep.disabled = false; rep.textContent = 'Replace'; }
       };
       const ign = h('button', { title: 'Don\'t suggest this again' }, 'Ignore');
       ign.onclick = async () => {
@@ -198,7 +198,7 @@ const Tidy = (() => {
     /** @type {RemovedEntry[]} */
     let list;
     let total;
-    try { ({ items: list, total } = await e6.record.list()); } catch (e) { body.replaceChildren(h('div', { class: 'note' }, 'Error: ' + errText(e))); return; }
+    try { ({ items: list, total } = await e6.record.list()); } catch (e) { body.replaceChildren(h('div', { class: 'note' }, 'Couldn\'t read the list of removed posts: ' + errText(e))); return; }
     if (!list.length) { body.replaceChildren(h('div', { class: 'note' }, 'Nothing removed. Posts you remove from the library are listed here, and nothing fetches them again on its own.')); return; }
     body.replaceChildren(
       h('div', { class: 'note' }, `${plural(total, 'post')} removed. Following's auto-save and Get-E6 skip these; saving one by hand asks first. Allow saving again lets one be saved again (its old file stays in the system trash).${total > list.length ? ` Showing the newest ${list.length} of ${total}.` : ''}`),
@@ -351,7 +351,7 @@ const Tidy = (() => {
         if (!r) { status.textContent = 'Cancelled.'; return; }
         lastCheck = r;
         if (body.isConnected) show(r, true);
-      } catch (e) { status.textContent = 'Error: ' + errText(e); }
+      } catch (e) { status.textContent = 'Couldn\'t check the library: ' + errText(e); }
       finally { go.disabled = false; stop.disabled = true; jobId = null; go.textContent = 'Check again'; }
     };
     go.onclick = run;

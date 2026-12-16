@@ -147,9 +147,9 @@ const until = async (f, ms = 30000) => { const end = Date.now() + ms; while (Dat
   await app.evaluate(() => { globalThis.__flMode = 'bad'; globalThis.__iqdbFail = true; });
   await win.keyboard.press('Escape');
   await win.waitForTimeout(5200);
-  await search(); await until(async () => /Fluffle failed/.test(await win.textContent('#dlg')), 60000);
+  await search(); await until(async () => /Fluffle couldn't search/.test(await win.textContent('#dlg')), 60000);
   const txt = await win.textContent('#dlg');
-  ok(/Fluffle failed: Fluffle: The file is corrupt\./.test(txt) && /e621 similar-image search failed/.test(txt), 'both failures reported');
+  ok(/Fluffle couldn't search this picture: The file is corrupt\./.test(txt) && /e621's similar-image search didn't work/.test(txt), 'both failures reported');
   await app.evaluate(() => { globalThis.__flMode = 'ok'; globalThis.__iqdbFail = false; });
 
   // 5. Search e621 for this artist

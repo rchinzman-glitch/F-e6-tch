@@ -122,7 +122,7 @@ async function fetchToCache(url) {
           throw new HttpError(`HTTP ${res.status}`, res.status);
         }
         const body = res.body;
-        if (!body) throw new HttpError('Empty response', 0);
+        if (!body) throw new HttpError('The server sent an empty file', 0);
         // Streamed to disk, so large originals never sit in memory.
         return cache.writeMedia(url, (tmp) => pipeline(NodeReadable.fromWeb(/** @type {any} */ (body)), fs.createWriteStream(tmp)));
       }, 3, (attempt) => 1500 * attempt);

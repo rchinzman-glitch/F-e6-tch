@@ -265,7 +265,7 @@ async function compactFolder(t, progress, format, useJxl) {
       }
       const stored = part.map((f) => ({ ...f.stored, mtime: f.mtime }));
       progress({ folder: t.name, stage: 'zip', message: `writing ${zipName}${format === '7z' ? ' with 7-Zip (maximum compression, this takes a while)' : ''}` });
-      const bad = (/** @type {PackFile} */ f) => new Error(`${t.name}: ${f.name} did not verify inside ${zipName}; nothing was removed`);
+      const bad = (/** @type {PackFile} */ f) => new Error(`${t.name}: ${f.name} didn't check out inside ${zipName}; nothing was removed`);
       if (format === '7z') {
         await sevenzip.create(zipPath, t.folder, stored.map((f) => f.name));
         created = true;
@@ -350,7 +350,7 @@ async function compact(folders, opts = {}, progress = () => { /* no listener */ 
   const format = opts.format === undefined ? (sevenzip.find() ? '7z' : 'zip') : String(opts.format);
   if (format !== '7z' && format !== 'zip') throw new Error(`Unknown archive format: ${format}`);
   const useJxl = opts.useJxl === undefined ? !!jxl.find() : opts.useJxl === true;
-  if (useJxl && !jxl.find()) throw new Error('JPEG XL tools (cjxl/djxl) were not found.');
+  if (useJxl && !jxl.find()) throw new Error('JPEG XL tools (cjxl/djxl) weren\'t found.');
   if (format === '7z' && !sevenzip.find()) throw new Error('7-Zip was not found. Install it (Linux: sudo apt install 7zip) or set its path in Settings.');
   const wanted = new Set((Array.isArray(folders) ? folders : []).map(String));
   const targets = (await library.listTargets()).filter((t) => wanted.has(t.folder));

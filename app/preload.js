@@ -34,7 +34,7 @@ const on = (channel) => (fn) => {
 
 /** @type {E6Bridge} */
 const bridge = {
-  settings: { get: () => call('settings:get'), set: (p) => call('settings:set', p), defaults: () => call('settings:defaults') },
+  settings: { get: () => call('settings:get'), set: (p) => call('settings:set', p), defaults: () => call('settings:defaults'), appearance: () => call('appearance:get'), onAppearance: on('appearance:changed') },
   posts: {
     search: (o) => call('posts:search', o),
     get: (id) => call('posts:get', id),

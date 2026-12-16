@@ -80,6 +80,7 @@ The full walkthrough, with screenshots, is in the **[user guide](docs/USER_GUIDE
 | Reverse search | Drop a picture or video: exact match by MD5, else e621's IQDB similar-image search, plus Fluffle (other art sites; off until you turn it on) |
 | Compact | JPEG → lossless JPEG XL (~15% smaller, rebuilt and checked byte for byte), 7-Zip max compression (videos don't shrink), `_archive.json` listing contents with tags and post info |
 | Keyboard | Arrow keys move through the grid, Enter opens, Space selects, S saves; ? lists every shortcut; change any of them in Settings |
+| Appearance | Dark by default, or light, or the same as your system; Cascadia Code, Atkinson Hyperlegible or the dyslexia-friendly OpenDyslexic; text size 90% to 150% |
 | Gentle on e621 | One request a second, retries with backoff, descriptive User-Agent, 24-hour local cache |
 
 ### Run from source

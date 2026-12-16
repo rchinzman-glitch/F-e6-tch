@@ -75,7 +75,7 @@ const Cbz = (() => {
       try {
         const r = await e6.cbz.export(src, { includeVideos: vids.checked });
         if (r) done(r);
-      } catch (e) { toast('Export failed: ' + errText(e), 'err', 10000); } finally { off(); }
+      } catch (e) { toast('Couldn\'t export: ' + errText(e), 'err', 10000); } finally { off(); }
     };
     Dialogs.show('Export as CBZ', [
       h('div', { class: 'note' }, `${what}. A CBZ is a comic archive any comic reader opens: the pages in reading order, unchanged, with the title, artists, characters, tags and rating in a ComicInfo.xml.`),

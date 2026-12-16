@@ -143,7 +143,7 @@ const Keys = (() => {
     /** @param {Record<string, string[]>} own */
     async function store(own) {
       try { applySettings(await e6.settings.set({ shortcuts: own })); refreshTooltips(); }
-      catch (e) { toast('Could not save the shortcut: ' + errText(e), 'err'); }
+      catch (e) { toast('Couldn\'t save the shortcut: ' + errText(e), 'err'); }
       draw();
     }
 

@@ -720,8 +720,8 @@ async function renderViewer() {
   const stage = $('#vStage');
   const old = stage.querySelector('video'); if (old) old.pause();
   const s = S.settings;
-  if (p.ext === 'swf') stage.replaceChildren(h('div', { class: 'msg' }, 'Flash post. Open it on e621 to view.'));
-  else if (!p.local && !p.fileUrl) stage.replaceChildren(h('div', { class: 'msg' }, p.deleted ? 'This post was deleted.' : 'This file is hidden from anonymous users. Add your e621 username and API key in Settings to see it.'));
+  if (p.ext === 'swf') stage.replaceChildren(h('div', { class: 'msg' }, 'Flash posts can\'t play here. Open this one on e621.'));
+  else if (!p.local && !p.fileUrl) stage.replaceChildren(h('div', { class: 'msg' }, p.deleted ? 'This post was deleted.' : 'e621 hides this file from guests. Add your username and API key in Settings to see it.'));
   else if (isVideo(p)) {
     const v = h('video', { src: fullOf(p), controls: true, loop: true, autoplay: s.autoplayVideo, playsinline: true });
     v.muted = !!s.muteVideo;
@@ -957,6 +957,12 @@ function setUserStatus() {
   $('#stUser').title = s.hasApiKey ? '' : 'Add your e621 username and API key in Settings to see posts hidden from guests';
 }
 
+/** Theme and font on <html>: the CSS does the rest. @param {Appearance} a */
+function applyAppearance(a) {
+  document.documentElement.dataset.theme = a.dark ? 'dark' : 'light';
+  document.documentElement.dataset.font = a.font;
+}
+
 /** @param {UiSettings} s */
 function applySettings(s) {
   S.settings = s;
@@ -967,6 +973,9 @@ function applySettings(s) {
 
 // ---------- startup ----------
 async function init() {
+  // Theme and font first, so the lock screen uses them too (the size is the window's zoom).
+  e6.settings.onAppearance(applyAppearance);
+  await e6.settings.appearance().then(applyAppearance).catch(() => { /* the dark theme and default font */ });
   await PinLock.gate(); // with a PIN: nothing loads until it's unlocked
   applySettings(await e6.settings.get());
   S.ratings = { ...S.settings.defaultRatings };

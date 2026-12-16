@@ -252,7 +252,7 @@ function redownloadJob(items) {
           if (!p) { fail('not on e621'); continue; }
           if (p.deleted) { res.deleted.push(id); fail('deleted on e621: you may hold the only copy elsewhere'); continue; }
           if (record.isRemoved(id)) { fail('you removed it, so it isn\'t fetched again'); continue; }
-          if (!p.fileUrl) { fail('hidden from anonymous users: add your API key in Settings'); continue; }
+          if (!p.fileUrl) { fail('hidden from guests: add your API key in Settings'); continue; }
           if (file) {
             await withLock(folderLockKey(t.folder), async () => {
               const tmp = file + '.part';

@@ -53,7 +53,7 @@ function search() {
   return null;
 }
 
-const NOT_FOUND = '7-Zip was not found. Install it (Linux: sudo apt install 7zip) or set its path in Settings.';
+const NOT_FOUND = '7-Zip wasn\'t found. Install it (Linux: sudo apt install 7zip) or set its path in Settings.';
 
 /**
  * Runs 7-Zip and returns its output: raw bytes with collect, otherwise text.

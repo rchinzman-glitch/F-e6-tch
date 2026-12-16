@@ -398,13 +398,13 @@ const Searches = (() => {
         const show = h('button', { class: 'mini', onclick: () => e6.shell.openPath(folder).catch((e) => toast(errText(e), 'err')) }, 'Show in folder');
         toast(h('span', {}, `Exported ${presets().length} saved searches to ${file.slice(folder.length + 1)}. `, show), 'ok', 8000);
       }
-    } catch (e) { toast('Export failed: ' + errText(e), 'err'); }
+    } catch (e) { toast('Couldn\'t export: ' + errText(e), 'err'); }
   }
 
   async function importPresets() {
     /** @type {unknown} */
     let data;
-    try { data = await e6.file.openJson(); } catch (e) { toast('Import failed: ' + errText(e), 'err', 8000); return; }
+    try { data = await e6.file.openJson(); } catch (e) { toast('Couldn\'t import: ' + errText(e), 'err', 8000); return; }
     if (data === null) return;
     const o = /** @type {Record<string, unknown>} */ (data && typeof data === 'object' ? data : {});
     const incoming = Array.isArray(o.presets) ? o.presets : Array.isArray(data) ? data : null;
@@ -429,7 +429,7 @@ const Searches = (() => {
       const got = presets().length - have.length;
       const skipped = incoming.length - got;
       toast(`Imported ${got} saved search${got === 1 ? '' : 'es'}.${skipped ? ` ${skipped} skipped (not valid, or over the limit of ${maxPresets}).` : ''}`, got ? 'ok' : 'err', 8000);
-    } catch (e) { toast('Import failed: ' + errText(e), 'err', 8000); }
+    } catch (e) { toast('Couldn\'t import: ' + errText(e), 'err', 8000); }
   }
 
   function setup() {
