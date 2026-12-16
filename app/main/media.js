@@ -14,6 +14,7 @@ const { protocol } = require('electron');
 const cache = require('./cache');
 const settings = require('./settings');
 const library = require('./library');
+const lock = require('./lock');
 const api = require('./api');
 const jxl = require('./jxl');
 const { extractEntry } = require('./compact');
@@ -26,8 +27,24 @@ const gate = new Semaphore(3);
 // Archived posts are unpacked by 7-Zip / djxl processes: at most two at a time, and
 // one unpack per entry however many requests ask for it.
 const unpackGate = new Semaphore(2);
-/** @type {Map<string, Promise<string>>} */
+/** @type {Map<string, { p: Promise<string>, who: { keep: boolean } }>} keep: someone besides the Reader asked */
 const unpacking = new Map();
+/**
+ * The pages the Reader wants now (post ids), or null when it's closed. Chromium doesn't
+ * abort a protocol request when an image loses its src, so the Reader says what it still
+ * wants instead, and a Reader-only unpack still waiting for its turn is dropped if the
+ * reader has moved on.
+ * @type {Set<number> | null}
+ */
+let readerWanted = null;
+/** The Reader's number for that list; each request carries the number of the list it was asked under. */
+let wantedGen = 0;
+/** @param {number[] | null} ids @param {number} gen */
+function setReaderWanted(ids, gen) {
+  if (!Number.isSafeInteger(gen) || gen < wantedGen) return; // an older list arriving late
+  readerWanted = Array.isArray(ids) ? new Set(ids.filter(Number.isInteger)) : null;
+  wantedGen = gen;
+}
 /** @type {Map<string, Promise<string>>} url -> the cached file it is being fetched into */
 const pending = new Map();
 
@@ -117,20 +134,28 @@ async function fetchToCache(url) {
 
 /**
  * Unpacks an archived post into the media cache (streamed to disk; .jxl entries are
- * rebuilt into the original JPEG file to file).
+ * rebuilt into the original JPEG file to file). Everyone else (the grid, the viewer,
+ * Tidy up) waits their turn; nothing is turned away.
  * @param {string} zip
  * @param {string} entry
+ * @param {{ id: number, gen: number } | null} reader  set when the Reader asks: the page's post id and its list number
  * @returns {Promise<string>} the cached file
  */
-async function unpack(zip, entry) {
+async function unpack(zip, entry, reader = null) {
   const key = `archive:${zip}|${entry}`;
   const hit = await cache.freshMedia(key);
   if (hit) return hit.file;
   const running = unpacking.get(key);
-  if (running) return running;
+  if (running) {
+    if (reader === null) running.who.keep = true;
+    return running.p;
+  }
+  const who = { keep: reader === null };
   const p = (async () => {
     await unpackGate.acquire();
     try {
+      // Only when nobody but the Reader asked, and a newer list from it leaves this page out.
+      if (!who.keep && reader && wantedGen > reader.gen && (!readerWanted || !readerWanted.has(reader.id))) throw new HttpError('no longer wanted', 499);
       return await cache.writeMedia(key, async (tmp) => {
         if (!/\.jxl$/i.test(entry)) return extractEntry(zip, entry, tmp);
         // djxl picks its output format from the extension, so decode to .jpg, then move.
@@ -146,7 +171,7 @@ async function unpack(zip, entry) {
       });
     } finally { unpackGate.release(); }
   })();
-  unpacking.set(key, p);
+  unpacking.set(key, { p, who });
   try { return await p; } finally { unpacking.delete(key); }
 }
 
@@ -160,16 +185,17 @@ function md5FromCdnPath(p) {
  * Serves a post from the offline library, or null when its file is gone.
  * @param {LibraryRecord} rec
  * @param {Request} req
+ * @param {{ id: number, gen: number } | null} [reader]
  * @returns {Promise<Response | null>}
  */
-async function serveSaved(rec, req) {
+async function serveSaved(rec, req, reader = null) {
   if (rec.file) {
     try { return await serveFile(rec.file, req); } catch { /* moved or removed */ }
   }
   if (rec.zip && rec.entry) {
     // Unpacked once into the media cache (24 h like everything else there), then served
     // from that file, so video seeking (Range) works and repeat requests cost nothing.
-    const file = await unpack(rec.zip, rec.entry);
+    const file = await unpack(rec.zip, rec.entry, reader);
     return serveFile(file, req, mimeOf(rec.ext));
   }
   return null;
@@ -181,11 +207,14 @@ async function serveSaved(rec, req) {
  * @returns {Promise<Response>}
  */
 async function handle(req) {
+  if (lock.isLocked()) return new Response('locked', { status: 423 });
   try {
     const u = new URL(req.url);
     if (u.host === 'post') {
-      const rec = library.lookupId(Number(u.pathname.slice(1)));
-      const r = rec && await serveSaved(rec, req);
+      const id = Number(u.pathname.slice(1));
+      const rec = library.lookupId(id);
+      const gen = Number(u.searchParams.get('r'));
+      const r = rec && await serveSaved(rec, req, u.searchParams.has('r') && Number.isSafeInteger(gen) ? { id, gen } : null);
       return r || new Response('not saved', { status: 404 });
     }
     if (u.host === 'pick') {
@@ -232,4 +261,4 @@ function install() {
   protocol.handle('e6media', handle);
 }
 
-module.exports = { registerScheme, install, registerPick, pickedFile };
+module.exports = { registerScheme, install, registerPick, pickedFile, setReaderWanted };

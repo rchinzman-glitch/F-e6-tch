@@ -57,10 +57,29 @@ The full walkthrough, with screenshots, is in the **[user guide](docs/USER_GUIDE
 | Grouping | Group what's on screen by pool, artist, character, copyright, species or rating |
 | Save offline | Save one post or a selection into Artist / Tag / Pool / Favorites / Set folders, MD5-checked, tags in `_posts.json` |
 | Blacklist | Empty until you fill it in; e621 syntax |
+| Jobs | Saves, auto-saves and Compact in one list: progress, speed, time left, Cancel, Move up, Retry failed; downloads run one at a time |
 | Library | Browse what you've saved, offline, including archived posts |
+| Library stats | Totals, biggest folders, Compact savings, and charts of your most saved artists, species, characters and tags; click a bar to filter |
+| Tidy up | Find duplicates and free the space; check e621 for deleted posts and larger versions and replace them; Remove posts so nothing fetches them again |
+| Check and repair | Find missing, damaged and unlisted files and archive problems offline; download them again, fix `_posts.json`, save a report |
+| Reader | Read a pool full-window: fit page, fit width or one long scroll, right to left, remembers your page; saved pools read offline |
+| Translation notes | Note boxes over the picture in the viewer and the Reader (N toggles); saved with the post for offline reading |
+| Export as CBZ | A saved pool, the Reader's pool, a selection or any folder as a comic archive, pages unchanged, with ComicInfo.xml |
+| Saved searches | Name and keep a search (tags, ratings, grouping, pool or set), history of the last 50, Ctrl+Z / Ctrl+Y for the search, export and import |
+| "Any of" tags | Shift+click (or `~tag`) for posts with at least one of several tags; the app counts tags against e621's limit of 40 |
+| Smarter tag entry | Aliases switch to their tag, typos get a red underline and "Did you mean" suggestions, hover shows each tag's post count and type |
+| Viewed posts | Posts you've looked at are dimmed (or hidden, or shown as usual) in the grid; forgotten after 30 days by default |
+| Hover zoom | A larger picture when the mouse rests on a thumbnail (or Z) |
+| Favorite and vote | ♥ ▲ ▼ on thumbnails and in the viewer, on your e621 account (signed in) |
+| Backup and restore | One file with your settings, follows, saved searches and lists; Merge or Replace, with Undo; optional weekly backups |
+| Slideshow | The selection or the grid, full-window; interval, shuffle, loop; videos play through |
+| PIN lock | Asks for a PIN at start and after you're away; Ctrl+Shift+L locks at once (hides the app, doesn't encrypt files) |
+| Following | Follow an artist, search, pool, set or favorites; checked every few hours (one request each); new posts badged; optional auto-save per follow |
+| Artist info | Other names, group, links and post count from the artist's e621 page, above artist searches and artist folders and from the viewer; Do Not Post notice |
 | Browse mode | Start from a post or tags; shows posts with any tag in the mix; every N posts add a related tag; **drift** sets how far afield it goes |
-| Reverse search | Drop a picture or video: exact match by MD5, else e621's IQDB similar-image search |
+| Reverse search | Drop a picture or video: exact match by MD5, else e621's IQDB similar-image search, plus Fluffle (other art sites; off until you turn it on) |
 | Compact | JPEG → lossless JPEG XL (~15% smaller, rebuilt and checked byte for byte), 7-Zip max compression (videos don't shrink), `_archive.json` listing contents with tags and post info |
+| Keyboard | Arrow keys move through the grid, Enter opens, Space selects, S saves; ? lists every shortcut; change any of them in Settings |
 | Gentle on e621 | One request a second, retries with backoff, descriptive User-Agent, 24-hour local cache |
 
 ### Run from source
@@ -74,6 +93,10 @@ npm start
 ```
 
 Or double-click `app\Start F-e6-tch.cmd`, which installs dependencies on first run. Started from this folder, the app saves into the `Artist`, `Tag`, `Pool`, `Favorites` and `Set` folders next to it by default.
+
+### Checks and tests
+
+`npm run check` runs the linter and the type checks. `npm test` runs the end-to-end tests: each starts the app against a mocked e621 (nothing goes to the real site) and works in a folder under the system's temp folder. `npm test -- lock tidy` runs only those whose names start that way.
 
 ### Build the installer
 
@@ -104,6 +127,8 @@ Get-E6 -Set https://e621.net/post_sets/12345
 ```
 
 `-Tag` downloads stop at 5000 posts by default, so a broad search can't run away; raise it with `-MaxPosts 20000`, or `-MaxPosts 0` for no limit. Artists, pools, sets and favorites have no limit.
+
+Posts you removed in the app are skipped: Get-E6 reads the app's `record.json` (`%APPDATA%\F-e6-tch\record.json`, or `~/.config/F-e6-tch/record.json` on Linux) and logs "skipped (removed in F-e6-tch)". Point it elsewhere with `-RecordPath`, or pass `-RecordPath ''` to skip nothing.
 
 Or use the wrapper in each folder, for example `.\Artist\Get-E621Artist.ps1 srvn`. Credentials come from `-Username` / `-ApiKey` or the `E621_USERNAME` / `E621_API_KEY` environment variables. Run `Get-Help Get-E6 -Full` for every option.
 

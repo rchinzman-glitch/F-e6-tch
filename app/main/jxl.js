@@ -10,6 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const settings = require('./settings');
+const { isLocalPath } = require('./util');
 
 /** @typedef {{ cjxl: string, djxl: string, dir: string }} JxlTools */
 
@@ -18,7 +19,7 @@ function candidateDirs() {
   /** @type {string[]} */
   const dirs = [];
   const set = settings.get().jxlDir;
-  if (set && path.isAbsolute(set)) dirs.push(set);
+  if (set && isLocalPath(set)) dirs.push(set); // never a network folder
   // Bundled with the installed app (resources\tools\jxl).
   if (process.resourcesPath) dirs.push(path.join(process.resourcesPath, 'tools', 'jxl'));
   dirs.push(path.join(__dirname, '..', 'tools', 'jxl'));

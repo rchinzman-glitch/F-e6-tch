@@ -7,6 +7,7 @@ const fsp = fs.promises;
 const path = require('path');
 const { spawn } = require('child_process');
 const settings = require('./settings');
+const { isLocalPath } = require('./util');
 
 /** @type {string[]} */
 const CANDIDATES = /** @type {string[]} */ ([
@@ -23,7 +24,7 @@ const CANDIDATES = /** @type {string[]} */ ([
  * @param {string} p
  */
 function isSevenZipPath(p) {
-  return path.isAbsolute(p) && /^7z[az]?(\.exe)?$/i.test(path.basename(p));
+  return isLocalPath(p) && /^7z[az]?(\.exe)?$/i.test(path.basename(p));
 }
 
 // Kept until the sevenZipPath setting changes or the program disappears.
@@ -147,7 +148,19 @@ async function create(archive, cwd, names) {
  * @returns {Promise<Map<string, ArchiveEntry>>}
  */
 async function testAndList(archive) {
-  await run(['t', '-bd', archive]);
+  await test(archive);
+  return list(archive);
+}
+
+/** 7-Zip's full test: decompresses everything and checks the stored CRCs. @param {string} archive */
+async function test(archive) { await run(['t', '-bd', archive]); }
+
+/**
+ * Lists the entries (reads only the archive's index).
+ * @param {string} archive
+ * @returns {Promise<Map<string, ArchiveEntry>>}
+ */
+async function list(archive) {
   const txt = await run(['l', '-slt', '-ba', '-sccUTF-8', archive]);
   /** @type {Map<string, ArchiveEntry>} */
   const entries = new Map();
@@ -179,4 +192,4 @@ async function extractTo(archive, name, dest) {
   if (!bytes) throw new Error(`${name} not found in ${path.basename(archive)}`);
 }
 
-module.exports = { find, create, testAndList, extractTo, killAll, isSevenZipPath };
+module.exports = { find, create, test, list, testAndList, extractTo, killAll, isSevenZipPath };

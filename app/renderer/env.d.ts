@@ -11,7 +11,8 @@ type Source =
   | { type: 'library'; target?: { category: string; name: string } | null }
   | { type: 'browse' };
 
-type TagState = 'on' | 'ex';
+/** on: must have; ex: must not have; any: at least one of the "any" tags. */
+type TagState = 'on' | 'ex' | 'any';
 
 /** Anything h() accepts as a child: nodes, text, or nothing. */
 type Kid = Node | string | number | null | undefined | false;
@@ -28,17 +29,38 @@ interface AppState {
   done: boolean;
   gen: number;
   emptyPages: number;
+  /** Pages in a row that Hide (viewed) left empty; paging pauses after 3. */
+  viewedEmpty: number;
+  viewedPaused: boolean;
   selected: Set<number>;
   anchor: number | null;
   groupBy: string | null;
   cats: Map<string, TagCategory>;
   poolNames: Map<number, string>;
   saved: Set<number>;
+  removed: Set<number>;
+  newIds: Set<number>;
+  focusId: number | null;
   blRules: BlacklistRule[];
   showHidden: boolean;
   cells: Map<number, HTMLElement>;
   view: { list: Post[]; idx: number; original: boolean; external?: boolean };
 }
 
-/** One blacklist line: all of `all`, none of `none`, and at least one of `any` (if given). */
-interface BlacklistRule { all: string[]; none: string[]; any: string[] }
+
+/** Only defined when main/ loads blacklist.js through require. */
+declare var module: { exports: unknown } | undefined;
+
+/** renderer/shortcuts.js, loaded as a plain script (it also exports itself for the docs script). */
+declare const SHORTCUTS: ShortcutDef[];
+declare function keyLabel(combo: string): string;
+declare const CONTEXT_NAMES: Record<ShortcutContext, string>;
+declare const COMBO_RE: RegExp;
+
+/** renderer/blacklist.js, loaded as a plain script (it also exports itself for main/). */
+declare const Blacklist: {
+  parse(text: unknown): BlacklistRule[];
+  matches(rules: BlacklistRule[], post: Post): boolean;
+  singleTags(rules: BlacklistRule[]): Set<string>;
+  tagSetOf(post: Post): Set<string>;
+};

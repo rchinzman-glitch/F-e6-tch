@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, $$, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText */
+/* global e6, S, h, $, $$, tokenOf, parseToken, Keys, TagCheck, Viewed, Reader, Tidy, Searches, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText, Backup, PinLock, Cbz, Stats */
 
 const Dialogs = (() => {
   /** @type {(() => void) | null} */
@@ -10,9 +10,11 @@ const Dialogs = (() => {
    * @param {string} title
    * @param {Kid | Kid[]} body
    * @param {Kid[]} [buttons]
-   * @param {{ wide?: boolean }} [opts]
+   * @param {{ wide?: boolean, onClose?: () => void }} [opts]  onClose runs however it closes
    */
-  function show(title, body, buttons = [], { wide = false } = {}) {
+  function show(title, body, buttons = [], { wide = false, onClose: whenClosed } = {}) {
+    if (!$('#modal').classList.contains('hidden')) close();
+    onClose = whenClosed || null;
     const dlg = $('#dlg');
     dlg.className = 'dlg' + (wide ? ' wide' : '');
     dlg.replaceChildren(h('h2', {}, title), ...[body].flat().map((k) => (k instanceof Node ? k : k === null || k === undefined || k === false ? '' : String(k))), h('div', { class: 'btns' }, ...buttons));
@@ -27,9 +29,24 @@ const Dialogs = (() => {
     if (onClose) { const f = onClose; onClose = null; f(); }
   }
   $('#modal').addEventListener('mousedown', (e) => { if (e.target === $('#modal') && !$('#dlg').dataset.busy) close(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden') && !$('#dlg').dataset.busy) close(); });
+  // preventDefault: the same Esc mustn't also close the viewer underneath (renderer/keys.js).
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.body.classList.contains('locked') && !$('#modal').classList.contains('hidden') && !$('#dlg').dataset.busy) { e.preventDefault(); close(); } });
 
   const cancelBtn = (label = 'Cancel') => h('button', { onclick: close }, label);
+
+  /**
+   * A yes/no question. True only for the OK button.
+   * @param {string} title @param {string} text @param {string} okLabel
+   * @returns {Promise<boolean>}
+   */
+  function confirmBox(title, text, okLabel) {
+    return new Promise((resolve) => {
+      let answer = false;
+      show(title, [h('div', { class: 'note' }, text)],
+        [h('button', { onclick: close }, 'Cancel'), h('button', { class: 'accent', onclick: () => { answer = true; close(); } }, okLabel)],
+        { onClose: () => resolve(answer) });
+    });
+  }
   /** @param {string} label @param {...Kid} el */
   const row = (label, ...el) => h('div', { class: 'row' }, h('label', {}, label), ...el);
   /** @param {HTMLElement} input @param {() => unknown} fn */
@@ -54,13 +71,13 @@ const Dialogs = (() => {
   }
 
   function tagSearch() {
-    const cur = [...S.tagStates].map(([t, s]) => (s === 'ex' ? '-' : '') + t).join(' ');
+    const cur = [...S.tagStates].map(([t, s]) => tokenOf(t, s)).join(' ');
     const inp = h('textarea', { placeholder: 'river_otter rating:s -comic order:score', spellcheck: 'false', style: { minHeight: '70px' } });
     inp.value = cur;
-    const go = () => {
+    const go = async () => {
       const toks = inp.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
       close();
-      S.tagStates = new Map(toks.map((t) => t.startsWith('-') ? [t.slice(1), 'ex'] : [t, 'on']));
+      S.tagStates = new Map(await TagCheck.resolveTyped(/** @type {Array<[string, TagState]>} */ (toks.map(parseToken).filter(Boolean))));
       setSource({ type: 'latest' }, { keepTags: true });
     };
     onEnter(inp, go);
@@ -79,7 +96,8 @@ const Dialogs = (() => {
         if (found.length === 1) { close(); setSource({ type: 'pool', id: found[0].id, name: found[0].name }); return; }
         if (!found.length) { list.replaceChildren(h('div', { class: 'it' }, 'No pools match.')); return; }
         list.replaceChildren(...found.map((p) => h('div', { class: 'it', onclick: () => { close(); setSource({ type: 'pool', id: p.id, name: p.name }); } },
-          h('b', {}, `#${p.id}`), p.name, h('span', { class: 'small' }, `${p.count} posts`))));
+          h('b', {}, `#${p.id}`), p.name, h('span', { class: 'small' }, `${p.count} posts`),
+          h('button', { class: 'mini', title: 'Read it full-window, a page at a time', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); close(); Reader.open({ poolId: p.id, name: p.name }); } }, 'Read'))));
       } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Error: ' + errText(e))); }
     };
     onEnter(inp, go);
@@ -122,14 +140,32 @@ const Dialogs = (() => {
       [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Go')]);
   }
 
-  async function library() {
+  /** @param {'folders' | 'stats'} [tab] */
+  async function library(tab = 'folders') {
     const list = h('div', { class: 'list' }, h('div', { class: 'it' }, 'Reading folders…'));
-    show('Offline library', [h('div', { class: 'note' }, 'Browse what you\'ve saved, no internet needed. Sidebar tags filter it. Click the F-e6-tch logo to go back to e621.'), list],
-      [cancelBtn(), h('button', { class: 'accent', onclick: () => { close(); setSource({ type: 'library' }); } }, 'Show everything')]);
+    const statsBody = h('div', { class: 'stats hidden' });
+    const intro = h('div', { class: 'note' }, 'Browse what you\'ve saved, no internet needed. Sidebar tags filter it. Click the F-e6-tch logo to go back to e621.');
+    const tFolders = h('button', {}, 'Folders');
+    const tStats = h('button', { title: 'What you\'ve saved, in numbers and charts (offline)' }, 'Stats');
+    const pick = (/** @type {'folders' | 'stats'} */ t) => {
+      tFolders.classList.toggle('on', t === 'folders'); tStats.classList.toggle('on', t === 'stats');
+      list.classList.toggle('hidden', t !== 'folders'); intro.classList.toggle('hidden', t !== 'folders'); statsBody.classList.toggle('hidden', t !== 'stats');
+      $('#dlg').classList.toggle('wide', t === 'stats');
+      if (t === 'stats' && !statsBody.childElementCount) Stats.render(statsBody);
+    };
+    tFolders.onclick = () => pick('folders');
+    tStats.onclick = () => pick('stats');
+    show('Offline library', [h('div', { class: 'tabs' }, tFolders, tStats), intro, list, statsBody],
+      [cancelBtn(), h('button', { title: 'Pick any folder of pictures and export it as a comic archive', onclick: () => Cbz.open({ kind: 'dir' }, 'A folder of your choice') }, 'Folder to CBZ…'),
+        h('button', { title: 'Duplicates, better versions, posts you removed, and Check and repair', onclick: () => Tidy.open() }, 'Tidy up…'),
+        h('button', { class: 'accent', onclick: () => { close(); setSource({ type: 'library' }); } }, 'Show everything')]);
+    pick(tab);
     try {
       const targets = await e6.library.targets();
       list.replaceChildren(...(targets.length ? targets.map((t) => h('div', { class: 'it', onclick: () => { close(); setSource({ type: 'library', target: { category: t.category, name: t.name } }); } },
-        h('span', { class: 'small', style: { minWidth: '70px' } }, t.category), t.name)) : [h('div', { class: 'it' }, 'Nothing saved yet.')]));
+        h('span', { class: 'small', style: { minWidth: '70px' } }, t.category), t.name,
+        t.category === 'Pool' ? h('button', { class: 'mini', title: 'Read it full-window, a page at a time (offline)', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); close(); Reader.open({ target: { category: t.category, name: t.name } }); } }, 'Read') : null,
+        t.category === 'Pool' ? h('button', { class: 'mini', title: 'Export as a comic archive (CBZ), in pool order', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); Cbz.open({ kind: 'folder', category: t.category, name: t.name }, `Pool folder: ${t.name}`); } }, 'CBZ') : null)) : [h('div', { class: 'it' }, 'Nothing saved yet.')]));
     } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Error: ' + errText(e))); }
   }
 
@@ -138,7 +174,7 @@ const Dialogs = (() => {
   function defaultDest() {
     const s = S.source;
     const on = [...S.tagStates].filter(([, v]) => v === 'on').map(([k]) => k);
-    const query = [...S.tagStates].map(([t, v]) => (v === 'ex' ? '-' : '') + t).join(' ');
+    const query = [...S.tagStates].map(([t, v]) => tokenOf(t, v)).join(' ');
     if (s.type === 'pool') return { mode: 'folder', category: 'Pool', name: `${s.id} - ${s.name || ''}`.trim(), poolId: s.id };
     if (s.type === 'set') return { mode: 'folder', category: 'Set', name: s.shortname };
     if (s.type === 'fav') return { mode: 'folder', category: 'Favorites', name: s.user };
@@ -167,6 +203,14 @@ const Dialogs = (() => {
     upd();
     const bar = h('div', { class: 'progress hidden' }, h('div'));
     const log = h('div', { class: 'log hidden' });
+    // Posts removed from the library before: asked once for the whole batch.
+    const againBox = h('input', { type: 'checkbox' });
+    const again = h('label', { class: 'row hidden' }, againBox, '');
+    e6.record.removedOf(ids).then((gone) => {
+      if (!gone.length) return;
+      again.lastChild && (again.lastChild.textContent = ` ${gone.length === ids.length && gone.length === 1 ? 'You removed this post before. Save it anyway' : `${gone.length} of these were removed before. Save them anyway`} (otherwise ${gone.length === 1 ? 'it\'s' : 'they\'re'} skipped)`);
+      again.classList.remove('hidden');
+    }).catch(() => { /* they're skipped, as by default */ });
     const goBtn = h('button', { class: 'accent' }, `Save ${ids.length} post${ids.length > 1 ? 's' : ''}`);
     const closeBtn = cancelBtn();
     goBtn.onclick = async () => {
@@ -174,17 +218,23 @@ const Dialogs = (() => {
       const dest = byArtist.checked ? { mode: 'byArtist' } : { mode: 'folder', category: cat.value, name: name.value.trim(), poolId: cat.value === 'Pool' && d.poolId ? d.poolId : undefined };
       if (dest.mode === 'folder' && !dest.name) { toast('Give the folder a name.', 'err'); return; }
       goBtn.disabled = true; closeBtn.textContent = 'Run in background';
+      closeBtn.title = 'Close this; the save carries on under Jobs in the status bar';
       bar.classList.remove('hidden'); log.classList.remove('hidden');
+      // Other saves may be running too: follow only this one.
+      const ref = `s${Date.now()}${Math.random().toString(36).slice(2, 8)}`;
+      const ahead = (await e6.jobs.list().catch(() => [])).some((j) => j.lane === 'net' && (j.state === 'running' || j.state === 'queued'));
+      log.append(ahead ? 'Queued under Jobs; starts when the saves ahead of it finish.\n' : 'Saving… (you can close this; it carries on under Jobs).\n');
       const off = e6.library.onProgress((evt) => {
+        if (evt.ref !== ref) return;
         const fill = /** @type {HTMLElement | null} */ (bar.firstElementChild);
         if (evt.total && fill) fill.style.width = `${(100 * (evt.done || 0) / evt.total).toFixed(1)}%`;
-        $('#stJob').textContent = evt.total ? `Saving ${evt.done}/${evt.total}` : '';
         if (evt.state !== 'saved' && evt.state !== 'already') log.append(`#${evt.id}: ${evt.state}${evt.message ? ' (' + evt.message + ')' : ''}\n`);
         if (evt.state === 'saved' || evt.state === 'already') { S.saved.add(evt.id); }
       });
       try {
-        const r = await e6.library.save(ids, dest);
-        log.append(`Done. Saved ${r.saved}, already there ${r.already}${r.noUrl ? `, no file URL ${r.noUrl}` : ''}${r.failed ? `, failed ${r.failed}` : ''}.\n`);
+        const r = await e6.library.save(ids, dest, ref, { allowRemoved: againBox.checked });
+        if (!r) { log.append('Cancelled before it started.\n'); return; }
+        log.append(`Done. Saved ${r.saved}, already there ${r.already}${r.skipped ? `, skipped ${r.skipped} you removed before` : ''}${r.noUrl ? `, no file URL ${r.noUrl}` : ''}${r.failed ? `, failed ${r.failed}` : ''}.\n`);
         for (const f of r.folders) log.append(h('a', { href: '#', onclick: (/** @type {Event} */ e) => { e.preventDefault(); e6.shell.openPath(f).catch((er) => toast(errText(er), 'err')); } }, f), '\n');
         toast(`Saved ${r.saved} post${r.saved === 1 ? '' : 's'}${r.already ? ` (${r.already} already there)` : ''}${r.failed ? `, ${r.failed} failed` : ''}.`, r.failed ? 'err' : 'ok');
         S.selected.clear();
@@ -193,14 +243,14 @@ const Dialogs = (() => {
         log.append('Error: ' + errText(e) + '\n');
         toast('Save failed: ' + errText(e), 'err', 8000);
       } finally {
-        off(); $('#stJob').textContent = ''; closeBtn.textContent = 'Close'; repaint();
+        off(); closeBtn.textContent = 'Close'; closeBtn.title = ''; repaint();
       }
     };
     show(`Save ${ids.length} post${ids.length > 1 ? 's' : ''} offline`, [
       h('label', { class: 'row' }, oneFolder, ' Into one folder'),
       row('Category', cat), row('Folder name', name),
       h('label', { class: 'row' }, byArtist, ' Sort into artist folders (first artist on each post; none → _unknown_artist)'),
-      where,
+      where, again,
       h('div', { class: 'note' }, 'Files are named <post id>.<ext> (pool pages 001_<post id>.<ext>) and checked against e621\'s MD5. Tags and post details go into a _posts.json file in the same folder.'),
       bar, log,
     ], [closeBtn, goBtn]);
@@ -211,7 +261,7 @@ const Dialogs = (() => {
     const drop = h('div', { class: 'drop' }, 'Drop a picture or video here, or ', h('button', { onclick: () => pick() }, 'choose a file'));
     const url = h('input', { placeholder: 'or paste an image URL', style: { flex: 1 } });
     const status = h('div', { class: 'note' });
-    const results = h('div', { class: 'results' });
+    const results = h('div', { class: 'rev-results' });
     const preview = h('div', { style: { textAlign: 'center', marginTop: '8px' } });
 
     async function pick() {
@@ -233,12 +283,78 @@ const Dialogs = (() => {
     onEnter(url, searchUrl);
 
     /** @param {IqdbHit[]} hits */
-    function showHits(hits) {
-      if (!hits.length) { status.textContent = 'No matches on e621.'; return; }
-      status.textContent = `${hits.length} possible match${hits.length > 1 ? 'es' : ''}. The % is how similar each looks. Click one to open it.`;
-      const posts = hits.map((x) => x.post);
-      results.replaceChildren(...hits.map((x) => h('div', { class: 'result', onclick: () => { close(); openFound(x.post, posts); } },
-        h('img', { src: thumbOf(x.post) || '' }), h('div', {}, h('span', {}, `#${x.post.id}`), h('b', {}, `${Math.round(x.score)}%`)))));
+    function showHits(hits) { showMerged(hits, null, null, null); }
+
+    const MATCH = { exact: 'exact', probable: 'probable', unlikely: 'unlikely' };
+    /**
+     * IQDB's and Fluffle's answers together: e621 posts first (each labelled with what found
+     * it), then pictures on other sites.
+     * @param {IqdbHit[] | null} iqdb @param {FluffleHit[] | null} fl
+     * @param {string | null} iqdbErr @param {string | null} flErr
+     */
+    function showMerged(iqdb, fl, iqdbErr, flErr) {
+      /** @type {Map<number, { post: Post, labels: string[], rank: number }>} */
+      const onE621 = new Map();
+      const RANK = { exact: 1, probable: 2, unlikely: 3 };
+      for (const x of iqdb || []) onE621.set(x.post.id, { post: x.post, labels: [`IQDB ${Math.round(x.score)}%`], rank: 0 });
+      /** @type {FluffleHit[]} */
+      const elsewhere = [];
+      for (const x of fl || []) {
+        if (x.post) {
+          const had = onE621.get(x.post.id);
+          if (had) { had.labels.push(`Fluffle ${MATCH[x.match]}`); had.rank = Math.min(had.rank, RANK[x.match]); }
+          else onE621.set(x.post.id, { post: x.post, labels: [`Fluffle ${MATCH[x.match]}`], rank: RANK[x.match] });
+        } else elsewhere.push(x);
+      }
+      // Best first; matches Fluffle calls unlikely (and nothing else found) wait behind a button.
+      const e621All = [...onE621.values()].sort((a, b) => a.rank - b.rank);
+      const e621Good = e621All.filter((x) => x.rank < 3), e621Unlikely = e621All.filter((x) => x.rank === 3);
+      const extGood = elsewhere.filter((x) => x.match !== 'unlikely'), extUnlikely = elsewhere.filter((x) => x.match === 'unlikely');
+      const posts = e621All.map((x) => x.post);
+      /** @param {{ post: Post, labels: string[] }} x */
+      const postCard = (x) => h('div', { class: 'result', onclick: () => { close(); openFound(x.post, posts); } },
+        h('img', { src: thumbOf(x.post) || '' }), h('div', {}, h('span', {}, `#${x.post.id}`), h('b', {}, x.labels.join(' · '))));
+      /** @param {FluffleHit} x */
+      const extCard = (x) => {
+        const host = new URL(x.url).hostname.replace(/^www\./, '');
+        return h('div', { class: 'result ext', title: `${x.url}${x.distance !== null ? `\nDistance ${x.distance.toFixed(3)}: lower is closer (only comparable within this search)` : ''}` },
+          x.thumb ? h('img', { src: x.thumb, alt: '' }) : h('div', { class: 'nothumb' }, x.platform),
+          h('div', {}, h('span', {}, x.platform), h('b', {}, MATCH[x.match])),
+          x.authors.length ? h('div', { class: 'small' }, 'by ' + x.authors.join(', ')) : null,
+          h('div', { class: 'acts' },
+            h('button', { class: 'mini', title: x.url, onclick: () => e6.shell.open(x.url).catch((e) => toast(errText(e), 'err')) }, `Open (${host})`),
+            x.authors.length ? h('button', { class: 'mini', title: `Look for ${x.authors[0]} as an e621 artist tag. Names on other sites don't always match; suggestions appear if it isn't found. Replaces your current search.`, onclick: () => artistSearch(x.authors[0]) }, 'Search e621 for this artist') : null));
+      };
+      const parts = [];
+      if (e621Good.length) parts.push(h('div', { class: 'cat-h' }, `On e621 (${e621Good.length})`), h('div', { class: 'results' }, ...e621Good.map(postCard)));
+      if (extGood.length) parts.push(h('div', { class: 'cat-h' }, `On other sites, from Fluffle (${extGood.length})`), h('div', { class: 'results' }, ...extGood.map(extCard)));
+      const nUnlikely = e621Unlikely.length + extUnlikely.length;
+      if (nUnlikely) {
+        const box = h('div', { class: 'hidden' },
+          e621Unlikely.length ? h('div', { class: 'cat-h' }, `Unlikely, on e621 (${e621Unlikely.length})`) : null,
+          e621Unlikely.length ? h('div', { class: 'results' }, ...e621Unlikely.map(postCard)) : null,
+          extUnlikely.length ? h('div', { class: 'cat-h' }, `Unlikely, on other sites (${extUnlikely.length})`) : null,
+          extUnlikely.length ? h('div', { class: 'results' }, ...extUnlikely.map(extCard)) : null);
+        const label = `Show ${nUnlikely} unlikely match${nUnlikely === 1 ? '' : 'es'}`;
+        const btn = h('button', { class: 'mini unlikely-toggle', onclick: () => { const open = box.classList.toggle('hidden'); btn.textContent = open ? label : `Hide unlikely matches`; } }, label);
+        parts.push(h('div', { class: 'row' }, btn), box);
+      }
+      results.replaceChildren(...parts);
+      const notes = [];
+      if (iqdbErr) notes.push('e621 similar-image search failed: ' + iqdbErr);
+      if (flErr) notes.push('Fluffle failed: ' + flErr);
+      const n = e621Good.length + extGood.length;
+      status.textContent = n ? `${n} possible match${n > 1 ? 'es' : ''}. Click an e621 post to open it.` : (iqdbErr && (flErr || !fl) ? '' : nUnlikely ? 'No good matches; only unlikely ones.' : 'No matches found.');
+      if (notes.length) status.append(h('div', { class: 'err' }, notes.join(' ')));
+    }
+
+    /** An author name from another site, tried as an e621 artist tag. @param {string} name */
+    function artistSearch(name) {
+      const tag = name.trim().toLowerCase().replace(/\s+/g, '_');
+      if (!tag) return;
+      close();
+      S.tagStates = new Map([[tag, 'on']]);
+      setSource({ type: 'latest' }, { keepTags: true });
     }
 
     /** @param {PickedFile} file */
@@ -250,24 +366,34 @@ const Dialogs = (() => {
         const r = await e6.reverse.md5(token);
         if (r.post) { status.textContent = `Exact match: post #${r.post.id}${r.local ? ' (already in your library)' : ''}.`; showExact(r.post); return; }
       } catch (e) { status.textContent = 'MD5 lookup failed: ' + errText(e); }
-      status.textContent = isVid ? 'No exact copy. Taking a frame to search for similar images…' : 'No exact copy. Searching e621 for similar images…';
+      const useFluffle = !!S.settings.fluffleEnabled;
+      const where = useFluffle ? 'e621 and Fluffle' : 'e621';
+      status.textContent = isVid ? `No exact copy. Taking a frame to search ${where} for similar images…` : `No exact copy. Searching ${where} for similar images…`;
+      /** @type {Uint8Array} */
+      let jpg;
       try {
-        const jpg = await toJpeg(`e6media://pick/${token}`, isVid);
+        jpg = await toJpeg(`e6media://pick/${token}`, isVid);
         const objUrl = URL.createObjectURL(new Blob([/** @type {BlobPart} */ (jpg)], { type: 'image/jpeg' }));
         // Revoked once shown: the picture stays on screen, the blob doesn't stay in memory.
         preview.append(h('img', { src: objUrl, onload: () => URL.revokeObjectURL(objUrl), onerror: () => URL.revokeObjectURL(objUrl), style: { maxHeight: '120px', borderRadius: '6px' } }));
-        showHits(await e6.reverse.iqdb({ bytes: jpg }));
-      } catch (e) { status.textContent = 'Similar-image search failed: ' + errText(e); }
+      } catch (e) { status.textContent = 'Similar-image search failed: ' + errText(e); return; }
+      // Both at once; neither waits for the other.
+      const [iq, fl] = await Promise.allSettled([
+        e6.reverse.iqdb({ bytes: jpg }),
+        useFluffle ? encodePicture(`e6media://pick/${token}`, isVid, 'png').then((png) => e6.reverse.fluffle({ bytes: png })) : Promise.resolve(null),
+      ]);
+      showMerged(iq.status === 'fulfilled' ? iq.value : null, fl.status === 'fulfilled' ? fl.value : null,
+        iq.status === 'rejected' ? errText(iq.reason) : null, fl.status === 'rejected' ? errText(fl.reason) : null);
     }
 
     /** @param {Post} p */
     function showExact(p) {
-      results.replaceChildren(h('div', { class: 'result', onclick: () => { close(); openFound(p, [p]); } },
-        h('img', { src: thumbOf(p) || '' }), h('div', {}, h('span', {}, `#${p.id}`), h('b', {}, 'exact'))));
+      results.replaceChildren(h('div', { class: 'results' }, h('div', { class: 'result', onclick: () => { close(); openFound(p, [p]); } },
+        h('img', { src: thumbOf(p) || '' }), h('div', {}, h('span', {}, `#${p.id}`), h('b', {}, 'exact')))));
       status.append(' ', h('button', { onclick: () => e6.shell.open(`https://e621.net/posts/${p.id}`) }, 'Open on e621'));
     }
 
-    show('Reverse search', [h('div', { class: 'note' }, 'First looks for an exact copy of the file. If there isn\'t one, the picture (or one frame of a video) goes to e621\'s similar-image search (IQDB).'),
+    show('Reverse search', [h('div', { class: 'note' }, 'First looks for an exact copy of the file. If there isn\'t one, the picture (or one frame of a video) goes to e621\'s similar-image search (IQDB)' + (S.settings.fluffleEnabled ? ', and a small copy to Fluffle, which also searches other art sites. A pasted URL only goes to IQDB.' : '. Fluffle can search other art sites too: turn it on in Settings.')),
       drop, h('div', { class: 'row' }, url, h('button', { onclick: searchUrl }, 'Search')), status, preview, results], [cancelBtn('Close')], { wide: true });
   }
 
@@ -285,6 +411,16 @@ const Dialogs = (() => {
    * @returns {Promise<Uint8Array>}
    */
   async function toJpeg(url, isVid) {
+    return encodePicture(url, isVid, 'jpeg');
+  }
+
+  /**
+   * The picture (or a video frame) re-encoded: JPEG with the longest side at most 1024 px
+   * for IQDB, or PNG with the shortest side at most 256 px (transparency kept) for Fluffle.
+   * @param {string} url @param {boolean} isVid @param {'jpeg' | 'png'} kind
+   * @returns {Promise<Uint8Array>}
+   */
+  async function encodePicture(url, isVid, kind) {
     /** @type {CanvasImageSource} */
     let src;
     /** @type {number} */
@@ -308,14 +444,14 @@ const Dialogs = (() => {
       await img.decode().catch(() => { throw new Error('cannot read this image'); });
       src = img; w = img.naturalWidth; hgt = img.naturalHeight;
     }
-    const k = Math.min(1, 1024 / Math.max(w, hgt));
+    const k = kind === 'png' ? Math.min(1, 256 / Math.min(w, hgt)) : Math.min(1, 1024 / Math.max(w, hgt));
     const c = document.createElement('canvas');
     c.width = Math.round(w * k); c.height = Math.round(hgt * k);
     const ctx = c.getContext('2d');
     if (!ctx) throw new Error('this picture could not be converted');
     ctx.drawImage(src, 0, 0, c.width, c.height);
     /** @type {Blob | null} */
-    const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.9));
+    const blob = await new Promise((res) => (kind === 'png' ? c.toBlob(res, 'image/png') : c.toBlob(res, 'image/jpeg', 0.9)));
     if (!blob) throw new Error('this picture could not be converted');
     return new Uint8Array(await blob.arrayBuffer());
   }
@@ -428,11 +564,13 @@ const Dialogs = (() => {
       const folders = boxes.filter((b) => b.checked).map((b) => b.value);
       if (!folders.length) return;
       if (!confirm(`Compact ${folders.length} folder${folders.length === 1 ? '' : 's'}? The loose files are deleted once the archive checks out. Other apps won't be able to open them until you extract the archive.`)) return;
-      goBtn.disabled = true; $('#dlg').dataset.busy = '1'; closeBtn.disabled = true;
+      goBtn.disabled = true; closeBtn.textContent = 'Run in background';
+      closeBtn.title = 'Close this; Compact carries on under Jobs in the status bar';
       log.classList.remove('hidden');
-      const off = e6.compact.onProgress((evt) => { log.append(`${evt.folder}: ${evt.message}\n`); log.scrollTop = log.scrollHeight; $('#stJob').textContent = `Compacting ${evt.folder}…`; });
+      const off = e6.compact.onProgress((evt) => { log.append(`${evt.folder}: ${evt.message}\n`); log.scrollTop = log.scrollHeight; });
       try {
         const res = await e6.compact.run(folders, { format: /** @type {ArchiveFormat} */ (fmt.value), useJxl: jxlBox.checked });
+        if (!res) { log.append('Cancelled before it started.\n'); return; }
         const ok = res.filter((r) => !r.error).reduce((a, r) => a + (r.packed || 0), 0);
         const savedBytes = res.reduce((a, r) => a + (r.saved || 0), 0);
         const bad = res.filter((r) => r.error);
@@ -440,7 +578,7 @@ const Dialogs = (() => {
         toast(`Compacted ${ok} files.`, bad.length ? 'err' : 'ok');
         refreshLibraryCount();
       } catch (e) { log.append('Error: ' + errText(e) + '\n'); }
-      finally { off(); delete $('#dlg').dataset.busy; closeBtn.disabled = false; closeBtn.textContent = 'Close'; $('#stJob').textContent = ''; }
+      finally { off(); closeBtn.textContent = 'Close'; closeBtn.title = ''; }
     };
   }
 
@@ -468,9 +606,20 @@ const Dialogs = (() => {
     const hours = num(s.cacheHours, 1, 24);
     const maxMb = num(s.cacheMaxMB, 100, 100000);
     const perPage = num(s.postsPerPage, 20, 320);
+    const followHours = num(s.followCheckHours, 1, 168);
+    const elsewhere = h('select', {}, h('option', { value: 'copy', selected: s.savedElsewhere !== 'skip' }, 'copy it here too'), h('option', { value: 'skip', selected: s.savedElsewhere === 'skip' }, 'skip it'));
     const sz = h('input', { value: s.sevenZipPath || '', placeholder: 'blank = find 7-Zip automatically', spellcheck: 'false' });
     const autoplay = h('input', { type: 'checkbox', checked: s.autoplayVideo });
+    const zoomSel = h('select', {}, ...[[0, 'off'], [400, 'after 0.4 s'], [800, 'after 0.8 s']].map(([v, t]) => h('option', { value: String(v), selected: s.zoomDelay === v }, String(t))));
     const mute = h('input', { type: 'checkbox', checked: s.muteVideo });
+    const keepTyped = h('input', { type: 'checkbox', checked: !!s.keepTypedTags });
+    const viewedPart = Viewed.settingsRows(s);
+    /** Back up, Restore and Undo save these settings first, and come back here after. */
+    const backupHooks = { saveFirst: async () => true };
+    const backupPart = Backup.settingsPart(s, () => backupHooks.saveFirst());
+    const lockPart = PinLock.settingsPart(s, () => backupHooks.saveFirst());
+    const flOn = h('input', { type: 'checkbox', checked: !!s.fluffleEnabled });
+    const flNsfw = h('input', { type: 'checkbox', checked: s.fluffleNsfw !== false });
     const rs = { s: h('input', { type: 'checkbox', checked: s.defaultRatings.s }), q: h('input', { type: 'checkbox', checked: s.defaultRatings.q }), e: h('input', { type: 'checkbox', checked: s.defaultRatings.e }) };
     const cacheInfo = h('span', { class: 'small' }, '…');
     /** @type {Partial<AppInfo>} */
@@ -478,7 +627,8 @@ const Dialogs = (() => {
     e6.cache.stats().then((c) => { cacheInfo.textContent = `${c.files} files, ${fmtBytes(c.bytes)}`; }).catch(() => { /* the size just stays blank */ });
 
     const saveBtn = h('button', { class: 'accent' }, 'Save settings');
-    saveBtn.onclick = async () => {
+    /** Saves what's in the dialog; true when it worked. @param {boolean} [stay] keep the dialog open */
+    const saveSettings = async (stay = false) => {
       const patch = {
         username: user.value.trim(),
         ...(key.value.trim() ? { apiKey: key.value.trim() } : {}),
@@ -487,19 +637,25 @@ const Dialogs = (() => {
         blacklist: bl.value,
         requestIntervalMs: Number(interval.value), downloadDelayMs: Number(dl.value), mediaConcurrency: Number(conc.value),
         cacheHours: Number(hours.value), cacheMaxMB: Number(maxMb.value), postsPerPage: Number(perPage.value), // the main process clamps it
-        autoplayVideo: autoplay.checked, muteVideo: mute.checked, sevenZipPath: sz.value.trim(),
+        zoomDelay: Number(zoomSel.value), autoplayVideo: autoplay.checked, muteVideo: mute.checked, keepTypedTags: keepTyped.checked, viewedForgetDays: viewedPart.value(), viewedKeep: viewedPart.keep(), ...backupPart.value(), ...lockPart.value(), fluffleEnabled: flOn.checked, fluffleNsfw: flNsfw.checked, sevenZipPath: sz.value.trim(),
         defaultRatings: { s: rs.s.checked, q: rs.q.checked, e: rs.e.checked },
+        followCheckHours: Number(followHours.value),
+        savedElsewhere: /** @type {'copy' | 'skip'} */ (elsewhere.value === 'skip' ? 'skip' : 'copy'),
       };
       try {
         const before = S.settings;
         applySettings(await e6.settings.set(patch));
-        close();
-        toast('Settings saved.', 'ok');
+        if (before.viewedForgetDays !== S.settings.viewedForgetDays || before.viewedKeep !== S.settings.viewedKeep) Viewed.refresh();
+        if (!stay) { close(); toast('Settings saved.', 'ok'); }
         if (before.username !== S.settings.username || before.hasApiKey !== S.settings.hasApiKey || patch.apiKey || before.postsPerPage !== S.settings.postsPerPage) reload();
         else { renderGrid(); renderSidebar(); updateCounts(); }
         refreshLibraryCount();
-      } catch (e) { toast('Could not save settings: ' + errText(e), 'err'); }
+        return true;
+      } catch (e) { toast('Could not save settings: ' + errText(e), 'err'); return false; }
     };
+    saveBtn.onclick = () => { saveSettings(); };
+    backupHooks.saveFirst = () => saveSettings(true);
+    const keysPart = Keys.settingsSection();
     show('Settings', [
       h('fieldset', {}, h('legend', {}, 'e621 account (optional)'),
         row('Username', user), row('API key', key),
@@ -518,9 +674,30 @@ const Dialogs = (() => {
         row('Posts per page', perPage),
         row('Cache', cacheInfo, h('button', { onclick: async () => { await e6.cache.clear(); cacheInfo.textContent = 'cleared'; } }, 'Clear cache')),
         h('div', { class: 'note' }, `User-Agent: ${info.userAgent || ''}`)),
+      h('fieldset', {}, h('legend', {}, 'Following'),
+        row('Check every (hours)', followHours, h('span', { class: 'small' }, 'at least 1; also checked 30 seconds after the app starts'))),
+      h('fieldset', {}, h('legend', {}, 'Saving'), row('A post already saved in another folder', elsewhere)),
+      h('fieldset', {}, h('legend', {}, 'Typing tags'),
+        h('label', { class: 'row' }, keepTyped, ' Keep the name I type when it\'s an alias (e.g. keep wolfy instead of switching to wolf)'),
+        h('div', { class: 'note' }, 'e621 searches an alias as its tag either way. Tags with no posts get a red underline and suggestions; tags e621 marks as invalid get an orange one.')),
+      h('fieldset', {}, h('legend', {}, 'Thumbnails'), row('Zoom when the mouse rests on one', zoomSel, h('span', { class: 'small' }, 'or press Z on the post in focus'))),
+      h('fieldset', {}, h('legend', {}, 'Viewed posts'), viewedPart.el),
+      h('fieldset', {}, h('legend', {}, 'Reverse search'),
+        h('label', { class: 'row' }, flOn, ' Also search Fluffle (fluffle.xyz), which covers Fur Affinity, Twitter, Bluesky, DeviantArt and more'),
+        h('label', { class: 'row' }, flNsfw, ' Include results not marked safe for work (Twitter and Bluesky results are always marked so)'),
+        h('div', { class: 'note' }, 'Off by default. When on, and e621 has no exact copy, a small copy of your picture (256 px on its shortest side) is sent to Fluffle, a separate service not run by e621. Nothing else is sent: no e621 account details. Only when you search, at most once every 5 seconds.')),
+      h('fieldset', {}, h('legend', {}, 'Saved searches'),
+        h('div', { class: 'row' }, h('button', { onclick: () => Searches.exportPresets(), title: 'Save every saved search to a JSON file' }, 'Export…'),
+          h('button', { onclick: () => Searches.importPresets(), title: 'Add saved searches from a JSON file (same names get a number)' }, 'Import…'),
+          h('span', { class: 'small' }, `${(S.settings.presets || []).length} saved`))),
+      h('fieldset', {}, h('legend', {}, 'Backup'), backupPart.el),
+      h('fieldset', {}, h('legend', {}, 'PIN lock'), lockPart.el),
       h('fieldset', {}, h('legend', {}, 'Compact'), row('7-Zip program', sz)),
+      h('fieldset', {}, h('legend', {}, 'Shortcuts (saved as you change them)'),
+        h('div', { class: 'note' }, 'Changes save straight away; Cancel below doesn\'t undo them. A key can only do one thing in each place. Press ? anywhere for the list.'),
+        keysPart.el),
       h('fieldset', {}, h('legend', {}, 'Video'), h('div', { class: 'row' }, h('label', {}, autoplay, ' Autoplay'), h('label', {}, mute, ' Start muted'))),
-    ], [cancelBtn(), saveBtn], { wide: true });
+    ], [cancelBtn(), saveBtn], { wide: true, onClose: keysPart.dispose });
   }
 
   // First start without an API key: walk through getting one.
@@ -558,6 +735,6 @@ const Dialogs = (() => {
   return {
     /** @param {string | undefined} k */
     open: (k) => { if (k && Object.hasOwn(table, k)) table[/** @type {keyof typeof table} */ (k)](); },
-    save, browse, close, welcome,
+    save, browse, close, welcome, show, confirm: confirmBox, library,
   };
 })();

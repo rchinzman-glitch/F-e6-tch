@@ -77,3 +77,7 @@ const Blacklist = (() => {
 
   return { parse, matches, singleTags, tagSetOf };
 })();
+
+// The main process uses the same rules for auto-saves (main/follows.js).
+/* global module -- defined only when main/blacklist.js requires this file */
+if (typeof module === 'object' && module) module.exports = Blacklist;

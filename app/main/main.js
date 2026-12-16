@@ -2,17 +2,30 @@
 const path = require('path');
 const fsp = require('fs').promises;
 const { fileURLToPath } = require('url');
-const { md5File, errorMessage } = require('./util');
+const { md5File, errorMessage, writeJsonAtomic } = require('./util');
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session } = require('electron');
 
 const settings = require('./settings');
 const cache = require('./cache');
 const api = require('./api');
+const fluffle = require('./fluffle');
+const backup = require('./backup');
+const lock = require('./lock');
+const check = require('./check');
+const cbz = require('./cbz');
+const stats = require('./stats');
+const artists = require('./artists');
+const viewed = require('./viewed');
 const media = require('./media');
 const library = require('./library');
 const compact = require('./compact');
 const sevenzip = require('./sevenzip');
 const profile = require('./profile');
+const follows = require('./follows');
+const jobs = require('./jobs');
+const record = require('./record');
+/** Files this app wrote this session (exports, saved reports): the only ones Show in folder will point at. @type {Set<string>} */
+const exported = new Set();
 
 // A separate profile (settings + cache) can be used for testing: F_E6_TCH_PROFILE=<folder>
 // (E6_DESKTOP_PROFILE still works). Otherwise always %APPDATA%\F-e6-tch, so the dev build
@@ -25,11 +38,16 @@ media.registerScheme();
 /** @type {BrowserWindow | null} */
 let win = null;
 
+/** Events held back while locked: channel -> its latest payload. @type {Map<string, unknown>} */
+const held = new Map();
 /**
  * @param {string} channel
  * @param {unknown} payload
  */
 function send(channel, payload) {
+  // Locked: the window hears nothing but the lock. The latest of each is kept and sent
+  // on unlock, so it catches up.
+  if (lock.isLocked() && channel !== 'lock:changed') { held.set(channel, payload); return; }
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
@@ -48,12 +66,24 @@ function createWindow() {
       sandbox: true,
     },
   });
+  if (lock.isLocked()) win.setContentProtection(true);
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' }; });
   // The window is a single page: it never navigates. Web links go to the browser.
   win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); openExternal(url); });
   win.webContents.on('will-redirect', (e) => e.preventDefault());
-  if (process.argv.includes('--devtools')) win.webContents.openDevTools({ mode: 'detach' });
+  if (!app.isPackaged && process.argv.includes('--devtools')) win.webContents.openDevTools({ mode: 'detach' });
+  // Closing with jobs running: ask first. A save stops between files, so nothing is half-written.
+  win.on('close', (e) => {
+    const n = jobs.active();
+    if (!n || !win) return;
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'question', buttons: ['Quit anyway', 'Keep running'], defaultId: 1, cancelId: 1,
+      message: `${n} job${n === 1 ? ' is' : 's are'} running. Quit anyway?`,
+      detail: 'Files already saved stay saved. Anything not saved yet is left for next time.',
+    });
+    if (choice !== 0) e.preventDefault();
+  });
 }
 
 /** @param {unknown} url */
@@ -95,6 +125,8 @@ function trustedSender(e) {
 function handle(channel, fn) {
   ipcMain.handle(channel, async (e, ...args) => {
     if (!trustedSender(e)) return { ok: false, error: 'Refused: not the app window' };
+    // Locked: only the lock's own calls are answered.
+    if (lock.isLocked() && !channel.startsWith('lock:')) return { ok: false, error: 'The app is locked', status: 423 };
     try { return { ok: true, value: await fn(...args) }; }
     catch (err) { return { ok: false, error: errorMessage(err), status: /** @type {{ status?: number }} */ (err).status }; }
   });
@@ -131,6 +163,19 @@ async function registerPick(file) {
   return { token: media.registerPick(file), name: path.basename(file), size: st.size };
 }
 
+/**
+ * A save destination from the window: by artist, or one folder in a known category.
+ * @param {unknown} d
+ * @returns {d is SaveDest}
+ */
+function isSaveDest(d) {
+  if (!d || typeof d !== 'object') return false;
+  const o = /** @type {Record<string, unknown>} */ (d);
+  if (o.mode === 'byArtist') return true;
+  return o.mode === 'folder' && typeof o.category === 'string' && settings.CATEGORIES.includes(o.category) &&
+    typeof o.name === 'string' && o.name.trim() !== '' && (o.poolId === undefined || (Number.isSafeInteger(o.poolId) && Number(o.poolId) > 0));
+}
+
 function registerIpc() {
   handle('settings:get', () => settings.forUi());
   handle('settings:set', async (patch) => {
@@ -148,11 +193,14 @@ function registerIpc() {
   // Queue priorities from the window: 0 (first) to 3; anything else (NaN...) would break the sort.
   /** @param {unknown} v @param {number} d */
   const prio = (v, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(3, Math.max(0, n)) : d; };
-  handle('posts:search', (opts) => api.searchPosts({ ...(opts && typeof opts === 'object' ? opts : {}), prio: prio(opts?.prio, 0) }));
+  // Only what a search needs: the cache bypass and retry count are for follow checks.
+  handle('posts:search', (opts) => api.searchPosts({ tags: String(opts?.tags ?? ''), page: opts?.page, limit: opts?.limit, ttlMs: opts?.ttlMs, prio: prio(opts?.prio, 0) }));
   handle('posts:get', (id) => api.getPost(id));
   handle('posts:byIds', (ids) => api.getPostsByIds(ids, 0));
   handle('tags:info', (names, p) => api.tagInfo(Array.isArray(names) ? names.map(String) : [], prio(p, 2)));
   handle('tags:autocomplete', (q) => api.autocomplete(q));
+  handle('tags:aliases', (names) => api.aliases(Array.isArray(names) ? names.slice(0, 400).map(String) : [], 0)); // someone is waiting on it
+  handle('tags:suggest', (name) => api.suggestTags(String(name)));
   handle('pools:info', (ids) => api.pools(ids));
   handle('pool:find', (text) => api.findPool(text));
   handle('pool:posts', (id) => api.poolPosts(id));
@@ -162,10 +210,149 @@ function registerIpc() {
   handle('library:saved', (ids) => library.savedIds(ids));
   handle('library:posts', (filter) => library.libraryPosts(filter));
   handle('library:targets', () => library.listTargets());
-  handle('save:run', (ids, dest) => library.savePosts(ids, dest, (evt) => send('save:progress', evt)));
+  handle('library:stats', () => stats.get());
+  handle('notes:get', (ids) => api.notesFor((Array.isArray(ids) ? ids : []).map(Number), 4));
+  handle('artist:info', (name, opts) => artists.get(String(name || ''), { offline: !!opts?.offline }));
+  handle('media:readerWanted', (ids, gen) => { media.setReaderWanted(Array.isArray(ids) ? ids.slice(0, 20) : null, Number(gen)); });
+  handle('library:folderPool', (t) => library.folderPool(t));
+  handle('reader:progress', (poolId) => settings.readerProgress(poolId));
+  handle('reader:setProgress', (entry) => settings.setReaderProgress(entry));
+  handle('search:setHistory', (list) => settings.setSearchHistory(list));
+  ipcMain.on('reader:setProgressSync', (e, entry) => {
+    e.returnValue = null;
+    if (!trustedSender(e)) return;
+    if (lock.isLocked()) return;
+    try { settings.setReaderProgress(entry); settings.flush(); } catch { /* best effort on quit */ }
+  });
+  // A save from the window runs as a job; its progress events carry the window's ref so
+  // the save dialog can follow just its own save.
+  handle('save:run', (ids, dest, ref, opts) => {
+    const list = Array.isArray(ids) ? ids.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0) : [];
+    if (!isSaveDest(dest)) throw new Error('Unknown save destination');
+    const tag = typeof ref === 'string' ? ref.slice(0, 40) : '';
+    const allowRemoved = !!(opts && typeof opts === 'object' && /** @type {{ allowRemoved?: unknown }} */ (opts).allowRemoved === true);
+    return jobs.submit(library.saveJob(list, dest, { allowRemoved, onEvent: (evt) => send('save:progress', { ...evt, ref: tag }) })).promise;
+  });
+  // Removing posts and Tidy up. Each change rescans and tells the window.
+  /** @template T @param {Promise<T>} p @returns {Promise<T>} */
+  // These rescan as they finish, so the window gets the count without another scan.
+  const thenChanged = (p) => p.then((v) => { send('library:changed', library.count()); return v; });
+  handle('library:copiesOf', (ids) => library.copiesOf(ids));
+  handle('library:remove', (ids) => thenChanged(library.removePosts(ids)));
+  handle('record:removedOf', (ids) => record.removedOf(ids));
+  handle('record:list', () => ({ items: record.listRemoved(1000), total: record.removedCount() }));
+  handle('record:problem', () => record.takeProblem());
+  handle('record:unremove', (ids) => record.unremove(ids));
+  handle('tidy:duplicates', () => library.duplicates());
+  // A JSON file the user picks: written (export) or read (import, at most 50 MB).
+  handle('file:saveJson', async (defaultName, data) => {
+    // The app window (handle() only answers it), not whichever window has focus.
+    const name = typeof defaultName === 'string' ? defaultName.replace(/[\\/:*?"<>|]/g, '_').slice(0, 120) : 'export.json';
+    const opts = { defaultPath: path.join(app.getPath('documents'), name), filters: [{ name: 'JSON', extensions: ['json'] }] };
+    const r = win && !win.isDestroyed() ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+    if (r.canceled || !r.filePath) return null;
+    await writeJsonAtomic(r.filePath, data);
+    return r.filePath;
+  });
+  handle('file:openJson', async () => {
+    /** @type {Electron.OpenDialogOptions} */
+    const opts = { properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] };
+    const r = win && !win.isDestroyed() ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    if (r.canceled || !r.filePaths[0]) return null;
+    const st = await fsp.stat(r.filePaths[0]);
+    if (st.size > 50 * 1024 * 1024) throw new Error('That file is over 50 MB, too big to be an export from this app');
+    try { return JSON.parse(await fsp.readFile(r.filePaths[0], 'utf8')); }
+    catch { throw new Error('That file isn\'t valid JSON'); }
+  });
+  // The PIN lock.
+  handle('lock:status', () => lock.status());
+  handle('lock:lock', () => lock.lock());
+  handle('lock:unlock', (pin) => lock.unlock(pin));
+  handle('lock:setPin', (current, next) => lock.setPin(current, next));
+  handle('lock:forgot', () => {
+    lock.forgot();
+    setTimeout(() => { app.relaunch(); app.quit(); }, 300);
+    return true;
+  });
+  // Backup and restore.
+  handle('backup:save', async (opts) => {
+    const o = /** @type {Record<string, unknown>} */ (opts && typeof opts === 'object' ? opts : {});
+    const day = new Date().toISOString().slice(0, 10);
+    const dlg = { defaultPath: path.join(app.getPath('documents'), `F-e6-tch-backup-${day}.json`), filters: [{ name: 'JSON', extensions: ['json'] }] };
+    const r = win && !win.isDestroyed() ? await dialog.showSaveDialog(win, dlg) : await dialog.showSaveDialog(dlg);
+    if (r.canceled || !r.filePath) return null;
+    return backup.saveTo(r.filePath, { includeKey: o.includeKey === true, includeViewed: o.includeViewed === true });
+  });
+  handle('backup:open', async () => {
+    /** @type {Electron.OpenDialogOptions} */
+    const dlg = { properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }], defaultPath: app.getPath('documents') };
+    const r = win && !win.isDestroyed() ? await dialog.showOpenDialog(win, dlg) : await dialog.showOpenDialog(dlg);
+    if (r.canceled || !r.filePaths[0]) return null;
+    return backup.open(r.filePaths[0]);
+  });
+  handle('backup:restore', (token, opts) => backup.restore(String(token), opts && typeof opts === 'object' ? /** @type {Record<string, unknown>} */ (opts) : {}));
+  handle('backup:undo', () => backup.undo());
+  handle('backup:status', () => backup.status());
+  handle('backup:openFolder', async () => { const s = await backup.status(); await fsp.mkdir(s.folder, { recursive: true }); return openFolder(s.folder); });
+  handle('tidy:removeCopies', (files) => thenChanged(library.removeCopies(files)));
+  handle('tidy:better', () => jobs.submit(library.betterJob()).promise);
+  handle('tidy:replace', (oldId, newId, file) => thenChanged(library.replace(oldId, newId, file)));
+  handle('check:run', (folder, deep) => jobs.submit(check.checkJob(typeof folder === 'string' ? folder : null, !!deep)).promise);
+  handle('check:redownload', (items) => thenChanged(jobs.submit(check.redownloadJob(items)).promise));
+  handle('check:addUnlisted', (items) => thenChanged(jobs.submit(check.addUnlistedJob(items)).promise));
+  handle('check:rebuild', (folder) => thenChanged(jobs.submit(check.rebuildJob(folder)).promise));
+  // Export as CBZ: asks where (and, for "any folder", which folder), then runs as a job.
+  handle('cbz:plan', (src) => {
+    if (!src || typeof src !== 'object' || !['folder', 'dir', 'posts'].includes(src.kind)) throw new Error('Nothing to export');
+    return cbz.plan(src);
+  });
+  handle('cbz:export', async (src, opts) => {
+    if (!src || typeof src !== 'object' || !['folder', 'dir', 'posts'].includes(src.kind)) throw new Error('Nothing to export');
+    /** @type {CbzSource} */
+    let source = src;
+    const parent = win && !win.isDestroyed() ? win : null;
+    if (src.kind === 'dir') {
+      const o = { properties: /** @type {Array<'openDirectory'>} */ (['openDirectory']), title: 'Folder to export as CBZ' };
+      const r = parent ? await dialog.showOpenDialog(parent, o) : await dialog.showOpenDialog(o);
+      if (r.canceled || !r.filePaths[0]) return null;
+      source = { kind: 'dir', dir: r.filePaths[0] };
+    }
+    const so = { defaultPath: path.join(app.getPath('documents'), cbz.suggestName(source)), filters: [{ name: 'Comic book archive', extensions: ['cbz'] }] };
+    const r = parent ? await dialog.showSaveDialog(parent, so) : await dialog.showSaveDialog(so);
+    if (r.canceled || !r.filePath) return null;
+    const res = await jobs.submit(cbz.exportJob(source, r.filePath, { includeVideos: !!opts?.includeVideos })).promise;
+    if (res && !res.stopped) exported.add(res.file);
+    return res;
+  });
+  // Show in folder: only for files this app wrote (exports, saved reports).
+  handle('cbz:show', (file) => { if (exported.has(file)) shell.showItemInFolder(file); });
+  handle('check:saveReport', async (text) => {
+    const opts = { defaultPath: path.join(app.getPath('documents'), `F-e6-tch check ${new Date().toISOString().slice(0, 10)}.txt`), filters: [{ name: 'Text', extensions: ['txt'] }] };
+    const r = win && !win.isDestroyed() ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+    if (r.canceled || !r.filePath) return null;
+    await fsp.writeFile(r.filePath, String(text).slice(0, 50 * 1024 * 1024), 'utf8');
+    exported.add(r.filePath);
+    return r.filePath;
+  });
+  handle('tidy:ignore', (id, better) => record.ignore(Number(id), Number(better)));
 
   handle('compact:plan', () => compact.plan());
-  handle('compact:run', (folders, opts) => compact.compact(folders, opts || {}, (evt) => send('compact:progress', evt)));
+  handle('compact:run', (folders, opts) => {
+    const n = Array.isArray(folders) ? folders.length : 0;
+    return jobs.submit({
+      kind: 'compact', lane: 'local', label: `Compact ${n} folder${n === 1 ? '' : 's'}`, total: n,
+      run: (ctx) => compact.compact(folders, opts || {}, (evt) => {
+        send('compact:progress', evt);
+        if (evt.stage === 'error') ctx.fail(null, `${evt.folder}: ${evt.message}`);
+      }, { cancelled: ctx.cancelled, done: (i, total) => ctx.progress(i, total) }),
+    }).promise;
+  });
+
+  handle('jobs:list', () => jobs.list());
+  handle('jobs:cancel', (id) => jobs.cancel(id));
+  handle('jobs:moveUp', (id) => jobs.moveUp(id));
+  handle('jobs:retry', (id) => jobs.retryFailed(id));
+  handle('jobs:clear', () => jobs.clearFinished());
   handle('compact:tools', () => compact.tools());
 
   handle('reverse:pick', async () => {
@@ -198,6 +385,31 @@ function registerIpc() {
     return api.iqdb({ buffer: Buffer.from(bytes), filename: 'lookup.jpg', mime: 'image/jpeg' });
   });
 
+  handle('reverse:fluffle', (args) => {
+    const bytes = args?.bytes;
+    if (!bytes || !bytes.byteLength || bytes.byteLength > 4 * 1024 * 1024) throw new Error('The picture for Fluffle must be under 4 MB');
+    return fluffle.search(Buffer.from(bytes));
+  });
+
+  handle('posts:favorite', (id, on) => api.setFavorite(Number(id), on === true));
+  handle('posts:vote', (id, score) => {
+    if (score !== 1 && score !== -1) throw new Error('A vote is up (1) or down (-1)');
+    return api.vote(Number(id), score);
+  });
+  handle('viewed:list', () => viewed.list());
+  handle('viewed:mark', (ids) => viewed.mark(ids));
+  handle('viewed:clear', () => viewed.clear());
+  handle('viewed:undoClear', () => viewed.undoClear());
+
+  handle('follows:list', () => follows.list());
+  handle('follows:status', () => follows.status());
+  handle('follows:add', (f) => follows.add(f));
+  handle('follows:remove', (id) => follows.remove(id));
+  handle('follows:restore', (id) => follows.restore(id));
+  handle('follows:autoSave', (id, on) => follows.setAutoSave(id, on));
+  handle('follows:seen', (id, ids) => follows.markSeen(id, ids));
+  handle('follows:checkNow', () => follows.checkNow());
+
   handle('cache:stats', () => cache.stats());
   handle('cache:clear', () => cache.clear());
   handle('shell:open', (url) => openExternal(url));
@@ -207,9 +419,10 @@ function registerIpc() {
     const r = await dialog.showOpenDialog(win, { defaultPath: typeof start === 'string' ? start : undefined, properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];
   });
-  handle('app:info', () => ({ userAgent: api.userAgent(), version: app.getVersion(), userData: app.getPath('userData'), keyStorage: settings.keyStorage(), platform: process.platform }));
+  handle('app:info', () => ({ userAgent: api.userAgent(), version: app.getVersion(), userData: app.getPath('userData'), keyStorage: settings.keyStorage(), platform: process.platform, maxPresets: settings.MAX_PRESETS }));
 
   api.onStatus((s) => send('api:status', s));
+  jobs.setListener((list) => send('jobs:changed', list));
 }
 
 app.whenReady().then(async () => {
@@ -218,15 +431,32 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   settings.load();
+  lock.start((locked) => {
+    if (win && !win.isDestroyed()) {
+      // Not in screenshots or screen shares while locked; the title says nothing.
+      win.setContentProtection(locked);
+      win.setTitle('F-e6-tch');
+    }
+    send('lock:changed', lock.status());
+    if (!locked) {
+      const missed = [...held]; held.clear();
+      for (const [ch, p] of missed) send(ch, p);
+      send('library:changed', library.count()); send('jobs:changed', jobs.list()); send('follows:changed', null);
+    }
+  });
   cache.init();
   media.install();
   registerIpc();
   createWindow();
-  library.scan().then((r) => send('library:changed', r)).catch(() => { /* the window scans again on demand */ });
+  // Leftovers of a save or Compact cut short by quitting go first, then the scan.
+  viewed.load().catch(() => { /* starts empty */ });
+  record.load().catch(() => { /* starts empty */ }).then(() => library.cleanLeftovers()).catch(() => 0).then(() => cbz.cleanStale()).catch(() => 0).then(() => library.scan()).then((r) => send('library:changed', r)).catch(() => { /* the window scans again on demand */ });
   cache.purge().catch(() => { /* housekeeping only; tried again later */ });
+  backup.startWeekly();
+  follows.start({ status: (s) => send('follows:status', s), changed: () => send('follows:changed', null) });
   setInterval(() => cache.purge().catch(() => { /* tried again next time */ }), 30 * 60e3);
 });
 
 app.on('window-all-closed', () => app.quit());
 // Don't leave 7-Zip running (and holding archives open) after the app is gone.
-app.on('will-quit', () => sevenzip.killAll());
+app.on('will-quit', () => { follows.stop(); record.flushSync(); viewed.flushSync(); artists.flushSync(); sevenzip.killAll(); });

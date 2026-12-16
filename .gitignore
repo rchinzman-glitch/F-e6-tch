@@ -35,6 +35,8 @@ desktop.ini
 # Documentation screenshots are kept
 !docs/images/*.png
 !app/build/*.png
+# Test fixtures (made-up pictures)
+!app/test/fixtures/**/*.jpg
 
 # Local scratch output, not part of the repo
 Claude outputs/

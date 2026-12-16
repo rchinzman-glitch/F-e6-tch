@@ -167,7 +167,8 @@ async function stats() {
 }
 
 async function clear() {
-  await fsp.rm(root, { recursive: true, force: true });
+  // A write may land while the folder is being removed: retry, then leave what's left.
+  await fsp.rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => { /* emptied as far as possible */ });
   init();
 }
 

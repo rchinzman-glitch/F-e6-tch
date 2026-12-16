@@ -24,14 +24,15 @@
       <button data-open="library" title="Posts you have saved, viewable offline">Library</button>
     </nav>
     <div class="right">
+      <button id="followingBtn" title="What you follow, and their new posts">Following <span id="followBadge" class="badge hidden"></span></button>
       <button data-open="compact" title="Pack saved posts into archives to save disk space">Compact</button>
-      <button data-open="settings" title="Account, save folders, blacklist and more">Settings</button>
+      <button data-open="settings" title="Account, save folders, blacklist and more. Press ? for keyboard shortcuts.">Settings</button>
     </div>
   </header>
 
   <aside class="sidebar" id="sidebar">
     <div class="tagadd">
-      <input id="tagInput" placeholder="Add a tag (start with - to exclude)…" title="Suggestions appear after 3 letters. Several tags at once: separate them with spaces." autocomplete="off" spellcheck="false">
+      <input id="tagInput" placeholder="Add a tag (- to exclude, ~ for any of)…" title="Suggestions appear after 3 letters. Several tags at once: separate them with spaces. Start with - to exclude a tag, or ~ for &quot;any of&quot; (posts need at least one ~ tag)." autocomplete="off" spellcheck="false">
       <div class="ac" id="ac"></div>
     </div>
     <div class="ratings" id="ratings">
@@ -40,7 +41,8 @@
       <label><input type="checkbox" data-r="q"> Questionable</label>
       <label><input type="checkbox" data-r="e"> Explicit</label>
     </div>
-    <div class="hint">Click a tag to cycle <b class="st-on">on</b> → <b class="st-ex">exclude</b> → off. Right-click excludes. Numbers count the posts loaded here, not all of e621.</div>
+    <div class="hint" title="Numbers count the posts loaded here, not all of e621.">Click: <b class="st-on">on</b> → <b class="st-ex">exclude</b> → off · Right-click: exclude · Shift+click: <b class="st-any">any of</b></div>
+    <div class="section" id="presetSection"></div>
     <div id="driftPanel" class="drift hidden"></div>
     <div class="section" id="activeSection"></div>
     <input id="tagFilter" class="tagfilter" placeholder="Filter tags in view…" title="Narrow the list below. It doesn't change the search." spellcheck="false">
@@ -49,6 +51,9 @@
 
   <main class="main">
     <div class="toolbar">
+      <button id="followBtn" class="follow" disabled>☆ Follow</button>
+      <button id="readBtn" class="hidden" title="Read this pool full-window, a page at a time">Read</button>
+      <button id="historyBtn" title="Your last 50 searches. Ctrl+Z and Ctrl+Y step back and forward." aria-haspopup="menu">History ▾</button>
       <div class="query" id="queryText" title="The exact search sent to e621"></div>
       <div class="groups" id="groupBtns">
         <span title="Sort the posts already loaded into sections. Click again to turn off.">Group</span>
@@ -61,13 +66,18 @@
       </div>
       <div class="selbar">
         <label class="small" title="Show posts your blacklist hides, blurred"><input type="checkbox" id="showHidden"> Show blacklisted</label>
+        <label class="small" title="Posts you've looked at for a second or more in the viewer or the Reader">Viewed <select id="viewedMode" aria-label="Posts you've viewed"><option value="show">Show</option><option value="dim">Dim</option><option value="hide">Hide</option></select></label>
         <input type="range" id="thumbSize" min="110" max="320" value="180" title="Thumbnail size" aria-label="Thumbnail size">
-        <span class="selhint small">Ctrl+click to select</span>
-        <button id="selAll" title="Select every post shown">Select all</button>
+        <span class="selhint small">Ctrl+click to select · ? for shortcuts</span>
+        <button id="ssStart" data-key="slideshow.start" data-tip="Slideshow of the selected posts (2 or more), or of every post shown from the one in focus">▶ Slideshow</button>
+        <button id="selAll" title="Select every post shown (then Export CBZ, Save or Remove works on all of them)">Select all</button>
         <button id="selNone" title="Clear the selection">Select none</button>
+        <button id="cbzSel" class="hidden" title="Export the selected posts as a comic archive (CBZ)">Export CBZ</button>
+        <button id="removeSel" class="hidden" title="Move the selected saved posts to the trash and remember them as removed">Remove</button>
         <button id="saveSel" class="accent" disabled title="Select posts first: Ctrl+click, Shift+click for a range, or the circle in a thumbnail's corner">Save selected</button>
       </div>
     </div>
+    <div id="artistPanel" class="artist-panel hidden" aria-live="polite"></div>
     <div class="grid-wrap" id="gridWrap">
       <div id="grid"></div>
       <div id="sentinel" class="sentinel"></div>
@@ -79,22 +89,38 @@
     <span id="stApi" title="Whether the app is talking to e621 right now">e621: idle</span>
     <span id="stJob"></span>
     <span id="stCount"></span>
+    <span id="stFollow" class="link"></span>
+    <span id="stJobs"></span>
     <span class="grow"></span>
     <span id="stLib"></span>
     <span id="stUser"></span>
+    <button id="jobsBtn" class="jobs-btn" title="Saves, auto-saves and Compact: progress, cancel, retry">Jobs (0)</button>
   </footer>
+
+  <aside id="jobsDrawer" class="drawer hidden">
+    <div class="drawer-h"><b>Jobs</b><span class="grow"></span><button id="jobsClear" title="Remove finished jobs from the list">Clear finished</button><button id="jobsClose" title="Close">✕</button></div>
+    <div id="jobsList"></div>
+  </aside>
 
   <div id="viewer" class="viewer hidden">
     <div class="v-stage" id="vStage"></div>
     <div class="v-side">
       <div class="v-actions">
-        <button id="vPrev" title="Previous post (← or A)">‹</button>
-        <button id="vNext" title="Next post (→ or D)">›</button>
-        <button id="vSel" title="Add to or remove from the selection for saving (Space)">Select</button>
-        <button id="vSave" class="accent" title="Save this post offline (S)">Save</button>
+        <button id="vPrev" data-key="viewer.prev" data-tip="Previous post" title="Previous post">‹</button>
+        <button id="vNext" data-key="viewer.next" data-tip="Next post" title="Next post">›</button>
+        <button id="vSel" data-key="viewer.select" data-tip="Add to or remove from the selection for saving" title="Add to or remove from the selection for saving">Select</button>
+        <button id="vSave" class="accent" data-key="save" data-tip="Save this post offline" title="Save this post offline">Save</button>
+        <button id="vSlides" data-key="slideshow.start" data-tip="Slideshow from this post">▶</button>
         <button id="vBrowse" title="Start Browse mode with tags from this post">Browse from here</button>
         <button id="vOpen" title="Open this post in your web browser">Open on e621</button>
+        <button id="vRemove" class="hidden" title="Move this post's saved copies to the trash and remember it as removed">Remove from library</button>
         <button id="vClose" title="Close (Esc)">✕</button>
+      </div>
+      <div id="vActs" class="v-votes hidden" title="These change your e621 account">
+        <button id="vFav" data-key="viewer.favorite" data-tip="Favorite on e621" title="Favorite on e621 (your account)">♡ Favorite</button>
+        <button id="vUp" data-key="viewer.voteUp" data-tip="Vote up" title="Vote up on e621 (again to take it back)" aria-label="Vote up">▲</button>
+        <span id="vScore" title="Score on e621"></span>
+        <button id="vDown" data-key="viewer.voteDown" data-tip="Vote down" title="Vote down on e621 (again to take it back)" aria-label="Vote down">▼</button>
       </div>
       <div class="v-info" id="vInfo"></div>
       <div class="v-tags" id="vTags"></div>
@@ -105,8 +131,25 @@
   <div id="toasts" class="toasts"></div>
 
   <script src="blacklist.js"></script>
+  <script src="shortcuts.js"></script>
+  <script src="tagcheck.js"></script>
+  <script src="viewed.js"></script>
+  <script src="actions.js"></script>
+  <script src="backup.js"></script>
+  <script src="slideshow.js"></script>
+  <script src="cbz.js"></script>
+  <script src="stats.js"></script>
+  <script src="artist.js"></script>
+  <script src="notes.js"></script>
+  <script src="lock.js"></script>
   <script src="app.js"></script>
   <script src="dialogs.js"></script>
   <script src="browse.js"></script>
+  <script src="follows.js"></script>
+  <script src="jobs.js"></script>
+  <script src="keys.js"></script>
+  <script src="reader.js"></script>
+  <script src="tidy.js"></script>
+  <script src="searches.js"></script>
 </body>
 </html>

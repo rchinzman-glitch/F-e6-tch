@@ -29,8 +29,10 @@ const Browse = (() => {
   /** @param {string[]} starters @param {BrowseConfig} cfg */
   function start(starters, cfg) {
     Object.assign(B, { active: true, starters: [...starters], pool: [...starters], used: new Set(starters), log: [], cfg: { ...cfg }, since: 0, cursor: null, pageNo: 1, drifting: false });
-    // "On" tags would AND with the pool; keep only exclusions.
-    for (const [t, st] of [...S.tagStates]) if (st === 'on') S.tagStates.delete(t);
+    // "On" and "any of" tags would narrow the mix (Browse builds its own "any of"); keep only exclusions.
+    const aside = [...S.tagStates].filter(([, st]) => st !== 'ex');
+    for (const [t] of aside) S.tagStates.delete(t);
+    if (aside.some(([, st]) => st === 'any')) toast('Browse mode set your "any of" tags aside: it mixes tags its own way. They come back with Undo (Ctrl+Z).', '', 7000);
     B.log.push(`Start: ${starters.map(prettyTag).join(', ')}`);
     $('#driftPanel').classList.remove('hidden');
     setSource({ type: 'browse' }, { keepTags: true });

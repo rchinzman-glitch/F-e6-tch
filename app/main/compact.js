@@ -97,6 +97,25 @@ function zipEntriesMd5(zipFile) {
   });
 }
 
+/**
+ * The entry names of a zip (its central directory only; nothing is decompressed).
+ * @param {string} zipFile
+ * @returns {Promise<Set<string>>}
+ */
+function zipNames(zipFile) {
+  return new Promise((resolve, reject) => {
+    yauzl.open(zipFile, { lazyEntries: true }, (err, zf) => {
+      if (err || !zf) return reject(err);
+      /** @type {Set<string>} */
+      const names = new Set();
+      zf.on('error', reject);
+      zf.on('end', () => resolve(names));
+      zf.on('entry', (entry) => { if (!/\/$/.test(entry.fileName)) names.add(entry.fileName); zf.readEntry(); });
+      zf.readEntry();
+    });
+  });
+}
+
 /** @typedef {{ name: string, path: string, size: number, md5: string, crc: string, ext: string }} StoredFile */
 
 /**
@@ -291,6 +310,7 @@ async function compactFolder(t, progress, format, useJxl) {
             width: p.width, height: p.height, duration: p.duration,
             artists: byCat.artist || [], pools: p.pools, sources: p.sources, description: p.description,
             tags: byCat,
+            ...(p.notes && p.notes.length ? { notes: p.notes } : {}),
           } : { tags: null, note: 'no entry in _posts.json for this file' }),
         };
       });
@@ -320,9 +340,13 @@ async function compactFolder(t, progress, format, useJxl) {
  * @param {{ format?: string, useJxl?: boolean }} [opts]  format '7z' or 'zip' (default:
  *   7z when 7-Zip is found); useJxl defaults to on when the JPEG XL tools are found
  * @param {(evt: CompactProgress) => void} [progress]
+ * @param {{ cancelled?: () => boolean, done?: (n: number, total: number) => void }} [job]
+ *   cancelled: stop before the next folder; done: folders finished so far
  * @returns {Promise<CompactResult[]>}
  */
-async function compact(folders, opts = {}, progress = () => { /* no listener */ }) {
+async function compact(folders, opts = {}, progress = () => { /* no listener */ }, job = {}) {
+  const cancelled = job.cancelled || (() => false);
+  const done = job.done || (() => { /* no listener */ });
   const format = opts.format === undefined ? (sevenzip.find() ? '7z' : 'zip') : String(opts.format);
   if (format !== '7z' && format !== 'zip') throw new Error(`Unknown archive format: ${format}`);
   const useJxl = opts.useJxl === undefined ? !!jxl.find() : opts.useJxl === true;
@@ -332,12 +356,14 @@ async function compact(folders, opts = {}, progress = () => { /* no listener */ 
   const targets = (await library.listTargets()).filter((t) => wanted.has(t.folder));
   /** @type {CompactResult[]} */
   const results = [];
-  for (const t of targets) {
+  for (const [i, t] of targets.entries()) {
+    if (cancelled()) break;
     // Saving into the same folder waits for this (and the other way round).
     try { results.push(await withLock(folderLockKey(t.folder), () => compactFolder(t, progress, format, useJxl))); }
     catch (e) { results.push({ folder: t.folder, error: errorMessage(e) }); progress({ folder: t.name, stage: 'error', message: errorMessage(e) }); }
     // Re-index after each folder so its posts open from the archive straight away.
     await library.scan();
+    done(i + 1, targets.length);
   }
   return results;
 }
@@ -381,4 +407,4 @@ function tools() {
 // rebuilds the original JPEGs from .jxl entries (djxl), checks each against its md5
 // from _archive.json, restores the loose files and removes the archives + sidecar.
 
-module.exports = { plan, compact, extractEntry, tools };
+module.exports = { plan, compact, extractEntry, tools, zipNames, zipEntriesMd5 };
