@@ -35,6 +35,7 @@ function defaults() {
     autoplayVideo: true,
     muteVideo: true,
     browse: { every: 20, drift: 35, order: 'random', maxTags: 8 },
+    sevenZipPath: '',          // blank = find 7z.exe automatically
   };
 }
 

@@ -83,7 +83,8 @@ function registerIpc() {
   handle('save:run', (ids, dest) => library.savePosts(ids, dest, (evt) => send('save:progress', evt)));
 
   handle('compact:plan', () => compact.plan());
-  handle('compact:run', (folders) => compact.compact(folders, (evt) => send('compact:progress', evt)));
+  handle('compact:run', (folders, format) => compact.compact(folders, (evt) => send('compact:progress', evt), format));
+  handle('compact:tools', () => compact.tools());
 
   handle('reverse:pick', async () => {
     const r = await dialog.showOpenDialog(win, {

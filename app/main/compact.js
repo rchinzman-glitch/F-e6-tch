@@ -1,7 +1,8 @@
 'use strict';
-// Compact: pack the media in saved folders into zip files, check every packed file
-// against its MD5, write an _archive.json sidecar (zip contents + tags + post info),
-// and only then remove the loose files. _posts.json is left in place.
+// Compact: pack the media in saved folders into archives (7z with 7-Zip when it is
+// installed, zip otherwise), verify every packed file, write an _archive.json sidecar
+// (archive contents + tags + post info), and only then remove the loose files.
+// _posts.json is left in place.
 
 const fs = require('fs');
 const fsp = fs.promises;
@@ -11,7 +12,27 @@ const yauzl = require('yauzl');
 const crypto = require('crypto');
 const api = require('./api');
 const library = require('./library');
-const { md5File, readJson, writeJsonAtomic } = require('./util');
+const zlib = require('zlib');
+const sevenzip = require('./sevenzip');
+const { readJson, writeJsonAtomic } = require('./util');
+
+// MD5 and CRC32 of a file in one read.
+const CRC_TABLE = (() => { const t = new Int32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
+function crc32(buf, prev = 0) {
+  if (zlib.crc32) return zlib.crc32(buf, prev);
+  let c = ~prev;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return ~c >>> 0;
+}
+function hashFile(file) {
+  return new Promise((resolve, reject) => {
+    const h = crypto.createHash('md5');
+    let crc = 0;
+    fs.createReadStream(file).on('error', reject)
+      .on('data', (d) => { h.update(d); crc = crc32(d, crc); })
+      .on('end', () => resolve({ md5: h.digest('hex'), crc: (crc >>> 0).toString(16).padStart(8, '0') }));
+  });
+}
 
 const FILE_RE = /^(?:\d+_)?(\d+)\.([a-z0-9]+)$/i;
 const MEDIA_EXT = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp', 'webm', 'mp4', 'mov', 'mkv', 'swf']);
@@ -73,7 +94,7 @@ function writeZip(zipFile, files) {
   });
 }
 
-async function compactFolder(t, progress) {
+async function compactFolder(t, progress, format) {
   const names = (await fsp.readdir(t.folder)).filter((n) => {
     const m = n.match(FILE_RE);
     return m && MEDIA_EXT.has(m[2].toLowerCase());
@@ -109,24 +130,38 @@ async function compactFolder(t, progress) {
   }
   if (cur.length) parts.push(cur);
 
-  let packed = 0;
+  let packed = 0, saved = 0;
   for (const part of parts) {
     partNo++;
-    const zipName = `archive-${String(partNo).padStart(3, '0')}.zip`;
+    const zipName = `archive-${String(partNo).padStart(3, '0')}.${format}`;
     const zipPath = path.join(t.folder, zipName);
     progress({ folder: t.name, stage: 'hash', message: `checking ${part.length} files` });
-    for (const f of part) f.md5 = await md5File(f.path);
-    progress({ folder: t.name, stage: 'zip', message: `writing ${zipName}` });
-    await writeZip(zipPath, part);
-    progress({ folder: t.name, stage: 'verify', message: `verifying ${zipName}` });
-    const sums = await zipEntriesMd5(zipPath);
-    for (const f of part) {
-      const z = sums.get(f.name);
-      if (!z || z.md5 !== f.md5) {
-        await fsp.unlink(zipPath).catch(() => { });
-        throw new Error(`${t.name}: ${f.name} did not verify inside ${zipName}; nothing was removed`);
+    for (const f of part) Object.assign(f, await hashFile(f.path));
+    progress({ folder: t.name, stage: 'zip', message: `writing ${zipName}${format === '7z' ? ' with 7-Zip (maximum compression, this takes a while)' : ''}` });
+    const fail = async (f) => {
+      await fsp.unlink(zipPath).catch(() => { });
+      throw new Error(`${t.name}: ${f.name} did not verify inside ${zipName}; nothing was removed`);
+    };
+    if (format === '7z') {
+      await sevenzip.create(zipPath, t.folder, part.map((f) => f.name));
+      progress({ folder: t.name, stage: 'verify', message: `testing ${zipName}` });
+      // 7-Zip's test decompresses every file against its stored CRC; the CRC and size
+      // must also equal what was read from the original file.
+      const listed = await sevenzip.testAndList(zipPath);
+      for (const f of part) {
+        const z = listed.get(f.name);
+        if (!z || z.crc !== f.crc || z.size !== f.size) await fail(f);
+        f.compressed = z.packed;
       }
-      f.compressed = z.compressed;
+    } else {
+      await writeZip(zipPath, part);
+      progress({ folder: t.name, stage: 'verify', message: `verifying ${zipName}` });
+      const sums = await zipEntriesMd5(zipPath);
+      for (const f of part) {
+        const z = sums.get(f.name);
+        if (!z || z.md5 !== f.md5) await fail(f);
+        f.compressed = z.compressed;
+      }
     }
     const st = await fsp.stat(zipPath);
     const entries = part.map((f) => {
@@ -134,7 +169,7 @@ async function compactFolder(t, progress) {
       const byCat = {};
       if (p) for (const tg of p.tags) { const c = (p.tagsByCat && Object.keys(p.tagsByCat).find((k) => p.tagsByCat[k].includes(tg))) || info[tg]?.category || 'general'; (byCat[c] ||= []).push(tg); }
       return {
-        name: f.name, size: f.size, compressed: f.compressed, md5: f.md5, ext: f.ext, post_id: f.id,
+        name: f.name, size: f.size, compressed: f.compressed, md5: f.md5, crc32: f.crc, ext: f.ext, post_id: f.id,
         md5_matches_post: p?.md5 ? p.md5 === f.md5 : null,
         ...(p ? {
           url: `https://e621.net/posts/${p.id}`,
@@ -145,29 +180,34 @@ async function compactFolder(t, progress) {
         } : { tags: null, note: 'no entry in _posts.json for this file' }),
       };
     });
-    sidecar.parts.push({ zip: zipName, created: new Date().toISOString(), bytes: st.size, entries });
+    const original = part.reduce((a, f) => a + f.size, 0);
+    sidecar.parts.push({ archive: zipName, zip: zipName, format, created: new Date().toISOString(), bytes: st.size, original_bytes: original, entries });
     sidecar.updated = new Date().toISOString();
     await writeJsonAtomic(sidecarFile, sidecar);
     for (const f of part) await fsp.unlink(f.path).catch(() => { });
     packed += part.length;
-    progress({ folder: t.name, stage: 'done-part', message: `${zipName}: ${part.length} files` });
+    progress({ folder: t.name, stage: 'done-part', message: `${zipName}: ${part.length} files, ${(original / 1048576).toFixed(1)} MB -> ${(st.size / 1048576).toFixed(1)} MB` });
+    saved += original - st.size;
   }
-  return { folder: t.folder, packed };
+  return { folder: t.folder, packed, saved };
 }
 
-async function compact(folders, progress = () => { }) {
+async function compact(folders, progress = () => { }, format) {
+  if (!format) format = sevenzip.find() ? '7z' : 'zip';
+  if (format === '7z' && !sevenzip.find()) throw new Error('7-Zip (7z.exe) was not found. Install it or set its path in Settings.');
   const targets = (await library.listTargets()).filter((t) => folders.includes(t.folder));
   const results = [];
   for (const t of targets) {
-    try { results.push(await compactFolder(t, progress)); }
+    try { results.push(await compactFolder(t, progress, format)); }
     catch (e) { results.push({ folder: t.folder, error: e.message }); progress({ folder: t.name, stage: 'error', message: e.message }); }
   }
   await library.scan();
   return results;
 }
 
-// Read one entry out of a compacted zip (for viewing archived posts).
+// Read one entry out of a compacted archive (for viewing archived posts).
 function readZipEntry(zipFile, entryName) {
+  if (/\.7z$/i.test(zipFile)) return sevenzip.readEntry(zipFile, entryName);
   return new Promise((resolve, reject) => {
     yauzl.open(zipFile, { lazyEntries: true }, (err, zf) => {
       if (err) return reject(err);
@@ -188,4 +228,6 @@ function readZipEntry(zipFile, entryName) {
   });
 }
 
-module.exports = { plan, compact, readZipEntry };
+function tools() { const p = sevenzip.find(); return { sevenZip: p, defaultFormat: p ? '7z' : 'zip' }; }
+
+module.exports = { plan, compact, readZipEntry, tools };

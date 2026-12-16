@@ -52,7 +52,7 @@ async function scanFolder(t, idMap, md5Map, withPosts) {
   if (arch && Array.isArray(arch.parts)) {
     for (const part of arch.parts) {
       for (const e of part.entries || []) {
-        if (e.post_id) add(Number(e.post_id), { zip: path.join(t.folder, part.zip), entry: e.name, md5: e.md5, ext: e.ext });
+        if (e.post_id) add(Number(e.post_id), { zip: path.join(t.folder, part.archive || part.zip), entry: e.name, md5: e.md5, ext: e.ext });
       }
     }
   }
