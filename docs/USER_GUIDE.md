@@ -149,7 +149,7 @@ The app remembers viewed posts for 30 days. Change that, forget them all (with U
 
 ### Translation notes
 
-Posts with translation notes show boxes over the picture, in the viewer and in the Reader. Hover a box (or Tab to it) to read its text. **Notes (n)** in the viewer's details, and in the Reader's bar, shows how many there are; click it or press **N** to hide or show them. Thumbnails never show notes.
+Posts with translation notes show boxes over the picture, in the viewer and in the Reader. Hover a box (or Tab to it) to read its text. **Notes (n)** in the viewer's details, and in the Reader's bar, shows how many there are; click it or press **N** to hide or show them (the app remembers which). Thumbnails and the slideshow never show notes. A spoiler in a note shows when you hover or Tab to it.
 
 Notes are only asked for posts e621 marks as having them, at a low priority, and kept a day; the Reader asks for the pages around the one you're on ahead of time. When you save a post its notes go into the folder's `_posts.json`, so they show offline too, and **Compact** copies them into `_archive.json`. Bold, italics, underline, strike-through and spoilers in a note show as such; anything else is shown as plain text.
 

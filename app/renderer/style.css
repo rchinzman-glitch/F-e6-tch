@@ -370,6 +370,9 @@ body.locked > :not(.lock-screen) { visibility: hidden; }
 .note-body { display: none; position: absolute; top: 100%; left: 0; margin-top: 4px; min-width: 160px; max-width: 360px; background: #fffbe6; color: #111; border: 1px solid #000; border-radius: 4px; padding: 5px 8px; font-size: 14px; line-height: 1.35; white-space: normal; z-index: 4; }
 .note-box:hover .note-body, .note-box:focus .note-body { display: block; }
 .note-body .spoiler { background: #111; color: #111; }
-.note-body .spoiler:hover { color: #fff; }
+.note-body .spoiler:hover, .note-box:focus .note-body .spoiler { color: #fff; }
+.note-body.up { top: auto; bottom: 100%; margin: 0 0 4px; }
+.note-body.left { left: auto; right: 0; }
+.notes-chip:not(.on) { opacity: .6; text-decoration: line-through; }
 body.notes-off .notes-layer { display: none; }
 .notes-chip.on { border-color: var(--accent); }

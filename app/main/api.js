@@ -624,7 +624,7 @@ function cleanNotes(list) {
   for (const n of list.slice(0, 200)) {
     const o = /** @type {any} */ (n);
     if (!o || typeof o !== 'object') continue;
-    const num = (/** @type {unknown} */ v) => Math.max(0, Number(v) || 0);
+    const num = (/** @type {unknown} */ v) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, n) : 0; };
     const body = String(o.body ?? '').slice(0, 5000);
     if (!body.trim() || num(o.width) <= 0 || num(o.height) <= 0) continue;
     out.push({ id: Number(o.id) || 0, x: num(o.x), y: num(o.y), width: num(o.width), height: num(o.height), body });
@@ -644,7 +644,7 @@ async function notesFor(ids, prio = 6) {
   const out = {};
   /** @type {number[]} */
   const ask = [];
-  for (const id of [...new Set(ids)].filter((x) => Number.isSafeInteger(x) && x > 0).slice(0, 500)) {
+  for (const id of [...new Set(ids)].filter((x) => Number.isSafeInteger(x) && x > 0)) {
     const hit = await cache.getApi('notes:' + id, NOTES_TTL);
     if (Array.isArray(hit)) out[id] = hit; else ask.push(id);
   }
@@ -659,7 +659,13 @@ async function notesFor(ids, prio = 6) {
   for (let i = 0; i < ask.length; i += 50) {
     const chunk = ask.slice(i, i + 50);
     try { await one(chunk); } catch (e) {
-      if (chunk.length === 1 || (e instanceof HttpError && e.status === 0)) { if (chunk.length === 1) continue; throw e; }
+      // Only a refused batch (a 4xx other than 429) is worth asking for one at a time;
+      // no connection, rate limiting or a server error would fail the same way again.
+      const st = e instanceof HttpError ? e.status : 0;
+      const refused = st >= 400 && st < 500 && st !== 429;
+      // Not reachable now: what was found so far is returned; the rest is asked again later.
+      if (!refused) { if (Object.keys(out).length) break; throw e; }
+      if (chunk.length === 1) continue;
       for (const id of chunk) { try { await one([id]); } catch { /* left out: shown as none */ } }
     }
   }

@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, h */
+/* global e6, h, toast */
 
 // Translation notes: boxes over the picture in the viewer and the Reader, with the note's
 // text on hover (or keyboard focus). Only posts e621 marks has_notes are asked about, at a
@@ -8,13 +8,18 @@
 // N shows or hides them; thumbnails never have them.
 
 const Notes = (() => {
-  let on = true;
+  /** Shown or hidden: remembered between runs. */
+  let on = localStorage.getItem('notes.hidden') !== '1';
   /** id -> notes (an empty list: none). @type {Map<number, Note[]>} */
   const known = new Map();
   /** @type {Map<number, Promise<Note[]>>} */
   const asking = new Map();
   /** Overlays shown now, to place again when the window or picture changes size. @type {Set<() => void>} */
   const placers = new Set();
+  /** Each layer's clean-up (its ResizeObserver). @type {Map<Element, () => void>} */
+  const observers = new Map();
+  /** The latest attach per holder. @type {WeakMap<Element, symbol>} */
+  const tokens = new WeakMap();
 
   /** @param {Post} p @returns {Promise<Note[]>} */
   function of(p) {
@@ -48,7 +53,12 @@ const Notes = (() => {
     const addText = (/** @type {string} */ t) => {
       t.split(/\r?\n/).forEach((line, i) => { if (i) top().appendChild(document.createElement('br')); if (line) top().appendChild(document.createTextNode(line)); });
     };
-    for (const part of String(text).split(/(\[\/?[a-z]+(?:=[^\]]*)?\])/i)) {
+    // Links and wiki links read as their text.
+    const plain = String(text)
+      .replace(/"([^"]+)":\[?https?:\/\/[^\s\]]+\]?/g, '$1')
+      .replace(/\[url=[^\]]*\]([\s\S]*?)\[\/url\]/gi, '$1')
+      .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, a, b) => b || a.replace(/_/g, ' '));
+    for (const part of plain.split(/(\[\/?[a-z]+(?:=[^\]]*)?\])/i)) {
       const m = part.match(/^\[(\/?)([a-z]+)(?:=[^\]]*)?\]$/i);
       const tag = m ? m[2].toLowerCase() : '';
       if (m && (TAGS.has(tag) || tag === 'color' || tag === 'quote')) {
@@ -75,9 +85,14 @@ const Notes = (() => {
   async function attach(img, p, count) {
     const holder = img.parentElement;
     if (!holder) return;
-    holder.querySelectorAll(':scope > .notes-layer').forEach((x) => x.remove());
+    // The newest call for a picture wins: an older one still waiting for its notes adds nothing.
+    const token = Symbol('notes');
+    tokens.set(holder, token);
+    clear(holder);
     const list = await of(p);
+    if (tokens.get(holder) !== token) return;
     count?.(list.length);
+    clear(holder);
     if (!list.length || !img.isConnected || img.parentElement !== holder || !p.width || !p.height) return;
     const W = /** @type {number} */ (p.width), H = /** @type {number} */ (p.height);
     const layer = h('div', { class: 'notes-layer', 'aria-label': 'Translation notes' });
@@ -86,6 +101,17 @@ const Notes = (() => {
       const body = h('div', { class: 'note-body' });
       body.append(dtext(n.body));
       box.append(body);
+      // The text opens below its box, or above it (and shifted left) when that would run
+      // past the edge of what shows the picture.
+      const fit = () => {
+        body.classList.remove('up', 'left');
+        const clip = (holder.closest('.v-stage, .r-stage') || holder).getBoundingClientRect();
+        const r = body.getBoundingClientRect();
+        if (r.bottom > clip.bottom - 4 && box.getBoundingClientRect().top - clip.top > r.height + 8) body.classList.add('up');
+        if (r.right > clip.right - 4) body.classList.add('left');
+      };
+      box.addEventListener('mouseenter', fit);
+      box.addEventListener('focus', fit);
       layer.append(box);
     }
     holder.append(layer);
@@ -101,24 +127,44 @@ const Notes = (() => {
     };
     placers.add(place);
     if (img.complete) place(); else img.addEventListener('load', place, { once: true });
-    new ResizeObserver(place).observe(img);
+    const ro = new ResizeObserver(() => { if (layer.isConnected && img.isConnected) place(); else { ro.disconnect(); placers.delete(place); } });
+    ro.observe(img);
+    observers.set(layer, () => { ro.disconnect(); placers.delete(place); });
+  }
+
+  /** Takes a holder's notes away, and stops watching their picture. @param {Element} holder */
+  function clear(holder) {
+    holder.querySelectorAll(':scope > .notes-layer').forEach((x) => { observers.get(x)?.(); observers.delete(x); x.remove(); });
   }
 
   function toggle() {
     on = !on;
-    document.body.classList.toggle('notes-off', !on);
-    for (const c of document.querySelectorAll('.notes-chip')) c.classList.toggle('on', on);
+    localStorage.setItem('notes.hidden', on ? '0' : '1');
+    paint();
+    toast(on ? 'Translation notes shown.' : 'Translation notes hidden (N shows them again).', 'ok', 2500);
     return on;
+  }
+
+  function paint() {
+    document.body.classList.toggle('notes-off', !on);
+    for (const c of document.querySelectorAll('.notes-chip')) { c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); }
   }
 
   /** The "Notes (n)" chip: hidden with none. @param {number} n */
   function chip(n) {
-    return h('button', { class: `mini notes-chip${on ? ' on' : ''}${n ? '' : ' hidden'}`, title: 'Show or hide the translation notes (N). Hover a box to read it.', onclick: () => toggle() }, `Notes (${n})`);
+    return h('button', { class: `mini notes-chip${on ? ' on' : ''}${n ? '' : ' hidden'}`, 'aria-pressed': String(on), title: TIP, onclick: () => toggle() }, `Notes (${n})`);
   }
+
+  const TIP = 'Show or hide translation notes (N). Hover a box, or Tab to it, to read it.';
 
   function setup() {
-    window.addEventListener('resize', () => { for (const p of placers) p(); });
+    paint();
+    window.addEventListener('resize', () => {
+      for (const p of placers) p();
+      // Layers gone with their page (the Reader moved on): let go of them.
+      for (const [layer, stop] of observers) if (!layer.isConnected) { stop(); observers.delete(layer); }
+    });
   }
 
-  return { of, prefetch, attach, toggle, chip, dtext, setup, get shown() { return on; } };
+  return { of, prefetch, attach, toggle, chip, dtext, setup, TIP, get shown() { return on; } };
 })();

@@ -267,7 +267,8 @@ async function savePosts(idList, dest, progress = () => { /* no listener */ }, {
   if (noted.length) {
     try {
       const got = await api.notesFor(noted.map((r) => r.id), 5);
-      for (const r of noted) if (got[r.id]) r._notes = got[r.id];
+      // Copies: the posts e621 sent (kept in memory) stay as they came.
+      for (const g of groups.values()) g.posts = g.posts.map((r) => (got[r.id] ? { ...r, _notes: got[r.id] } : r));
     } catch { /* saved without notes */ }
   }
 

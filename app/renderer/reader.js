@@ -474,7 +474,7 @@ const Reader = (() => {
         h('span', { id: 'rCount', class: 'r-count' }),
         slider,
         h('button', { id: 'rFit', 'data-key': 'reader.fit', 'data-tip': 'Fit page, fit width, or one long scroll', onclick: () => setFit() }, 'Fit page'),
-        h('button', { id: 'rNotes', class: 'notes-chip on hidden', 'data-key': 'notes.toggle', 'data-tip': 'Show or hide the translation notes', onclick: () => { Notes.toggle(); } }, 'Notes'),
+        h('button', { id: 'rNotes', class: `notes-chip hidden${Notes.shown ? ' on' : ''}`, 'data-key': 'notes.toggle', 'data-tip': Notes.TIP, onclick: () => { Notes.toggle(); } }, 'Notes'),
         h('button', { id: 'rCbz', title: 'Export this pool as a comic archive (CBZ) for comic reader apps', onclick: () => { if (R) Cbz.open({ kind: 'posts', ids: R.ids, name: R.name, poolId: R.poolId, rtl: R.rtl }, `Pool: ${R.name}`); } }, 'Export CBZ'),
         h('button', { id: 'rDir', 'data-key': 'reader.rtl', 'data-tip': 'Reading direction (for this pool)', onclick: () => toggleRtl() }, 'Left to right'),
         h('button', { 'data-key': 'reader.close', 'data-tip': 'Back to the grid', onclick: () => close() }, 'Close')),
