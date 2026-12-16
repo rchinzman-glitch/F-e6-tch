@@ -177,13 +177,13 @@ function handle(channel, fn) {
 async function openFolder(p) {
   if (typeof p !== 'string' || !p.trim()) throw new Error('No folder given');
   const given = path.resolve(p);
-  if (/^[\\/]{2}/.test(given)) throw new Error('Network paths are not opened');
+  if (/^[\\/]{2}/.test(given)) throw new Error('Network folders can\'t be opened from here');
   // Resolve links and junctions first: one may point at a network share.
   const full = await fsp.realpath(given).catch(() => null);
-  if (!full) throw new Error(`Not a folder: ${given}`);
-  if (/^[\\/]{2}/.test(full)) throw new Error('Network paths are not opened');
+  if (!full) throw new Error(`That isn't a folder: ${given}`);
+  if (/^[\\/]{2}/.test(full)) throw new Error('Network folders can\'t be opened from here');
   const st = await fsp.stat(full).catch(() => null);
-  if (!st || !st.isDirectory()) throw new Error(`Not a folder: ${full}`);
+  if (!st || !st.isDirectory()) throw new Error(`That isn't a folder: ${full}`);
   const err = await shell.openPath(full);
   if (err) throw new Error(err);
 }
@@ -198,7 +198,7 @@ const REVERSE_EXT = /\.(jpe?g|png|gif|webp|avif|bmp|webm|mp4|mov|mkv)$/i;
 async function registerPick(file) {
   if (typeof file !== 'string' || !REVERSE_EXT.test(file)) throw new Error('Pick a picture or video file');
   const st = await fsp.stat(file).catch(() => null);
-  if (!st || !st.isFile()) throw new Error('File not found');
+  if (!st || !st.isFile()) throw new Error('That file wasn\'t found');
   return { token: media.registerPick(file), name: path.basename(file), size: st.size };
 }
 

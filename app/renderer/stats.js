@@ -75,7 +75,7 @@ const Stats = (() => {
     // Refresh: worked out again only if the library changed since.
     body.replaceChildren(h('div', { class: 'note' }, 'Counting what you saved… (progress and Cancel under Jobs)'));
     let got;
-    try { got = await e6.library.stats(); } catch (e) { body.replaceChildren(h('div', { class: 'note' }, 'Error: ' + errText(e))); return; }
+    try { got = await e6.library.stats(); } catch (e) { body.replaceChildren(h('div', { class: 'note' }, 'Couldn\'t count your library: ' + errText(e))); return; }
     if (!got) { body.replaceChildren(h('div', { class: 'note row' }, h('span', { class: 'grow' }, 'Stopped.'), h('button', { class: 'mini', onclick: () => render(body) }, 'Count again'))); return; }
     const st = got;
     if (!body.isConnected) return;

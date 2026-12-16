@@ -91,7 +91,7 @@ const md5 = (buf) => crypto.createHash('md5').update(buf).digest('hex');
  */
 async function encodeVerified(jpgPath, expectMd5) {
   const tools = find();
-  if (!tools) throw new Error('JPEG XL tools (cjxl/djxl) were not found.');
+  if (!tools) throw new Error('JPEG XL tools (cjxl/djxl) weren\'t found.');
   const out = jpgPath + '.jxl';
   await fsp.rm(out, { force: true });
   const back = path.join(os.tmpdir(), `e6jxl-${process.pid}-${crypto.randomBytes(6).toString('hex')}.jpg`);
@@ -117,7 +117,7 @@ async function encodeVerified(jpgPath, expectMd5) {
  */
 async function decodeFile(jxlFile, jpgFile) {
   const tools = find();
-  if (!tools) throw new Error('JPEG XL tools (cjxl/djxl) were not found; cannot open this archived JPEG.');
+  if (!tools) throw new Error('JPEG XL tools (cjxl/djxl) weren\'t found, so this archived JPEG can\'t be opened.');
   await run(tools.djxl, [jxlFile, jpgFile, '--quiet']);
 }
 

@@ -291,7 +291,7 @@ async function saveNewPosts(f, posts) {
     const more = left ? ` ${left} more are marked new in Following; open it and use Select all, then Save selected, to get them.` : '';
     announce(`Auto-saved ${sum.saved} new post${sum.saved === 1 ? '' : 's'} from ${f.label}.${sum.failed ? ` ${sum.failed} failed (see Jobs).` : ''}${skipNote}${more}`, sum.failed ? 'err' : 'ok');
   } catch (e) {
-    announce(`Auto-save for ${f.label} failed: ${errorMessage(e)}`, 'err');
+    announce(`Couldn't auto-save from ${f.label}: ${errorMessage(e)}`, 'err');
   }
 }
 
@@ -321,7 +321,7 @@ async function round(minAgeMs) {
         if (found.length && f.autoSave) toSave.push([f, found]);
       } catch (e) {
         if (stopsRound(e)) {
-          res.stopped = e.status === 429 ? 'e621 asked the app to slow down' : `e621 is not answering (${errorMessage(e)})`;
+          res.stopped = e.status === 429 ? 'e621 asked the app to slow down' : `e621 isn't answering (${errorMessage(e)})`;
           // This one waits for its next turn instead of being asked again at once.
           mutate(f.id, (x) => ({ ...x, lastChecked: Date.now(), lastError: res.stopped || '' }));
           stoppedUntil = Date.now() + STOPPED_COOLDOWN_MS;

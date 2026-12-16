@@ -73,7 +73,7 @@ You can change or remove the key at any time in **Settings**. It's stored encryp
 
 ![Main window](images/01-main.png)
 
-- **Top bar**: the current view (here "Latest posts"), the lookup buttons, **Reverse search**, **Browse mode**, **Library**, **Compact** and **Settings**. Click the **e6** logo to go back to the newest posts.
+- **Top bar**: the current view (here "Latest posts"), the lookup buttons, **Reverse search**, **Browse mode**, **Library**, **Compact** and **Settings**. Click the **F-e6-tch** logo to go back to the newest posts. In a narrow window the top bar shows only icons; rest the mouse on one to see what it does.
 - **Left sidebar**: add tags, choose ratings, and see every tag in the posts on screen, grouped by type (artist, copyright, character, species, general, meta) with how many posts on screen carry it.
 - **Toolbar**: the exact search sent to e621, the **Group** buttons, **Show blacklisted**, a thumbnail size slider, and selection buttons.
 - **Grid**: with nothing selected it shows the most recent posts. Scroll down to load more. Badges show the rating (S/Q/E), score, video length, GIF, and **saved** for posts you already have offline.
@@ -462,6 +462,7 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 
 ![Settings](images/12-settings.png)
 
+- **Appearance**: **Theme** (dark, the default; light; or the same as your system), **Font** (Cascadia Code; Atkinson Hyperlegible, which makes similar letters easier to tell apart; or OpenDyslexic, which is designed for readers with dyslexia and gets a little more space between letters and lines), and **Size** (90% to 150%, which scales the whole window). Changes show when you save.
 - **e621 account**: username and API key.
 - **Offline save folders**: one folder per category, with **Browse…** and **Open**. New installs default to `Documents\F-e6-tch\<Category>`.
 - **Blacklist**: empty until you fill it in. One rule per line, in e621's style. A post is hidden when it matches every word on any one line. You can use `-tag` (must not have), `~tag` (any of these), `rating:s|q|e`, `score:<0`, `type:webm`. Lines starting with `#` are notes. Hidden posts are counted in the status bar. **Show blacklisted** in the toolbar shows them blurred.

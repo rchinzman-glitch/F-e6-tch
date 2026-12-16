@@ -289,7 +289,7 @@ async function searchPosts({ tags = '', page, limit = 75, prio = 0, ttlMs = 3 * 
   // A favorites list cached before you favorited or unfavorited something is out of date.
   if (favsChangedAt && /(^|\s)-?fav:/i.test(tags)) ttlMs = Math.max(0, Math.min(ttlMs, Date.now() - favsChangedAt - 1));
   const r = await request('posts.json', { query: { tags: tags.trim(), page, limit }, prio, ttlMs, noCache: fresh === true, maxTries: Math.min(4, Math.max(1, Math.round(Number(maxTries)) || 4)) });
-  if (!Array.isArray(r) && !Array.isArray(r?.posts)) throw new HttpError('e621 did not return a post list', 0, r);
+  if (!Array.isArray(r) && !Array.isArray(r?.posts)) throw new HttpError('e621 didn\'t send a post list', 0, r);
   return asList(r, 'posts').map((p) => normalizePost(p)).filter(isPresent).map(withOverride);
 }
 
@@ -582,7 +582,7 @@ async function findPool(input) {
  */
 async function poolPosts(poolId) {
   const [info] = await findPool(String(poolId));
-  if (!info) throw new HttpError(`Pool ${poolId} not found`, 404);
+  if (!info) throw new HttpError(`Pool #${poolId} wasn't found`, 404);
   const posts = await getPostsByIds(info.order, 0);
   return { pool: info, posts };
 }

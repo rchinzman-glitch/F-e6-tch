@@ -152,8 +152,8 @@ const Reader = (() => {
         thumb ? h('img', { src: thumb, alt: '' }) : null,
         h('div', {}, 'Hidden by your blacklist. ', h('button', { onclick: () => { if (!R) return; R.showAnyway.add(p.id); render(); stage().focus(); } }, 'Show anyway')));
     }
-    if (p.ext === 'swf') return h('div', { class: 'r-msg' }, 'Flash page. Open it on e621 to view.');
-    if (!p.local && !p.fileUrl) return h('div', { class: 'r-msg' }, 'This file is hidden from guests. Add your e621 username and API key in Settings to see it.');
+    if (p.ext === 'swf') return h('div', { class: 'r-msg' }, 'Flash pages can\'t play here. Open this one on e621.');
+    if (!p.local && !p.fileUrl) return h('div', { class: 'r-msg' }, 'e621 hides this file from guests. Add your username and API key in Settings to see it.');
     if (isVideo(p)) {
       const vthumb = p.local ? null : thumbOf(p);
       if (!current) return h('div', { class: 'r-msg r-vid' }, vthumb ? h('img', { src: vthumb, alt: '' }) : null, h('span', {}, '▶ Video'));

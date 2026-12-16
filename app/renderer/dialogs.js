@@ -98,7 +98,7 @@ const Dialogs = (() => {
         list.replaceChildren(...found.map((p) => h('div', { class: 'it', onclick: () => { close(); setSource({ type: 'pool', id: p.id, name: p.name }); } },
           h('b', {}, `#${p.id}`), p.name, h('span', { class: 'small' }, `${p.count} posts`),
           h('button', { class: 'mini', title: 'Read it full-window, a page at a time', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); close(); Reader.open({ poolId: p.id, name: p.name }); } }, 'Read'))));
-      } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Error: ' + errText(e))); }
+      } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Couldn\'t look up pools: ' + errText(e))); }
     };
     onEnter(inp, go);
     show('Pool', [row('Pool', inp), h('div', { class: 'note' }, 'Pools open in reading order. Sidebar tags then filter within the pool.'), list], [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Open')]);
@@ -113,7 +113,7 @@ const Dialogs = (() => {
         if (!s) { toast('No set found with that name or ID.', 'err'); return; }
         close();
         setSource({ type: 'set', shortname: s.shortname, name: s.name });
-      } catch (e) { toast('Set lookup failed: ' + errText(e), 'err'); }
+      } catch (e) { toast('Couldn\'t look up the set: ' + errText(e), 'err'); }
     };
     onEnter(inp, go);
     show('Post set', [row('Set', inp), h('div', { class: 'note' }, 'Use the set\'s ID, its URL, or its short name (shown on the set\'s page).')], [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Open')]);
@@ -131,7 +131,7 @@ const Dialogs = (() => {
     const inp = h('input', { placeholder: 'https://e621.net/posts/123456 or 123456' });
     const go = () => {
       const m = inp.value.match(/posts\/(\d+)/) || inp.value.trim().match(/^#?(\d+)$/);
-      if (!m) { toast('That is not a post URL or ID.', 'err'); return; }
+      if (!m) { toast('That isn\'t a post URL or ID.', 'err'); return; }
       close();
       setSource({ type: 'post', id: Number(m[1]) }, { keepTags: false });
     };
@@ -166,7 +166,7 @@ const Dialogs = (() => {
         h('span', { class: 'small', style: { minWidth: '70px' } }, t.category), t.name,
         t.category === 'Pool' ? h('button', { class: 'mini', title: 'Read it full-window, a page at a time (offline)', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); close(); Reader.open({ target: { category: t.category, name: t.name } }); } }, 'Read') : null,
         t.category === 'Pool' ? h('button', { class: 'mini', title: 'Export as a comic archive (CBZ), in pool order', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); Cbz.open({ kind: 'folder', category: t.category, name: t.name }, `Pool folder: ${t.name}`); } }, 'CBZ') : null)) : [h('div', { class: 'it' }, 'Nothing saved yet.')]));
-    } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Error: ' + errText(e))); }
+    } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Couldn\'t read your folders: ' + errText(e))); }
   }
 
   // ---------- save ----------
@@ -241,7 +241,7 @@ const Dialogs = (() => {
         refreshLibraryCount();
       } catch (e) {
         log.append('Error: ' + errText(e) + '\n');
-        toast('Save failed: ' + errText(e), 'err', 8000);
+        toast('Couldn\'t save: ' + errText(e), 'err', 8000);
       } finally {
         off(); closeBtn.textContent = 'Close'; closeBtn.title = ''; repaint();
       }
@@ -265,7 +265,7 @@ const Dialogs = (() => {
     const preview = h('div', { style: { textAlign: 'center', marginTop: '8px' } });
 
     async function pick() {
-      try { const f = await e6.reverse.pick(); if (f) run(f); } catch (e) { status.textContent = 'Error: ' + errText(e); }
+      try { const f = await e6.reverse.pick(); if (f) run(f); } catch (e) { status.textContent = 'Couldn\'t open that file: ' + errText(e); }
     }
     drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
     drop.addEventListener('dragleave', () => drop.classList.remove('over'));
@@ -273,12 +273,12 @@ const Dialogs = (() => {
       e.preventDefault(); drop.classList.remove('over');
       const f = e.dataTransfer?.files[0];
       if (!f) return;
-      try { run(await e6.reverse.fromDrop(f)); } catch (err) { status.textContent = 'Error: ' + errText(err); }
+      try { run(await e6.reverse.fromDrop(f)); } catch (err) { status.textContent = 'Couldn\'t open that file: ' + errText(err); }
     });
     const searchUrl = async () => {
       if (!url.value.trim()) return;
       status.textContent = 'Searching e621 for similar images…'; results.replaceChildren();
-      try { showHits(await e6.reverse.iqdb({ url: url.value.trim() })); } catch (e) { status.textContent = 'Similar-image search failed: ' + errText(e); }
+      try { showHits(await e6.reverse.iqdb({ url: url.value.trim() })); } catch (e) { status.textContent = 'The similar-image search didn\'t work: ' + errText(e); }
     };
     onEnter(url, searchUrl);
 
@@ -341,8 +341,9 @@ const Dialogs = (() => {
       }
       results.replaceChildren(...parts);
       const notes = [];
-      if (iqdbErr) notes.push('e621 similar-image search failed: ' + iqdbErr);
-      if (flErr) notes.push('Fluffle failed: ' + flErr);
+      if (iqdbErr) notes.push('e621\'s similar-image search didn\'t work: ' + iqdbErr);
+      // Fluffle's own messages already name it ("Fluffle is busy right now…").
+      if (flErr) notes.push(/Fluffle/.test(flErr) ? flErr : 'Fluffle didn\'t work: ' + flErr);
       const n = e621Good.length + extGood.length;
       status.textContent = n ? `${n} possible match${n > 1 ? 'es' : ''}. Click an e621 post to open it.` : (iqdbErr && (flErr || !fl) ? '' : nUnlikely ? 'No good matches; only unlikely ones.' : 'No matches found.');
       if (notes.length) status.append(h('div', { class: 'err' }, notes.join(' ')));
@@ -365,7 +366,7 @@ const Dialogs = (() => {
       try {
         const r = await e6.reverse.md5(token);
         if (r.post) { status.textContent = `Exact match: post #${r.post.id}${r.local ? ' (already in your library)' : ''}.`; showExact(r.post); return; }
-      } catch (e) { status.textContent = 'MD5 lookup failed: ' + errText(e); }
+      } catch (e) { status.textContent = 'Couldn\'t check for an exact copy: ' + errText(e); }
       const useFluffle = !!S.settings.fluffleEnabled;
       const where = useFluffle ? 'e621 and Fluffle' : 'e621';
       status.textContent = isVid ? `No exact copy. Taking a frame to search ${where} for similar images…` : `No exact copy. Searching ${where} for similar images…`;
@@ -376,7 +377,7 @@ const Dialogs = (() => {
         const objUrl = URL.createObjectURL(new Blob([/** @type {BlobPart} */ (jpg)], { type: 'image/jpeg' }));
         // Revoked once shown: the picture stays on screen, the blob doesn't stay in memory.
         preview.append(h('img', { src: objUrl, onload: () => URL.revokeObjectURL(objUrl), onerror: () => URL.revokeObjectURL(objUrl), style: { maxHeight: '120px', borderRadius: '6px' } }));
-      } catch (e) { status.textContent = 'Similar-image search failed: ' + errText(e); return; }
+      } catch (e) { status.textContent = 'The similar-image search didn\'t work: ' + errText(e); return; }
       // Both at once; neither waits for the other.
       const [iq, fl] = await Promise.allSettled([
         e6.reverse.iqdb({ bytes: jpg }),
@@ -430,10 +431,10 @@ const Dialogs = (() => {
     if (isVid) {
       const v = document.createElement('video');
       v.muted = true; v.crossOrigin = 'anonymous'; v.src = url;
-      await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('cannot read this video')); });
+      await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('can\'t read this video')); });
       v.currentTime = Math.min(1, (v.duration || 2) / 3);
       await new Promise((res, rej) => {
-        const t = setTimeout(() => rej(new Error('this video could not be read (seeking timed out)')), 15000);
+        const t = setTimeout(() => rej(new Error('couldn\'t read this video (it took too long to find a frame)')), 15000);
         v.onseeked = () => { clearTimeout(t); res(undefined); };
       });
       src = v; w = v.videoWidth; hgt = v.videoHeight;
@@ -441,18 +442,18 @@ const Dialogs = (() => {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.src = url;
-      await img.decode().catch(() => { throw new Error('cannot read this image'); });
+      await img.decode().catch(() => { throw new Error('can\'t read this picture'); });
       src = img; w = img.naturalWidth; hgt = img.naturalHeight;
     }
     const k = kind === 'png' ? Math.min(1, 256 / Math.min(w, hgt)) : Math.min(1, 1024 / Math.max(w, hgt));
     const c = document.createElement('canvas');
     c.width = Math.round(w * k); c.height = Math.round(hgt * k);
     const ctx = c.getContext('2d');
-    if (!ctx) throw new Error('this picture could not be converted');
+    if (!ctx) throw new Error('couldn\'t convert this picture');
     ctx.drawImage(src, 0, 0, c.width, c.height);
     /** @type {Blob | null} */
     const blob = await new Promise((res) => (kind === 'png' ? c.toBlob(res, 'image/png') : c.toBlob(res, 'image/jpeg', 0.9)));
-    if (!blob) throw new Error('this picture could not be converted');
+    if (!blob) throw new Error('couldn\'t convert this picture');
     return new Uint8Array(await blob.arrayBuffer());
   }
 
@@ -543,12 +544,12 @@ const Dialogs = (() => {
         h('button', { onclick: () => help.classList.toggle('hidden') }, 'How to get files back'), help),
       h('div', { class: 'note' }, 'Packs each folder\'s media into archive-001.7z (or .zip), with an _archive.json listing every file, its tags and post info. Each file is checked inside the archive before the loose copy is deleted.'),
       row('Format', fmt),
-      h('label', { class: 'row' }, jxlBox, tools.jxl ? ' Store JPEGs as lossless JPEG XL (about 15% smaller; each is rebuilt and checked byte for byte first, and only this app or djxl can turn it back into a JPEG)' : ' JPEG XL tools (cjxl/djxl) not found, so JPEGs are stored as they are'),
+      h('label', { class: 'row' }, jxlBox, tools.jxl ? ' Store JPEGs as lossless JPEG XL (about 15% smaller; each is rebuilt and checked byte for byte first, and only this app or djxl can turn it back into a JPEG)' : ' JPEG XL tools (cjxl/djxl) weren\'t found, so JPEGs are stored as they are'),
       h('div', { class: 'note' }, tools.sevenZip ? `Using ${tools.sevenZip}. Expect about 15% off JPEGs with JPEG XL, about 2–3% off PNGs, and nothing off videos or GIFs, which are already compressed.` : '7-Zip was not found, so archives are zip. Install 7-Zip or set its path in Settings for smaller archives.'),
       list, log], [closeBtn, goBtn], { wide: true });
     /** @type {CompactPlanItem[]} */
     let plan;
-    try { plan = await e6.compact.plan(); } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Error: ' + errText(e))); return; }
+    try { plan = await e6.compact.plan(); } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Couldn\'t read your folders: ' + errText(e))); return; }
     const withFiles = plan.filter((t) => t.files > 0);
     if (!withFiles.length) { list.replaceChildren(h('div', { class: 'it' }, 'No loose media to compact.')); return; }
     /** @type {HTMLInputElement[]} */
@@ -657,7 +658,7 @@ const Dialogs = (() => {
         else { renderGrid(); renderSidebar(); updateCounts(); }
         refreshLibraryCount();
         return true;
-      } catch (e) { toast('Could not save settings: ' + errText(e), 'err'); return false; }
+      } catch (e) { toast('Couldn\'t save the settings: ' + errText(e), 'err'); return false; }
     };
     saveBtn.onclick = () => { saveSettings(); };
     backupHooks.saveFirst = () => saveSettings(true);
@@ -716,7 +717,7 @@ const Dialogs = (() => {
     const go = async () => {
       if (!user.value.trim() || !key.value.trim()) { toast('Enter both your username and the key, or choose Skip for now.', 'err'); return; }
       try { applySettings(await e6.settings.set({ username: user.value.trim(), apiKey: key.value.trim() })); close(); toast('Signed in. Reloading…', 'ok'); reload(); }
-      catch (e) { toast('Could not save: ' + errText(e), 'err'); }
+      catch (e) { toast('Couldn\'t save: ' + errText(e), 'err'); }
     };
     onEnter(key, go);
     const again = !!S.settings.keyReentry;

@@ -226,7 +226,7 @@ const Follows = (() => {
           if (r.failed) parts.push(`${r.failed} failed`);
           toast(`${parts.join(', ')}. ${r.found ? `${r.found} new post${r.found === 1 ? '' : 's'}.` : 'Nothing new.'}${r.stopped ? ` Stopped early: ${r.stopped}; the rest are checked later.` : ''}`, r.stopped ? 'err' : 'ok', 7000);
         }
-      } catch (e) { toast('Check failed: ' + errText(e), 'err'); }
+      } catch (e) { toast('Couldn\'t check: ' + errText(e), 'err'); }
       finally { checkBtn.disabled = false; }
       await refresh();
     };
@@ -234,7 +234,7 @@ const Follows = (() => {
     const draw = () => {
       checkBtn.disabled = !!status.checking || !follows.length;
       note.textContent = status.checking ? `Checking ${status.checking.done} of ${status.checking.total}…`
-        : `Checked every ${S.settings.followCheckHours} hours while the app is open (change it in Settings). Auto-save downloads new posts as they're found; it is off unless you tick it.`;
+        : `Checked every ${S.settings.followCheckHours} hours while the app is open (change it in Settings). Auto-save downloads new posts as they're found; it's off unless you tick it.`;
       if (!follows.length) {
         listEl.replaceChildren(h('div', { class: 'it' }, 'Nothing followed yet. Open an artist, a search, a pool, a set or favorites, then click ☆ Follow above the grid.'));
         return;

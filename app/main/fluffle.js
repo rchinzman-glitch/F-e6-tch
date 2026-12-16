@@ -42,7 +42,7 @@ function prepare(buf) {
   const w = buf.readUInt32BE(16), hgt = buf.readUInt32BE(20);
   if (!w || !hgt || w > MAX_SIDE || hgt > MAX_SIDE) throw new Error('This picture is too large to send to Fluffle');
   const img = nativeImage.createFromBuffer(buf);
-  if (img.isEmpty()) throw new Error('This picture could not be read');
+  if (img.isEmpty()) throw new Error('This picture couldn\'t be read');
   const { width, height } = img.getSize();
   const short = Math.min(width, height);
   if (short <= 256) return img.toPNG();
@@ -77,7 +77,7 @@ async function post(png) {
     if (transient(res.status) && attempt < MAX_RETRIES) { await sleep(RETRY_WAIT_MS); continue; }
     if (res.status === 429) throw new HttpError('Fluffle is busy right now. Try again in a minute.', 429);
     const msg = body && Array.isArray(body.errors) && body.errors[0] && typeof body.errors[0].message === 'string' ? body.errors[0].message : `HTTP ${res.status}`;
-    throw new HttpError(transient(res.status) ? `Fluffle is having trouble (${msg}). Try again later.` : `Fluffle: ${msg}`, res.status);
+    throw new HttpError(transient(res.status) ? `Fluffle is having trouble (${msg}). Try again later.` : `Fluffle couldn't search this picture: ${msg}`, res.status);
   }
 }
 

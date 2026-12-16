@@ -254,7 +254,7 @@ async function savePosts(idList, dest, progress = () => { /* no listener */ }, {
     }
     if (!Object.hasOwn(s.saveRoots, category)) throw new Error(`Unknown save category: ${category}`);
     const root = s.saveRoots[category];
-    if (!root) throw new Error(`No save folder set for ${category}`);
+    if (!root) throw new Error(`No save folder is set for ${category}. Choose one in Settings.`);
     const folder = path.join(root, safeName(name));
     let g = groups.get(folder);
     if (!g) { g = { folder, label: `${category}/${safeName(name)}`, posts: [] }; groups.set(folder, g); }
@@ -345,7 +345,7 @@ async function savePosts(idList, dest, progress = () => { /* no listener */ }, {
         }
         if (!n.fileUrl) {
           summary.noUrl++;
-          progress({ ...evt, state: 'nourl', message: s.apiKey ? 'hidden or deleted' : 'hidden from anonymous users; add your API key in Settings' });
+          progress({ ...evt, state: 'nourl', message: s.apiKey ? 'hidden or deleted' : 'hidden from guests; add your API key in Settings' });
           continue;
         }
         const tmp = destFile + '.part';

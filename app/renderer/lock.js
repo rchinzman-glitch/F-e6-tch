@@ -148,7 +148,7 @@ const PinLock = (() => {
       try {
         st = await e6.lock.setPin(cur.value, n);
         Dialogs.close(); // goes back to Settings (onClose)
-        toast(n ? 'PIN set. The app will ask for it when it starts and after you\'re away.' : 'PIN removed.', 'ok', 6000);
+        toast(n ? 'PIN set. The app asks for it when it starts and after you\'ve been away.' : 'PIN removed.', 'ok', 6000);
       } catch (e) { msg.textContent = errText(e); }
     };
     ok.onclick = () => submit(next.value);

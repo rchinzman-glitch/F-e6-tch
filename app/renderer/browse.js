@@ -146,7 +146,7 @@ const Browse = (() => {
       if (B.log[B.log.length - 1] !== NO_MORE) B.log.push(NO_MORE);
       return false;
     } catch (e) {
-      B.log.push('Drift failed: ' + errText(e));
+      B.log.push('Couldn\'t add a tag: ' + errText(e));
       return false;
     } finally {
       B.drifting = false;
@@ -170,7 +170,7 @@ const Browse = (() => {
       h('div', { class: 'small' }, B.drifting ? 'Adding a tag…' : `Next tag in ${left} post${left === 1 ? '' : 's'} · every ${B.cfg.every}`),
       h('div', { class: 'row' }, h('span', { class: 'small' }, 'Drift'), h('div', { class: 'slider-wrap' }, slider, h('div', { class: 'slider-ends' }, h('span', {}, 'Close'), h('span', {}, 'Loose'))), sv),
       h('div', { class: 'row' },
-        h('button', { title: 'Add a related tag right away', onclick: () => { drift(true).then(() => loadMore()).catch((e) => toast(`Drift failed: ${errText(e)}`, 'err')); } }, 'Drift now'),
+        h('button', { title: 'Add a related tag right away', onclick: () => { drift(true).then(() => loadMore()).catch((e) => toast(`Couldn't add a tag: ${errText(e)}`, 'err')); } }, 'Drift now'),
         h('button', { title: 'Stop browsing and go back to the latest posts', onclick: () => setSource({ type: 'latest' }) }, 'Stop')),
       log);
     log.scrollTop = log.scrollHeight;
