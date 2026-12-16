@@ -224,9 +224,13 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await win.keyboard.press('Control+Shift+L');
   await win.waitForSelector('#lockScreen');
   await app.evaluate(({ app: a }) => { globalThis.__restarts = 0; globalThis.__quit = a.quit; a.relaunch = () => { globalThis.__restarts++; }; a.quit = () => {}; });
-  win.on('dialog', (d) => d.accept());
   await win.click('#lockScreen button:has-text("Forgot PIN?")');
   await win.click('#lockScreen button:has-text("Sign out and remove the PIN")');
+  ok(/saved searches, follows and other settings stay/.test(await win.textContent('#lockScreen')), 'asks first, on the lock screen');
+  await win.click('#lockScreen button:has-text("Keep it")');
+  ok(await win.locator('#lockScreen .lock-confirm').count() === 0 && (await win.evaluate(() => e6.lock.status())).hasPin, 'Keep it: nothing changes');
+  await win.click('#lockScreen button:has-text("Sign out and remove the PIN")');
+  await win.click('#lockScreen .lock-confirm button:has-text("Yes, sign out")');
   ok(await until(async () => app.evaluate(() => globalThis.__restarts === 1), 3000), 'Sign out and remove: the app restarts');
   const afterReset = JSON.parse(fs.readFileSync(path.join(P, 'settings.json'), 'utf8'));
   ok(!afterReset.pinHash && !afterReset.username && !afterReset.apiKey && !afterReset.apiKeyEnc && afterReset.searchHistory.length === 0, 'sign-in, PIN and search history gone');

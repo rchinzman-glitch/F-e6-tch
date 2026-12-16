@@ -84,35 +84,72 @@ const PinLock = (() => {
     go.onclick = tryIt;
     const forgot = h('button', { class: 'link' }, 'Forgot PIN?');
     // Forgot PIN: the saved e621 API key removes the PIN (nothing else). Without it, the PIN
-    // goes together with what it kept private: the sign-in, search history and viewed list.
-    const resetBtn = h('button', { class: 'danger', onclick: () => {
-      if (!confirm('Sign out and remove the PIN?\n\nThis also clears your saved e621 username and API key, your search history and your list of viewed posts. Saved posts, follows and other settings stay. The app restarts.')) return;
-      e6.lock.forgotReset().catch((e) => { msg.textContent = errText(e); });
-    } }, 'Sign out and remove the PIN');
+    // goes together with what it kept private: the sign-in, search history, viewed list and cache.
+    // Everything is asked on the lock screen itself (dialogs can't open while locked).
+    /** @param {HTMLElement} box where the sign-out step is shown */
+    const resetStep = (box) => {
+      const go2 = h('button', { class: 'danger' }, 'Yes, sign out');
+      const keep = h('button', {}, 'Keep it');
+      const out = h('div', { class: 'small' });
+      const ask = h('div', { class: 'lock-confirm' },
+        h('div', {}, 'This also clears your saved e621 username and API key, your search history, your list of viewed posts and the cache. Saved posts, saved searches, follows and other settings stay. The app restarts.'),
+        h('div', { class: 'lock-row' }, go2, keep), out);
+      go2.onclick = async () => {
+        go2.disabled = true; keep.disabled = true;
+        try { await e6.lock.forgotReset(); out.textContent = 'Signed out. Restarting…'; } catch (e) { out.textContent = errText(e); go2.disabled = false; keep.disabled = false; }
+      };
+      keep.onclick = () => { box.replaceChildren(resetBtn(box)); };
+      box.replaceChildren(ask);
+      go2.focus();
+    };
+    /** @param {HTMLElement} box */
+    const resetBtn = (box) => h('button', { class: 'danger', onclick: () => resetStep(box) }, 'Sign out and remove the PIN');
     forgot.onclick = () => {
       if (!st.hasKey) {
-        msg.replaceChildren('No e621 API key is saved, so the PIN can only be removed by signing out. ', resetBtn);
+        const box = h('div', {});
+        msg.replaceChildren(h('div', {}, 'No e621 API key is saved, so the PIN can only be removed by signing out.'), box);
+        box.replaceChildren(resetBtn(box));
         return;
       }
       const key = /** @type {HTMLInputElement} */ (h('input', { type: 'password', class: 'lock-key', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Your e621 API key', placeholder: 'Your e621 API key' }));
-      const send = h('button', { class: 'primary' }, 'Remove PIN');
-      const note = h('div', { class: 'small' });
+      const send = /** @type {HTMLButtonElement} */ (h('button', { class: 'accent' }, 'Remove PIN'));
+      const note = h('div', { class: 'small', role: 'status' });
+      /** @type {ReturnType<typeof setInterval> | undefined} */
+      let keyTick;
+      /** @param {number} waitMs */
+      const keyWait = (waitMs) => {
+        clearInterval(keyTick);
+        const until = Date.now() + waitMs;
+        const paint = () => {
+          const left = Math.ceil((until - Date.now()) / 1000);
+          if (left <= 0) { clearInterval(keyTick); key.disabled = false; send.disabled = false; note.textContent = 'Try again.'; key.focus(); return; }
+          key.disabled = true; send.disabled = true;
+          note.textContent = `Too many wrong tries. Wait ${left >= 60 ? `${Math.floor(left / 60)} min ${left % 60} s` : `${left} s`}.`;
+        };
+        paint();
+        keyTick = setInterval(paint, 500);
+      };
       const tryKey = async () => {
         if (!key.value.trim()) { key.focus(); return; }
         send.disabled = true;
+        let waiting = false;
         try {
           const r = await e6.lock.forgotKey(key.value);
           key.value = '';
           if (r.ok) { note.textContent = 'PIN removed. Restarting…'; return; }
-          note.textContent = r.waitMs ? `Too many wrong tries. Wait ${Math.ceil(r.waitMs / 1000)} s.` : 'That isn\'t the saved API key.';
-        } catch (e) { note.textContent = errText(e); } finally { send.disabled = false; }
+          if (r.waitMs) { waiting = true; keyWait(r.waitMs); return; }
+          note.textContent = 'That isn\'t the saved API key. If you\'ve made a new key on e621 since, sign out below instead.';
+        } catch (e) { note.textContent = errText(e); } finally { if (!waiting) send.disabled = false; }
       };
       send.onclick = tryKey;
       key.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tryKey(); } e.stopPropagation(); });
+      const box = h('div', {});
+      box.replaceChildren(resetBtn(box));
       msg.replaceChildren(
-        h('div', {}, 'Enter the e621 API key saved in this app (on e621: Account → Manage API Access) to remove the PIN. Nothing else changes.'),
+        h('div', {}, 'Enter the e621 API key saved in this app to remove the PIN. Nothing else changes. You can copy it from e621 (Account → Manage API Access), as long as you haven\'t made a new one since.'),
         h('div', { class: 'lock-row' }, key, send), note,
-        h('div', { class: 'small' }, 'Don\'t have it? ', resetBtn));
+        h('div', { class: 'small' }, 'Don\'t have it? You can remove the PIN by signing out instead:'), box);
+      if (waitingUntil > Date.now()) keyWait(waitingUntil - Date.now());
       setTimeout(() => key.focus(), 0);
     };
     screen = h('div', { id: 'lockScreen', class: 'lock-screen', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Locked' },

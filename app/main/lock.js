@@ -148,13 +148,13 @@ function forgotWithKey(key) {
 
 /**
  * Forgot PIN, second way (no key, or it's not known): the PIN goes, and so does what it
- * kept private: the saved sign-in (username and key). main.js also clears the search history
- * and the viewed list, then restarts the app.
+ * kept private. main.js first clears the viewed list and the cache (and stops if the viewed
+ * list can't be written); this clears the sign-in and search history in one write, and the
+ * PIN last, so a failure on the way never leaves the PIN gone with the private data still there.
  */
 function forgotReset() {
+  settings.update({ username: '', apiKey: '', searchHistory: [] });
   clearPin();
-  settings.update({ username: '', apiKey: '' });
-  settings.setSearchHistory([]);
 }
 
 function status() {

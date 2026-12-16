@@ -341,16 +341,22 @@ function registerIpc() {
   handle('lock:unlock', (pin) => lock.unlock(pin));
   handle('lock:setPin', (current, next) => lock.setPin(current, next));
   const restart = () => setTimeout(() => { app.relaunch(); app.quit(); }, 300);
+  // Forgot PIN is for the lock screen only.
+  const lockedOnly = () => { if (!lock.isLocked()) throw new Error('Forgot PIN is only for the lock screen. Use Settings → PIN lock to change or remove the PIN.'); };
   handle('lock:forgotKey', async (key) => {
+    lockedOnly();
     const r = await lock.forgotWithKey(key);
     if (r.ok) restart();
     return r;
   });
-  handle('lock:forgotReset', () => {
+  handle('lock:forgotReset', async () => {
+    lockedOnly();
     if (!lock.hasPin()) return true;
-    lock.forgotReset();
+    // Private data first, the PIN last (see lock.forgotReset).
     viewed.clear();
-    viewed.flushSync();
+    if (!viewed.flushSync()) throw new Error('Couldn\'t clear the list of viewed posts (its file can\'t be written), so the PIN is still set.');
+    await cache.clear();
+    lock.forgotReset();
     settings.flush();
     restart();
     return true;
