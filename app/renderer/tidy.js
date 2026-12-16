@@ -275,8 +275,11 @@ const Tidy = (() => {
     const out = h('div', { class: 'tidy-list' });
     /** @type {number | null} */
     let jobId = null;
+    /** Check jobs already there when Check was clicked. @type {Set<number>} */
+    let before = new Set();
     const offJobs = e6.jobs.onChanged((list) => {
-      const j = list.find((x) => x.kind === 'check' && x.lane === 'local' && (x.state === 'running' || x.state === 'queued'));
+      // Ours is the first check job that wasn't there when Check was clicked.
+      const j = list.find((x) => x.kind === 'check' && x.lane === 'local' && (x.state === 'running' || x.state === 'queued') && (jobId === -1 ? !before.has(x.id) : x.id === jobId));
       if (j && jobId === -1) jobId = j.id;
       if (j && j.id === jobId) status.textContent = j.state === 'queued' ? 'Waiting for other jobs…' : `Checking… ${j.done} of ${j.total || '?'} files and archives${j.bytes ? `, ${fmtBytes(j.bytes)} hashed` : ''}`;
     });
@@ -295,7 +298,7 @@ const Tidy = (() => {
     const show = (r) => {
       const n = r.issues.length + r.more;
       status.textContent = `Checked ${plural(r.folders, 'folder')}: ${plural(r.files, 'file')} (${fmtBytes(r.bytes)}), ${plural(r.archives, 'archive')}${r.deep ? ' (tested)' : ''}, at ${new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. ${n ? `${plural(n, 'problem')} found.` : 'Everything checks out.'}${r.stopped ? ' ' + r.stopped : ''}`;
-      const copy = h('button', { onclick: () => navigator.clipboard.writeText(reportText(r)).then(() => toast('Report copied.', 'ok')) }, 'Copy report');
+      const copy = h('button', { onclick: () => navigator.clipboard.writeText(reportText(r)).then(() => toast('Report copied.', 'ok'), (e) => toast('Couldn\'t copy: ' + errText(e), 'err')) }, 'Copy report');
       const save = h('button', { onclick: () => e6.check.saveReport(reportText(r)).then((f) => { if (f) toast(`Report saved: ${f}`, 'ok'); }).catch((e) => toast(errText(e), 'err')) }, 'Save report…');
       out.replaceChildren(h('div', { class: 'row' }, copy, save));
       for (const [g, title, note] of GROUPS) {
@@ -330,7 +333,9 @@ const Tidy = (() => {
 
     const run = async () => {
       lastFolder = sel.value || null;
-      go.disabled = true; stop.disabled = false; jobId = -1;
+      go.disabled = true; stop.disabled = false;
+      before = new Set((await e6.jobs.list().catch(() => [])).filter((x) => x.kind === 'check').map((x) => x.id));
+      jobId = -1;
       status.textContent = 'Starting…';
       try {
         const r = await e6.check.run(sel.value || null, deep.checked);

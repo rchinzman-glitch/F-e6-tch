@@ -22,6 +22,7 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
     - [Check and repair](#check-and-repair)
 - [Following](#following)
 - [Reading a pool](#reading-a-pool)
+  - [Export as CBZ](#export-as-cbz)
 - [Browse mode](#browse-mode)
 - [Reverse search](#reverse-search)
   - [Fluffle (optional)](#fluffle-optional)
@@ -227,7 +228,7 @@ Copies inside compacted archives are never changed. A post that is also in an ar
 
 #### Check and repair
 
-Pick **All folders** or one folder and click **Check**. The check works offline and changes nothing. It reads each folder's `_posts.json`, checks every saved file against the MD5 e621 gave for its post, and looks inside the folder's archives. Big libraries take a while (progress is under **Jobs**); **Stop** stops after the current file. Tick **Also test every archive** to unpack each archive and test it too, which is slower. Results are grouped:
+Pick **All folders** or one folder and click **Check**. The check works offline and changes nothing. It reads each folder's `_posts.json`, checks every saved file against the MD5 e621 gave for its post, and looks inside the folder's archives. Big libraries take a while (progress is under **Jobs**); **Stop** stops after the current file. While a folder is being checked, saves and Compact into that folder wait for it. Tick **Also test every archive** to unpack each archive and test it too, which is slower. Results are grouped:
 
 - **Missing files**: posts listed in `_posts.json` with no file in the folder or its archives. **Download again** saves them into their folder.
 - **Damaged files**: files that aren't the file e621 has for the post (cut short, damaged, or another file under that name). **Download again** downloads each one under the same name, checks it, and only then moves the damaged one to the system trash.
@@ -262,6 +263,19 @@ The Reader fills the window with one page at a time. Turn pages with **←** and
 - Videos play on their page. Pages your blacklist hides show blurred, with **Show anyway**.
 - The app remembers where you stopped in each pool (the last 500). Opening it again offers **Continue from page X** or **Start over**. If you follow the pool, it opens at the first new page instead, and the pages you read stop counting as new.
 - Online, the current page loads first, then the next two and the one before, never more than 3 at once. A saved pool folder reads from your disk with no internet, compacted ones included. If e621 can't be reached, a pool you've saved opens from the saved copy.
+
+### Export as CBZ
+
+A CBZ is a comic archive that comic readers (on a computer, phone or e-reader) open as a book. You can export:
+
+- a saved pool: **CBZ** next to it in **Library**;
+- the pool open in the Reader: **CBZ** in the Reader's bar;
+- the selected posts: **Export CBZ** above the grid, in grid order;
+- any folder of pictures: **Folder to CBZ…** in **Library** (pages go in by file name, 2 before 10).
+
+Choose whether to include videos (most comic readers can't play them; Flash is always left out), then where to save it. It suggests the pool's name in your Documents folder. Pages go in unchanged and in reading order, named 0001.jpg, 0002.png and so on, with a `ComicInfo.xml` that comic readers show: the title, the artists (as writer and penciller), characters, up to 100 tags, the pool's description and link, and an age rating from the strictest post (safe: Everyone, questionable: Mature 17+, explicit: Adults Only 18+). The first page is the cover.
+
+Saved posts come from your folders. Pages in a compacted folder are unpacked into the temp folder, rebuilt from JPEG XL where needed, and checked against their MD5, so each page is exactly the original file; the temp files are removed after. Posts you haven't saved are downloaded. Progress shows under **Jobs**, and **Cancel** there stops the export and removes the unfinished file. The message at the end says what was left out and has **Show in folder**.
 
 ## Browse mode
 

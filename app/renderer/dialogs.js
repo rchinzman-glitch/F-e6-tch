@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, $$, tokenOf, parseToken, Keys, TagCheck, Viewed, Reader, Tidy, Searches, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText, Backup, PinLock */
+/* global e6, S, h, $, $$, tokenOf, parseToken, Keys, TagCheck, Viewed, Reader, Tidy, Searches, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText, Backup, PinLock, Cbz */
 
 const Dialogs = (() => {
   /** @type {(() => void) | null} */
@@ -143,13 +143,15 @@ const Dialogs = (() => {
   async function library() {
     const list = h('div', { class: 'list' }, h('div', { class: 'it' }, 'Reading folders…'));
     show('Offline library', [h('div', { class: 'note' }, 'Browse what you\'ve saved, no internet needed. Sidebar tags filter it. Click the F-e6-tch logo to go back to e621.'), list],
-      [cancelBtn(), h('button', { title: 'Duplicates, better versions, and posts you removed', onclick: () => Tidy.open() }, 'Tidy up…'),
+      [cancelBtn(), h('button', { title: 'Pick any folder of pictures and export it as a comic archive', onclick: () => Cbz.open({ kind: 'dir' }, 'A folder of your choice') }, 'Folder to CBZ…'),
+        h('button', { title: 'Duplicates, better versions, posts you removed, and Check and repair', onclick: () => Tidy.open() }, 'Tidy up…'),
         h('button', { class: 'accent', onclick: () => { close(); setSource({ type: 'library' }); } }, 'Show everything')]);
     try {
       const targets = await e6.library.targets();
       list.replaceChildren(...(targets.length ? targets.map((t) => h('div', { class: 'it', onclick: () => { close(); setSource({ type: 'library', target: { category: t.category, name: t.name } }); } },
         h('span', { class: 'small', style: { minWidth: '70px' } }, t.category), t.name,
-        t.category === 'Pool' ? h('button', { class: 'mini', title: 'Read it full-window, a page at a time (offline)', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); close(); Reader.open({ target: { category: t.category, name: t.name } }); } }, 'Read') : null)) : [h('div', { class: 'it' }, 'Nothing saved yet.')]));
+        t.category === 'Pool' ? h('button', { class: 'mini', title: 'Read it full-window, a page at a time (offline)', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); close(); Reader.open({ target: { category: t.category, name: t.name } }); } }, 'Read') : null,
+        t.category === 'Pool' ? h('button', { class: 'mini', title: 'Export as a comic archive (CBZ), in pool order', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); Cbz.open({ kind: 'folder', category: t.category, name: t.name }, `Pool folder: ${t.name}`); } }, 'CBZ') : null)) : [h('div', { class: 'it' }, 'Nothing saved yet.')]));
     } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Error: ' + errText(e))); }
   }
 

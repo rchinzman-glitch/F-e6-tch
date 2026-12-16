@@ -126,6 +126,10 @@ const bridge = {
   search: {
     setHistory: (list) => call('search:setHistory', list),
   },
+  cbz: {
+    export: (src, opts) => call('cbz:export', src, opts),
+    show: (file) => call('cbz:show', file),
+  },
   check: {
     run: (folder, deep) => call('check:run', folder, deep),
     redownload: (items) => call('check:redownload', items),

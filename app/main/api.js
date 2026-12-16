@@ -537,7 +537,7 @@ async function pools(ids) {
  */
 function poolInfo(p) {
   const order = (p.post_ids || (Array.isArray(p.posts) && typeof p.posts[0] === 'number' ? p.posts : [])) || [];
-  return { id: p.id, name: String(p.name || '').replace(/_/g, ' '), count: p.post_count ?? order.length, order, category: p.category };
+  return { id: p.id, name: String(p.name || '').replace(/_/g, ' '), count: p.post_count ?? order.length, order, category: p.category, description: typeof p.description === 'string' ? p.description : '' };
 }
 
 /**

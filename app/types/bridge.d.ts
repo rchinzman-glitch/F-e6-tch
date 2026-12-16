@@ -147,6 +147,12 @@ interface E6Bridge {
     replace(oldId: number, newId: number, file: string): Promise<ReplaceResult>;
     ignore(id: number, better: number): Promise<void>;
   };
+  cbz: {
+    /** Asks where to save (and which folder, for kind 'dir'), then exports as a job. null if cancelled. */
+    export(src: CbzSource, opts: { includeVideos?: boolean }): Promise<CbzResult | null>;
+    /** Shows an exported file in the file manager. */
+    show(file: string): Promise<void>;
+  };
   check: {
     /** Offline; runs as a job (null if cancelled while queued). folder: one library folder, or null for all. */
     run(folder: string | null, deep: boolean): Promise<CheckReport | null>;

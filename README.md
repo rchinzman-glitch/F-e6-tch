@@ -62,6 +62,7 @@ The full walkthrough, with screenshots, is in the **[user guide](docs/USER_GUIDE
 | Tidy up | Find duplicates and free the space; check e621 for deleted posts and larger versions and replace them; Remove posts so nothing fetches them again |
 | Check and repair | Find missing, damaged and unlisted files and archive problems offline; download them again, fix `_posts.json`, save a report |
 | Reader | Read a pool full-window: fit page, fit width or one long scroll, right to left, remembers your page; saved pools read offline |
+| Export as CBZ | A saved pool, the Reader's pool, a selection or any folder as a comic archive, pages unchanged, with ComicInfo.xml |
 | Saved searches | Name and keep a search (tags, ratings, grouping, pool or set), history of the last 50, Ctrl+Z / Ctrl+Y for the search, export and import |
 | "Any of" tags | Shift+click (or `~tag`) for posts with at least one of several tags; the app counts tags against e621's limit of 40 |
 | Smarter tag entry | Aliases switch to their tag, typos get a red underline and "Did you mean" suggestions, hover shows each tag's post count and type |

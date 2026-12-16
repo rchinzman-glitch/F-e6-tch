@@ -12,6 +12,9 @@ const fluffle = require('./fluffle');
 const backup = require('./backup');
 const lock = require('./lock');
 const check = require('./check');
+const cbz = require('./cbz');
+/** CBZ files exported this session (the only ones Show in folder will point at). @type {Set<string>} */
+const exported = new Set();
 const viewed = require('./viewed');
 const media = require('./media');
 const library = require('./library');
@@ -293,6 +296,27 @@ function registerIpc() {
   handle('check:redownload', (items) => thenChanged(jobs.submit(check.redownloadJob(items)).promise));
   handle('check:addUnlisted', (items) => thenChanged(jobs.submit(check.addUnlistedJob(items)).promise));
   handle('check:rebuild', (folder) => thenChanged(jobs.submit(check.rebuildJob(folder)).promise));
+  // Export as CBZ: asks where (and, for "any folder", which folder), then runs as a job.
+  handle('cbz:export', async (src, opts) => {
+    if (!src || typeof src !== 'object' || !['folder', 'dir', 'posts'].includes(src.kind)) throw new Error('Nothing to export');
+    /** @type {CbzSource} */
+    let source = src;
+    const parent = win && !win.isDestroyed() ? win : null;
+    if (src.kind === 'dir') {
+      const o = { properties: /** @type {Array<'openDirectory'>} */ (['openDirectory']), title: 'Folder to export as CBZ' };
+      const r = parent ? await dialog.showOpenDialog(parent, o) : await dialog.showOpenDialog(o);
+      if (r.canceled || !r.filePaths[0]) return null;
+      source = { kind: 'dir', dir: r.filePaths[0] };
+    }
+    const so = { defaultPath: path.join(app.getPath('documents'), await cbz.suggestName(source)), filters: [{ name: 'Comic book archive', extensions: ['cbz'] }] };
+    const r = parent ? await dialog.showSaveDialog(parent, so) : await dialog.showSaveDialog(so);
+    if (r.canceled || !r.filePath) return null;
+    const res = await jobs.submit(cbz.exportJob(source, r.filePath, { includeVideos: !!opts?.includeVideos })).promise;
+    if (res && !res.stopped) exported.add(res.file);
+    return res;
+  });
+  // Show in folder: only for files this app exported.
+  handle('cbz:show', (file) => { if (exported.has(file)) shell.showItemInFolder(file); }); 
   handle('check:saveReport', async (text) => {
     const opts = { defaultPath: path.join(app.getPath('documents'), `F-e6-tch check ${new Date().toISOString().slice(0, 10)}.txt`), filters: [{ name: 'Text', extensions: ['txt'] }] };
     const r = win && !win.isDestroyed() ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);

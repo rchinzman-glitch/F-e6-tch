@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, toast, errText, fullOf, thumbOf, isVideo, isHidden, closeViewer, Keys, Viewed */
+/* global e6, S, h, $, toast, errText, fullOf, thumbOf, isVideo, isHidden, closeViewer, Keys, Viewed, Cbz */
 
 // Reader: a pool full-window, a page at a time (fit page, fit width) or as one long
 // scroll. Remembers where each pool was left. Online pages come through the media cache;
@@ -467,6 +467,7 @@ const Reader = (() => {
         h('span', { id: 'rCount', class: 'r-count' }),
         slider,
         h('button', { id: 'rFit', 'data-key': 'reader.fit', 'data-tip': 'Fit page, fit width, or one long scroll', onclick: () => setFit() }, 'Fit page'),
+        h('button', { id: 'rCbz', title: 'Export this pool as a comic archive (CBZ)', onclick: () => { if (R) Cbz.open({ kind: 'posts', ids: R.ids, name: R.name, poolId: R.poolId }, `Pool: ${R.name}`); } }, 'CBZ'),
         h('button', { id: 'rDir', 'data-key': 'reader.rtl', 'data-tip': 'Reading direction (for this pool)', onclick: () => toggleRtl() }, 'Left to right'),
         h('button', { 'data-key': 'reader.close', 'data-tip': 'Back to the grid', onclick: () => close() }, 'Close')),
       h('div', { id: 'rStage', class: 'r-stage', tabindex: '-1' }));

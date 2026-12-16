@@ -4,6 +4,13 @@ const { _electron } = require('playwright-core');
 const path = require('path');
 const fs = require('fs');
 const { APP, ELECTRON, OUT } = require('./common');
+// Paths for this system: a drive or folder that isn't there, a network share, elsewhere.
+const WIN = process.platform === 'win32';
+const NOWHERE = WIN ? 'Z:\\nowhere\\Pool' : '/nowhere-f-e6-tch/Pool';
+const SHARE = WIN ? '\\\\attacker\\share' : '//attacker/share';
+const TOOL = WIN ? 'C:\\Tools\\7z.exe' : '/opt/tools/7z';
+const ELSEWHERE = WIN ? 'C:\\Elsewhere\\Pool' : '/elsewhere-f-e6-tch/Pool';
+const DOWNLOADS = WIN ? 'C:\\Users\\x\\Downloads' : '/home/x/Downloads';
 const T = path.join(OUT, 'bk1');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -14,7 +21,7 @@ const ART = path.join(T, 'Artist'); fs.mkdirSync(ART);
 const KEY = 'secretkey' + 'x'.repeat(15);
 const st = (on) => ({ lookup: null, on, exclude: [], any: [], ratings: ['s', 'q', 'e'], order: null, groupBy: null });
 fs.writeFileSync(path.join(P, 'settings.json'), JSON.stringify({
-  username: 'tester', apiKey: KEY, firstRun: false, postsPerPage: 40, muteVideo: false, sevenZipPath: 'C:\\Tools\\7z.exe', saveRoots: { Artist: ART },
+  username: 'tester', apiKey: KEY, firstRun: false, postsPerPage: 40, muteVideo: false, sevenZipPath: TOOL, saveRoots: { Artist: ART },
   presets: [{ name: 'Wolves', state: st(['wolf']) }],
   searchHistory: [{ state: st(['fox']), at: 1000 }],
   follows: [{ kind: 'tag', query: 'wolf', label: 'wolf' }],
@@ -67,10 +74,10 @@ const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 
   // ---- open: summary, missing folder
   const b1x = read(B1);
-  b1x.settings.saveRoots.Pool = 'Z:\\nowhere\\Pool';
-  b1x.settings.saveRoots.Set = '\\\\attacker\\share\\Set';
-  b1x.settings.sevenZipPath = '\\\\attacker\\share\\7z.exe';
-  b1x.settings.jxlDir = 'C:\\Users\\x\\Downloads';
+  b1x.settings.saveRoots.Pool = NOWHERE;
+  b1x.settings.saveRoots.Set = SHARE + (WIN ? '\\Set' : '/Set');
+  b1x.settings.sevenZipPath = SHARE + (WIN ? '\\7z.exe' : '/7z.exe');
+  b1x.settings.jxlDir = DOWNLOADS;
   b1x.settings.bogusKey = 'x';
   b1x.settings.__proto__evil = { polluted: true };
   fs.writeFileSync(B1, JSON.stringify(b1x));
@@ -79,7 +86,7 @@ const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
   ok(sum && sum.counts.follows === 1 && sum.counts.presets === 1 && sum.counts.viewed === 2 && sum.counts.removed === 1 && sum.includesKey === false, `summary counts (${JSON.stringify(sum && sum.counts)})`);
   const fold = Object.fromEntries(sum.folders.map((f) => [f.category, f.state]));
   ok(fold.Pool === 'missing' && fold.Set === 'network' && !('Artist' in fold), `save folders listed: missing, network (not checked), same ones left out (${JSON.stringify(fold)})`);
-  ok(!JSON.stringify(b1).includes('7z.exe'), 'program paths are never in a backup');
+  ok(!JSON.stringify(b1).includes(JSON.stringify(TOOL).slice(1, -1)), 'program paths are never in a backup');
   const poolBefore = (await S0()).saveRoots.Pool;
 
   // ---- Merge, keeping my Pool folder
@@ -112,11 +119,11 @@ const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
   // ---- Replace (the token is used up: open again)
   const sum2 = await win.evaluate(() => e6.backup.open());
   ok(await win.evaluate(async (t) => { try { await e6.backup.restore(t, { mode: 'merge' }); return false; } catch { return true; } }, sum.token), 'a used token is refused');
-  await win.evaluate((t) => e6.backup.restore(t, { mode: 'replace', folders: { Pool: 'C:\\Elsewhere\\Pool' } }), sum2.token);
+  await win.evaluate(([t, p]) => e6.backup.restore(t, { mode: 'replace', folders: { Pool: p } }), [sum2.token, ELSEWHERE]);
   s = await S0();
   const fl3 = (await win.evaluate(() => e6.follows.list())).map((f) => f.id).join();
   ok(s.presets.map((p) => p.name).join() === 'Wolves' && fl3 === 'tag:wolf' && s.postsPerPage === 40, `replace: as in the backup (${fl3}, ${s.postsPerPage})`);
-  ok(s.saveRoots.Pool === 'C:\\Elsewhere\\Pool', 'a chosen folder is used');
+  ok(s.saveRoots.Pool === ELSEWHERE, 'a chosen folder is used');
   ok((await win.evaluate(() => e6.viewed.list())).sort().join() === '501,502', 'replace: viewed as in the backup');
   ok(s.hasApiKey && s.username === 'tester', 'replace without a key keeps my sign-in');
 
@@ -167,7 +174,7 @@ const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
   await win.evaluate(() => Backup.restore());
   await win.waitForSelector('#dlg h2:has-text("Restore a backup")');
   const txt = await win.textContent('#dlg');
-  ok(/follows: 1/.test(txt) && /no API key: yours stays/.test(txt) && /Pool: the backup uses Z:/.test(txt) && /network folder \(not checked\)/.test(txt), 'restore dialog shows the summary and the folders');
+  ok(/follows: 1/.test(txt) && /no API key: yours stays/.test(txt) && txt.includes(`Pool: the backup uses ${NOWHERE}`) && /network folder \(not checked\)/.test(txt), 'restore dialog shows the summary and the folders');
   await win.check('#dlg input[name=rmode] >> nth=1');
   ok(await win.locator('#dlg button.danger:has-text("Replace everything")').count() === 1 && /anything not in the backup is removed/.test(await win.textContent('#dlg')), 'Replace: red button and a note');
   await win.check('#dlg input[name=rmode] >> nth=0');

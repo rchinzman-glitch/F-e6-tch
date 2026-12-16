@@ -172,6 +172,7 @@ function checkJob(folder, deep) {
                 const got = await md5File(file);
                 if (got !== want.toLowerCase()) add({ kind: 'corrupt', id, file, message: `${n} is damaged or a different file (MD5 differs)` });
               } catch (e) { add({ kind: 'corrupt', id, file, message: `${n} can't be read: ${errorMessage(e)}` }); }
+              // Counted only when read: "hashed" means what was checked.
               try { const st = await fsp.stat(file); bytes += st.size; ctx.addBytes(st.size); } catch { /* gone */ }
             }
             ctx.progress(++done, total);
@@ -196,8 +197,8 @@ function checkJob(folder, deep) {
  * @param {unknown} [id]
  */
 async function resolve(folder, file, id) {
-  const [t] = await targetsFor(folder);
   if (!folder) throw new Error('No folder');
+  const [t] = await targetsFor(folder);
   if (file === undefined) return { t, file: null };
   if (typeof file !== 'string' || path.dirname(file) !== t.folder) throw new Error('That file isn\'t in the folder');
   const m = parseMediaName(path.basename(file));
@@ -252,8 +253,11 @@ function redownloadJob(items) {
                 else await library.download(/** @type {string} */ (p.fileUrl), tmp, p.size);
                 const got = await md5File(tmp);
                 if (p.md5 && got !== p.md5.toLowerCase()) throw new Error('the download didn\'t match e621\'s MD5 either; the old file was kept');
-                await shell.trashItem(file);
-                await fsp.rename(tmp, file);
+                // Old one aside, new one in, then the old one to the trash: the name is never empty.
+                const old = file + '.damaged';
+                await fsp.rename(file, old);
+                try { await fsp.rename(tmp, file); } catch (e) { await fsp.rename(old, file).catch(() => { /* left as .damaged */ }); throw e; }
+                try { await shell.trashItem(old); } catch (e) { res.failed.push({ id, folder: it.folder, message: `fixed, but the damaged copy couldn't go to the trash (${path.basename(old)}): ${errorMessage(e)}` }); }
                 res.fixed++;
                 ctx.addBytes(p.size || 0);
               } finally { await fsp.rm(tmp, { force: true }).catch(() => { /* gone */ }); }
@@ -311,7 +315,7 @@ function addUnlistedJob(items) {
           const raw = api.getRawPost(it.id);
           const got = await md5File(it.file).catch(() => '');
           if (!p || !raw) fail('not on e621');
-          else if (p.md5 && got && got !== p.md5) {
+          else if (p.md5 && got && got !== p.md5.toLowerCase()) {
             let real = null;
             if (lookups++ < 20) real = await api.md5Lookup(got).catch(() => null);
             fail(real ? `the file is post #${real.id}, not #${it.id}` : `the file isn't post #${it.id}'s (MD5 differs), and e621 doesn't know it`);
@@ -319,18 +323,21 @@ function addUnlistedJob(items) {
           ctx.progress(++done, list.length);
         }
         if (!add.length) continue;
-        await withLock(folderLockKey(t.folder), async () => {
-          const pfile = path.join(t.folder, '_posts.json');
-          const cur = await peekJson(pfile);
-          if (cur.state === 'bad') throw new Error(`${labelOf(t)}: _posts.json can't be read; rebuild it first`);
-          const prev = cur.state === 'ok' ? (Array.isArray(cur.value) ? cur.value : [cur.value]) : [];
-          if (cur.state === 'ok') await library.backupPosts(pfile);
-          const ids2 = new Set(prev.map((/** @type {any} */ p) => p?.id));
-          const merged = [...prev, ...add.filter((r) => !ids2.has(r.id))];
-          merged.sort((a, b) => (b?.id || 0) - (a?.id || 0));
-          await writeJsonAtomic(pfile, merged);
-          res.fixed += add.length;
-        });
+        try {
+          await withLock(folderLockKey(t.folder), async () => {
+            const pfile = path.join(t.folder, '_posts.json');
+            const cur = await peekJson(pfile);
+            if (cur.state === 'bad') throw new Error('_posts.json can\'t be read; rebuild it first');
+            const prev = cur.state === 'ok' ? (Array.isArray(cur.value) ? cur.value : [cur.value]) : [];
+            if (cur.state === 'ok') await library.backupPosts(pfile);
+            const ids2 = new Set(prev.map((/** @type {any} */ p) => p?.id));
+            const merged = [...prev, ...add.filter((r) => !ids2.has(r.id))];
+            await writeJsonAtomic(pfile, await inFolderOrder(t, merged));
+            res.fixed += add.length;
+          });
+        } catch (e) {
+          for (const r of add) res.failed.push({ id: r.id, folder: labelOf(t), message: errorMessage(e) });
+        }
       }
       await library.scan();
       return res;
@@ -348,8 +355,8 @@ function rebuildJob(folder) {
   return {
     kind: 'repair', lane: 'net', label: `Rebuild _posts.json in ${path.basename(String(folder))}`,
     run: async (ctx) => {
-      const [t] = await targetsFor(folder);
       if (!folder) throw new Error('No folder');
+      const [t] = await targetsFor(folder);
       /** @type {RepairResult} */
       const res = { fixed: 0, failed: [], deleted: [] };
       /** @type {LibraryRecord[]} */
@@ -373,12 +380,20 @@ function rebuildJob(folder) {
         }
         ctx.progress(Math.min(ids.length, i + 100), ids.length);
       }
-      const pool = t.category === 'Pool';
-      raws.sort((a, b) => (pool ? String(order.get(a.id)).localeCompare(String(order.get(b.id))) : b.id - a.id));
       await withLock(folderLockKey(t.folder), async () => {
         const pfile = path.join(t.folder, '_posts.json');
+        // Posts e621 no longer returns keep their old entry, when there is a readable one.
+        const old = await peekJson(pfile);
+        if (old.state === 'ok') {
+          const have = new Set(raws.map((r) => r.id));
+          for (const p of Array.isArray(old.value) ? old.value : [old.value]) {
+            if (!p || !order.has(p.id) || have.has(p.id)) continue;
+            raws.push(p); have.add(p.id);
+            res.failed = res.failed.filter((f) => f.id !== p.id);
+          }
+        }
         if (await exists(pfile)) await library.backupPosts(pfile);
-        await writeJsonAtomic(pfile, raws);
+        await writeJsonAtomic(pfile, await inFolderOrder(t, raws));
       });
       res.fixed = raws.length;
       for (const r of raws) if (r.flags?.deleted) res.deleted.push(r.id);
@@ -386,6 +401,27 @@ function rebuildJob(folder) {
       return res;
     },
   };
+}
+
+/**
+ * A folder's post list in its reading order: files named NNN_<id> (pools) by that number,
+ * then newest first, as saving writes them.
+ * @param {LibraryTarget} t @param {RawPost[]} list
+ */
+async function inFolderOrder(t, list) {
+  /** @type {Map<number, number>} */
+  const rank = new Map();
+  let names = /** @type {string[]} */ ([]);
+  try { names = await fsp.readdir(t.folder); } catch { /* none */ }
+  for (const n of names) { const m = n.match(/^(\d+)_(\d+)\./); if (m) rank.set(Number(m[2]), Number(m[1])); }
+  const sj = await peekJson(path.join(t.folder, '_archive.json'));
+  if (sj.state === 'ok' && Array.isArray(sj.value?.parts)) {
+    for (const part of sj.value.parts) for (const e of Array.isArray(part?.entries) ? part.entries : []) {
+      const m = String(e?.original_name || e?.name || '').match(/^(\d+)_(\d+)\./);
+      if (m && !rank.has(Number(m[2]))) rank.set(Number(m[2]), Number(m[1]));
+    }
+  }
+  return [...list].sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9) || (b?.id || 0) - (a?.id || 0));
 }
 
 module.exports = { checkJob, redownloadJob, addUnlistedJob, rebuildJob };

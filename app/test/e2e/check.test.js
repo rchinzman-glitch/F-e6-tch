@@ -34,6 +34,18 @@ const TU = path.join(roots.Tag, 'u');
 fs.mkdirSync(TU, { recursive: true });
 fs.writeFileSync(path.join(TU, '6020.png'), fileOf(6020));
 fs.writeFileSync(path.join(TU, '_posts.json'), '[{"id": 6020, ');         // broken
+// A pool folder: 6042 isn't listed; adding it must keep pool order (001_6041 before 002_6042).
+const PP = path.join(roots.Pool, '5 - P');
+fs.mkdirSync(PP, { recursive: true });
+fs.writeFileSync(path.join(PP, '001_6041.png'), fileOf(6041));
+fs.writeFileSync(path.join(PP, '002_6042.png'), fileOf(6042));
+fs.writeFileSync(path.join(PP, '_posts.json'), JSON.stringify([raw(6041)]));
+// 6030 is gone from e621: a rebuild keeps its old entry.
+const TV = path.join(roots.Tag, 'v');
+fs.mkdirSync(TV, { recursive: true });
+fs.writeFileSync(path.join(TV, '6030.png'), fileOf(6030));
+fs.writeFileSync(path.join(TV, '6031.png'), fileOf(6031));
+fs.writeFileSync(path.join(TV, '_posts.json'), JSON.stringify([raw(6030)]));
 fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firstRun: false, saveRoots: roots, requestIntervalMs: 50, downloadDelayMs: 0 }));
 const TRASH = path.join(T, 'trash');
@@ -48,7 +60,7 @@ fs.mkdirSync(TRASH);
     const b1 = Buffer.from(png, 'hex');
     const fileOf = (id) => Buffer.concat([b1, Buffer.from(String(id))]);
     const md5Of = (id) => cx.createHash('md5').update(fileOf(id)).digest('hex');
-    const ids = [6001, 6002, 6003, 6004, 6005, 6007, 6010, 6020, 6099];
+    const ids = [6001, 6002, 6003, 6004, 6005, 6007, 6010, 6020, 6031, 6041, 6042, 6099];
     const byMd5 = new Map(ids.map((id) => [md5Of(id), fileOf(id)]));
     const post = (id) => ({ id, rating: 's', tags: { artist: ['a'], general: ['g'] }, score: { total: 1 }, fav_count: 0,
       file: { md5: md5Of(id), ext: 'png', size: fileOf(id).length, width: 1, height: 1, url: id === 6007 ? null : `https://static1.e621.net/data/aa/bb/${md5Of(id)}.png` },
@@ -73,10 +85,10 @@ fs.mkdirSync(TRASH);
   const r = await win.evaluate(() => e6.check.run(null, false));
   const kinds = (k) => r.issues.filter((i) => i.kind === k);
   const desc = JSON.stringify(r.issues.map((i) => `${i.kind}:${i.folder}:${i.id || i.archive || ''}`));
-  ok(r.folders === 3 && r.files === 6, `checked 3 folders, 6 files (${r.folders}, ${r.files})`);
+  ok(r.folders === 5 && r.files === 10, `checked 5 folders, 10 files (${r.folders}, ${r.files})`);
   ok(kinds('missing').map((i) => i.id).sort().join() === '6003,6007', `missing: listed, no file (${desc})`);
   ok(kinds('corrupt').map((i) => i.id).join() === '6002', 'damaged: MD5 differs');
-  ok(kinds('unlisted').map((i) => i.id).sort().join() === '6004,6005', 'unlisted files');
+  ok(kinds('unlisted').map((i) => i.id).sort().join() === '6004,6005,6031,6042', 'unlisted files');
   ok(kinds('archive-missing').length === 1 && kinds('archive-unlisted').map((i) => i.archive).join() === 'archive-007.zip', 'archives: a listed one gone, one not in _archive.json');
   ok(kinds('posts-missing').some((i) => i.folder === 'Tag/t') && kinds('posts-bad').some((i) => i.folder === 'Tag/u'), '_posts.json missing and broken');
   ok(fs.readFileSync(path.join(TU, '_posts.json'), 'utf8') === '[{"id": 6020, ', 'the check changes nothing (broken file left as it is)');
@@ -92,7 +104,7 @@ fs.mkdirSync(TRASH);
   await win.click('#dlg .tidy button:has-text("Check")');
   await win.waitForSelector('#dlg .tidy-h:has-text("Missing files (2)")', { timeout: 30000 });
   const txt = await win.textContent('#dlg');
-  ok(/Damaged files \(1\)/.test(txt) && /Not in _posts\.json \(2\)/.test(txt) && /Archive problems \(2\)/.test(txt) && /_posts\.json problems \(2\)/.test(txt), 'the panel groups them');
+  ok(/Damaged files \(1\)/.test(txt) && /Not in _posts\.json \(4\)/.test(txt) && /Archive problems \(2\)/.test(txt) && /_posts\.json problems \(2\)/.test(txt), 'the panel groups them');
   ok(await win.locator('#dlg button:has-text("Download again (2)")').count() === 1 && await win.locator('#dlg button:has-text("Download again (1)")').count() === 1, 'Download again for missing and for damaged');
   await win.screenshot({ path: path.join(OUT, 'check.png') });
   const report = await win.evaluate(() => { let t = ''; navigator.clipboard.writeText = async (s) => { t = s; }; document.querySelector('#dlg button.mini, #dlg button') && [...document.querySelectorAll('#dlg button')].find((b) => b.textContent === 'Copy report').click(); return new Promise((res) => setTimeout(() => res(t), 200)); });
@@ -109,14 +121,17 @@ fs.mkdirSync(TRASH);
   const rd = await win.evaluate((x) => e6.check.redownload(x), items);
   ok(rd.fixed === 2, `downloaded 6002 and 6003 again (${JSON.stringify(rd)})`);
   ok(md5(fs.readFileSync(path.join(A, '6002.png'))) === md5(fileOf(6002)) && fs.existsSync(path.join(A, '6003.png')), 'the damaged file is replaced under its name; the missing one saved');
-  ok(fs.readdirSync(TRASH).some((n) => n.endsWith('6002.png')), 'the damaged file went to the trash after the new one checked out');
+  ok(fs.readdirSync(TRASH).some((n) => n.includes('6002.png')), 'the damaged file went to the trash after the new one checked out');
   ok(rd.deleted.includes(6007) && rd.failed.some((f) => f.id === 6007 && /deleted on e621/.test(f.message)), 'a post deleted on e621 is reported');
   ok(await win.evaluate(async (f) => { try { await e6.check.redownload([{ folder: f, id: 6001, file: 'C:\\\\Windows\\\\6001.png' }]).then((x) => { if (x.failed.length !== 1) throw new Error('no'); }); return true; } catch { return false; } }, A), 'a file outside the folder is refused');
 
-  const un = r.issues.filter((i) => i.kind === 'unlisted').map((i) => ({ folder: i.folderPath, id: i.id, file: i.file }));
+  const un = r.issues.filter((i) => i.kind === 'unlisted' && i.id !== 6031).map((i) => ({ folder: i.folderPath, id: i.id, file: i.file }));
+  un.push({ folder: TU, id: 6020, file: path.join(TU, '6020.png') }); // _posts.json there is broken
   const au = await win.evaluate((x) => e6.check.addUnlisted(x), un);
   const listed = JSON.parse(fs.readFileSync(path.join(A, '_posts.json'), 'utf8')).map((p) => p.id);
-  ok(au.fixed === 1 && listed.includes(6004) && !listed.includes(6005), `6004 added; 6005 left out (${JSON.stringify(au)})`);
+  ok(au.fixed === 2 && listed.includes(6004) && !listed.includes(6005), `6004 and 6042 added; 6005 left out (${JSON.stringify(au)})`);
+  ok(JSON.parse(fs.readFileSync(path.join(PP, '_posts.json'), 'utf8')).map((p) => p.id).join() === '6041,6042', 'added in pool order');
+  ok(au.failed.some((f) => f.id === 6020 && /rebuild it first/.test(f.message)), 'a folder whose _posts.json is broken is reported, and the others still done');
   ok(au.failed.some((f) => f.id === 6005 && /post #6099/.test(f.message)), 'the wrong file is named as the post it really is');
   ok(fs.existsSync(path.join(A, '_posts.json.bak')), '_posts.json backed up first');
 
@@ -124,6 +139,8 @@ fs.mkdirSync(TRASH);
   ok(rb.fixed === 1 && JSON.parse(fs.readFileSync(path.join(TU, '_posts.json'), 'utf8'))[0].id === 6020, 'rebuild _posts.json');
   ok(fs.readFileSync(path.join(TU, '_posts.json.bak'), 'utf8') === '[{"id": 6020, ', 'the broken one is kept as .bak');
   await win.evaluate((f) => e6.check.rebuild(f), TT);
+  const rv = await win.evaluate((f) => e6.check.rebuild(f), TV);
+  ok(JSON.parse(fs.readFileSync(path.join(TV, '_posts.json'), 'utf8')).map((p) => p.id).sort().join() === '6030,6031' && !rv.failed.length, 'rebuild keeps the old entry of a post e621 no longer has');
 
   const r2 = await win.evaluate(() => e6.check.run(null, false));
   ok(r2.issues.every((i) => i.kind.startsWith('archive') || i.id === 6007 || i.id === 6005), `checked again: only archives, 6005 and the deleted post are left (${JSON.stringify(r2.issues.map((i) => i.kind + ':' + (i.id || i.archive)))})`);

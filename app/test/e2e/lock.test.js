@@ -3,6 +3,8 @@ const { _electron } = require('playwright-core');
 const path = require('path');
 const fs = require('fs');
 const { APP, ELECTRON, OUT } = require('./common');
+// Electron can keep a window out of screen capture on Windows and macOS only.
+const CAPTURE = process.platform !== 'linux';
 const T = path.join(OUT, 'lk1');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -102,7 +104,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   ok(await win.title() === 'F-e6-tch', 'plain title');
   ok(/Locked\. Enter your PIN/.test(await win.textContent('#lockScreen')), 'the lock screen says it\'s locked');
   ok(await win.evaluate(async () => { try { await e6.lock.setPin('2468', '1111'); return false; } catch (e) { return e.status === 423 || /locked/i.test(e.message); } }), 'no PIN change while locked');
-  ok(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isContentProtected()), 'protected from screen capture');
+  if (CAPTURE) ok(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isContentProtected()), 'protected from screen capture');
   await win.keyboard.press('p'); await win.keyboard.press('Escape');
   ok(await win.locator('#lockScreen').count() === 1 && await win.locator('#slideshow').count() === 0, 'other keys do nothing while locked');
   // wrong PINs
@@ -125,7 +127,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await win.waitForSelector('#lockScreen');
   ok(/Wait/.test(await win.textContent('.lock-msg')), 'starts locked, still waiting');
   ok(await win.locator('#grid .cell').count() === 0, 'nothing loaded behind the lock');
-  ok(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isContentProtected()), 'protected from the start');
+  if (CAPTURE) ok(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isContentProtected()), 'protected from the start');
   // skip the wait for the test
   await app.close();
   const sj2 = JSON.parse(fs.readFileSync(path.join(P, 'settings.json'), 'utf8'));
@@ -146,7 +148,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await win.press('#lockScreen input', 'Enter');
   await win.waitForSelector('#grid .cell[data-id="4001"]');
   ok(await win.locator('#lockScreen').count() === 0, 'the right PIN unlocks, and the app loads');
-  ok(!(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isContentProtected())), 'capture allowed again');
+  if (CAPTURE) ok(!(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isContentProtected())), 'capture allowed again');
   // unlock puts pictures back
   await win.keyboard.press('Control+Shift+L');
   await win.waitForSelector('#lockScreen');

@@ -458,6 +458,18 @@ async function cleanLeftovers() {
 async function folderPool(target) {
   const t = (await listTargets()).find((x) => x.category === target?.category && x.name === target?.name);
   if (!t) throw new Error('That folder is no longer in the library');
+  const { poolId, name, recs, unlisted } = await folderPages(t);
+  const posts = recs.filter((r) => r.post).map((r) => ({ .../** @type {Post} */ (r.post), local: true, savedIn: `${t.category}/${t.name}`, compacted: !r.file }));
+  return { poolId, name, posts, unlisted };
+}
+
+/**
+ * A folder's saved posts in reading order: _posts.json's order (pool order for pools), then
+ * the NNN_ prefix of pool files, then id. Each record carries its post when listed.
+ * @param {LibraryTarget} t
+ * @returns {Promise<{ poolId: number | null, name: string, recs: LibraryRecord[], unlisted: number }>}
+ */
+async function folderPages(t) {
   /** @type {Map<number, LibraryRecord>} */
   const idMap = new Map();
   await scanFolder(t, idMap, new Map(), true);
@@ -467,10 +479,10 @@ async function folderPool(target) {
   if (Array.isArray(listed)) listed.forEach((p, i) => { if (p && p.id && !rank.has(p.id)) rank.set(p.id, i); });
   /** @param {LibraryRecord} r */
   const fileRank = (r) => { const m = path.basename(r.file || r.entry || '').match(/^(\d+)_/); return m ? Number(m[1]) : 1e9; };
-  const recs = [...idMap.values()].filter((r) => r.post);
-  const unlisted = idMap.size - recs.length;
+  const recs = [...idMap.values()];
+  const unlisted = recs.filter((r) => !r.post).length;
   recs.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9) || fileRank(a) - fileRank(b) || a.id - b.id);
-  const posts = recs.map((r) => ({ .../** @type {Post} */ (r.post), local: true, savedIn: `${t.category}/${t.name}`, compacted: !r.file }));
+  const posts = recs.filter((r) => r.post).map((r) => /** @type {Post} */ (r.post));
   // The pool: from the folder name (<id> - <name>, as Save and Get-E6 -Pool name them), else
   // the one pool every post is in.
   const m = t.name.match(/^(\d+)(?: - (.*))?$/);
@@ -479,7 +491,7 @@ async function folderPool(target) {
     const common = posts[0].pools.filter((id) => posts.every((p) => p.pools.includes(id)));
     poolId = common.length === 1 ? common[0] : null;
   }
-  return { poolId, name: m && m[2] ? m[2] : t.name, posts, unlisted };
+  return { poolId, name: m && m[2] ? m[2] : t.name, recs, unlisted };
 }
 
 // ---------- removing, duplicates, better versions (Library → Tidy up) ----------
@@ -732,4 +744,4 @@ async function replace(oldId, newId, file) {
   return { folder: `${loc.category}/${loc.target}`, bytes, others };
 }
 
-module.exports = { download, backupPosts, isBareName, count, copiesOf, removePosts, removeCopies, duplicates, betterJob, replace, folderPool, cleanLeftovers, scan, listTargets, lookupId, lookupMd5, savedIds, savePosts, saveJob, libraryPosts, scanFolder };
+module.exports = { folderPages, download, backupPosts, isBareName, count, copiesOf, removePosts, removeCopies, duplicates, betterJob, replace, folderPool, cleanLeftovers, scan, listTargets, lookupId, lookupMd5, savedIds, savePosts, saveJob, libraryPosts, scanFolder };

@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, Blacklist, Dialogs, Browse, TagCheck, Viewed, Actions, Slideshow, PinLock */
+/* global e6, Blacklist, Dialogs, Browse, TagCheck, Viewed, Actions, Slideshow, PinLock, Cbz */
 
 // ---------- small helpers ----------
 /** The message of anything thrown. @param {unknown} e */
@@ -521,6 +521,7 @@ function updateCounts() {
   // Remove: for saved posts (Library, or posts here that are saved).
   const savedSel = [...S.selected].filter((id) => S.saved.has(id) || S.source.type === 'library');
   $('#removeSel').classList.toggle('hidden', !savedSel.length);
+  $('#cbzSel').classList.toggle('hidden', !S.selected.size);
   $('#removeSel').textContent = `Remove (${savedSel.length})`;
   $('#saveSel').textContent = S.selected.size ? `Save selected (${S.selected.size})` : 'Save selected';
   $('#saveSel').title = S.selected.size ? 'Save the selected posts to a folder on your computer' : 'Select posts first: Ctrl+click, Shift+click for a range, or the circle in a thumbnail\'s corner';
@@ -976,6 +977,7 @@ async function init() {
   Searches.setup();
   Actions.setup();
   Slideshow.setup();
+  Cbz.setup();
   PinLock.setup();
   Viewed.setup();
   $('#readBtn').addEventListener('click', readCurrent);

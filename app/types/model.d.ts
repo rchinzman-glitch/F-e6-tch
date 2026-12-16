@@ -216,6 +216,7 @@ interface PoolInfo {
   /** Post ids in reading order. */
   order: number[];
   category?: string;
+  description?: string;
 }
 
 interface PoolPosts { pool: PoolInfo; posts: Post[] }
@@ -522,4 +523,19 @@ interface RepairResult {
   /** Posts e621 has deleted. */
   deleted: number[];
   stopped?: string;
+}
+
+/** What to export as CBZ: a library folder, a folder picked in the main process, or posts. */
+type CbzSource =
+  | { kind: 'folder', category: string, name: string }
+  | { kind: 'dir', dir?: string }
+  | { kind: 'posts', ids: number[], name?: string, poolId?: number | null };
+
+interface CbzResult {
+  file: string;
+  pages: number;
+  skipped: { video: number, flash: number, other: number };
+  failed: Array<{ id: number | null, message: string }>;
+  bytes: number;
+  stopped?: boolean;
 }
