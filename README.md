@@ -98,3 +98,13 @@ app\                      e6 desktop (Electron)
   scripts\                tool staging for the installer
 docs\                     user guide and screenshots
 ```
+
+## License
+
+Copyright (C) 2026 the F-e6-tch contributors.
+
+e6 desktop and Get-E6 are free software under the **GNU General Public License v3.0 or later** (`LICENSE`): you may use, change and share them, and anything you distribute that's built from them must carry this license and its attribution forward.
+
+The installer bundles Electron (MIT), small zip libraries (MIT), 7-Zip (LGPL with the unRAR restriction) and the libjxl tools (BSD-3-Clause), each under its own license. All of them are listed, with full license texts, in `THIRD_PARTY_NOTICES.md`, which is installed alongside the app.
+
+Art and other content from e621 isn't covered by this license; it stays under its artists' rights.

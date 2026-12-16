@@ -39,6 +39,14 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "../LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "../THIRD_PARTY_NOTICES.md",
+        "to": "THIRD_PARTY_NOTICES.md"
       }
     ],
     "win": {
@@ -67,5 +75,6 @@
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": true
     }
-  }
+  },
+  "license": "GPL-3.0-or-later"
 }
