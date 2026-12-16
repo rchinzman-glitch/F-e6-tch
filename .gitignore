@@ -1,0 +1,33 @@
+# Downloaded art (images, animations, video)
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.webp
+*.avif
+*.bmp
+*.tif
+*.tiff
+*.webm
+*.mp4
+*.mov
+*.mkv
+*.swf
+*.zip
+
+# Download target folders: each category keeps only its Get-E621*.ps1 wrapper
+/Artist/*/
+/Tag/*/
+/Pool/*/
+/Favorites/*/
+/Set/*/
+
+# Per-download post metadata written next to the art
+_posts.json
+
+# Partial downloads / OS junk
+*.part
+*.tmp
+Thumbs.db
+desktop.ini
+.DS_Store

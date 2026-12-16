@@ -1,0 +1,476 @@
+#Requires -Version 7.0
+<#
+    e621 downloader module.
+
+        Import-Module .\E621.psm1
+        Get-E6 -Artist srvn
+        Get-E6 -Tag 'otter rating:s -comic'
+        Get-E6 -Pool 12345
+        Get-E6 -Favorites your_username
+        Get-E6 -Set my_set
+
+    Downloads land under the folder this module lives in, one folder per category:
+        E6_fetch\
+            E621.psm1                       <- this file
+            Artist\<artist>\
+            Tag\<query>\
+            Pool\<id> - <name>\
+            Favorites\<user>\
+            Set\<set>\
+
+    The Get-E621*.ps1 scripts in each category folder are thin wrappers around Get-E6.
+
+    Credentials: pass -Username/-ApiKey, or set E621_USERNAME and E621_API_KEY.
+#>
+
+$script:ModuleRoot = $PSScriptRoot
+
+$script:Retryable = 429, 500, 502, 503, 504, 520, 521, 522, 524
+$script:BadNameChars = [char[]]'<>:"/\|?*' + [IO.Path]::GetInvalidFileNameChars()
+
+function New-E621Session {
+    [CmdletBinding()]
+    param(
+        [string]$Username,
+        [string]$ApiKey,
+        [ValidateRange(1, 10)][int]$MaxRetries = 4
+    )
+    if (-not $Username) { $Username = $env:E621_USERNAME }
+    if (-not $ApiKey) { $ApiKey = $env:E621_API_KEY }
+
+    $headers = @{}
+    if ($Username -and $ApiKey) {
+        $pair = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("${Username}:${ApiKey}"))
+        $headers['Authorization'] = "Basic $pair"
+    }
+    elseif ($Username -or $ApiKey) {
+        Write-Warning 'Both a username and an API key are needed to log in; continuing anonymously.'
+    }
+
+    $who = if ($Username) { $Username } else { 'anonymous' }
+    [pscustomobject]@{
+        Username   = $Username
+        LoggedIn   = [bool]$headers.Count
+        Headers    = $headers
+        UserAgent  = "Get-E621/2.0 (by $who on e621)"
+        MaxRetries = $MaxRetries
+        LastApi    = [datetime]::MinValue
+    }
+}
+
+function ConvertTo-E621SafeName {
+    param([Parameter(Mandatory)][string]$Name, [int]$MaxLength = 120)
+    $clean = -join ($Name.ToCharArray() | ForEach-Object { if ($_ -in $script:BadNameChars) { '_' } else { $_ } })
+    $clean = $clean.Trim().TrimEnd('.', ' ')
+    if ($clean.Length -gt $MaxLength) { $clean = $clean.Substring(0, $MaxLength).TrimEnd('.', ' ') }
+    if (-not $clean) { $clean = '_' }
+    $clean
+}
+
+function Invoke-E621Retry {
+    param(
+        [Parameter(Mandatory)]$Session,
+        [Parameter(Mandatory)][string]$What,
+        [Parameter(Mandatory)][scriptblock]$Action
+    )
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            return & $Action
+        }
+        catch {
+            $status = $null
+            if ($_.Exception.PSObject.Properties['Response'] -and $_.Exception.Response) {
+                $status = [int]$_.Exception.Response.StatusCode
+            }
+            $isNetwork = -not $status
+            if ($attempt -ge $Session.MaxRetries -or (-not $isNetwork -and $status -notin $script:Retryable)) { throw }
+            $wait = [math]::Pow(2, $attempt)
+            Write-Warning "$What failed ($(if ($status) { "HTTP $status" } else { 'network error' })). Retry $attempt/$($Session.MaxRetries - 1) in ${wait}s..."
+            Start-Sleep -Seconds $wait
+        }
+    }
+}
+
+function Invoke-E621Api {
+    <# Calls an e621 JSON endpoint, holding to 1 request per second. #>
+    param(
+        [Parameter(Mandatory)]$Session,
+        [Parameter(Mandatory)][string]$Path,
+        [hashtable]$Query = @{}
+    )
+    $qs = ($Query.GetEnumerator() | Where-Object { $null -ne $_.Value -and "$($_.Value)" -ne '' } | ForEach-Object {
+            "$([uri]::EscapeDataString($_.Key))=$([uri]::EscapeDataString([string]$_.Value))"
+        }) -join '&'
+    $uri = "https://e621.net/$Path" + $(if ($qs) { "?$qs" })
+
+    $since = ([datetime]::UtcNow - $Session.LastApi).TotalMilliseconds
+    if ($since -lt 1000) { Start-Sleep -Milliseconds ([int](1000 - $since)) }
+
+    try {
+        Invoke-E621Retry -Session $Session -What "API call $Path" -Action {
+            Invoke-RestMethod -Uri $uri -Headers $Session.Headers -UserAgent $Session.UserAgent
+        }
+    }
+    finally {
+        $Session.LastApi = [datetime]::UtcNow
+    }
+}
+
+function ConvertTo-E621List {
+    <# Normalises a list response: bare [ ... ] (current API) or { "<key>": [ ... ] } (older API). #>
+    param($Response, [Parameter(Mandatory)][string]$Key)
+    if ($null -eq $Response) { return , @() }
+    if ($Response -is [pscustomobject] -and $Response.PSObject.Properties[$Key]) { return , @($Response.$Key) }
+    , @($Response)
+}
+
+function Get-E621Post {
+    <# Returns every post matching a tag query, newest first, paging by ID. #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]$Session,
+        [Parameter(Mandatory)][string]$Tags
+    )
+    Write-Host "Searching e621 for '$Tags'..." -ForegroundColor Cyan
+    $posts = [System.Collections.Generic.List[object]]::new()
+    $beforeId = $null
+
+    do {
+        $q = @{ limit = 320; tags = $Tags }
+        if ($beforeId) { $q.page = "b$beforeId" }
+        $response = Invoke-E621Api -Session $Session -Path 'posts.json' -Query $q
+        $batch = ConvertTo-E621List -Response $response -Key 'posts'
+
+        if ($batch.Count -gt 0 -and ($batch[0] -isnot [pscustomobject] -or -not $batch[0].PSObject.Properties['id'])) {
+            $detail = if ($response -is [string]) { $response.Substring(0, [math]::Min(500, $response.Length)) }
+            else { $response | ConvertTo-Json -Depth 4 -Compress | ForEach-Object { $_.Substring(0, [math]::Min(500, $_.Length)) } }
+            throw "e621 did not return a post list. Response was:`n$detail"
+        }
+
+        if ($batch.Count -gt 0) {
+            $posts.AddRange([object[]]$batch)
+            $beforeId = ($batch.id | Measure-Object -Minimum).Minimum
+            Write-Host "  found $($posts.Count) posts so far"
+        }
+    } while ($batch.Count -gt 0)
+
+    , $posts.ToArray()
+}
+
+function Get-E621FileInfo {
+    <# Pulls ext / md5 / url out of a post in either API format. #>
+    param([Parameter(Mandatory)]$Post)
+    if ($Post.PSObject.Properties['files']) {
+        [pscustomobject]@{ Ext = $Post.files.meta.ext; Md5 = $Post.files.meta.md5; Url = $Post.files.original.url }
+    }
+    else {
+        [pscustomobject]@{ Ext = $Post.file.ext; Md5 = $Post.file.md5; Url = $Post.file.url }
+    }
+}
+
+function Save-E621Post {
+    <#
+        Downloads posts into a folder. Skips files already there, verifies MD5,
+        writes _posts.json, prints a summary.
+        -FileName is a scriptblock given ($post, $index) returning the base name (no extension);
+        default is the post ID.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]$Session,
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Posts,
+        [Parameter(Mandatory)][string]$Folder,
+        [string]$Label = 'e621',
+        [scriptblock]$FileName = { param($p, $i) "$($p.id)" },
+        [ValidateRange(0, 10000)][int]$DownloadDelayMs = 250
+    )
+
+    if ($Posts.Count -eq 0) {
+        Write-Warning "Nothing found for $Label. Check the spelling against e621."
+        return
+    }
+
+    $null = New-Item -ItemType Directory -Path $Folder -Force
+    $Posts | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $Folder '_posts.json') -Encoding utf8
+
+    $downloaded = 0; $skipped = 0
+    $noUrl = [System.Collections.Generic.List[long]]::new()
+    $failed = [System.Collections.Generic.List[long]]::new()
+
+    for ($i = 0; $i -lt $Posts.Count; $i++) {
+        $post = $Posts[$i]
+        $info = Get-E621FileInfo -Post $post
+        $base = & $FileName $post $i
+        $dest = Join-Path $Folder "$base.$($info.Ext)"
+
+        Write-Progress -Activity "Downloading $Label" -Status "$($i + 1) / $($Posts.Count)  (post $($post.id))" `
+            -PercentComplete ([int](100 * ($i + 1) / $Posts.Count))
+
+        if (Test-Path -LiteralPath $dest) { $skipped++; continue }
+        if (-not $info.Url) { $noUrl.Add($post.id); continue }
+
+        $tmp = "$dest.part"
+        try {
+            Invoke-E621Retry -Session $Session -What "Download of post $($post.id)" -Action {
+                Invoke-WebRequest -Uri $info.Url -OutFile $tmp -UserAgent $Session.UserAgent
+            }
+            $hash = (Get-FileHash -LiteralPath $tmp -Algorithm MD5).Hash
+            if ($info.Md5 -and $hash -ne $info.Md5.ToUpperInvariant()) {
+                throw "MD5 mismatch (expected $($info.Md5), got $hash)"
+            }
+            Move-Item -LiteralPath $tmp -Destination $dest -Force
+            $downloaded++
+        }
+        catch {
+            Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue
+            $failed.Add($post.id)
+            Write-Warning "Post $($post.id) failed: $($_.Exception.Message)"
+        }
+
+        if ($DownloadDelayMs) { Start-Sleep -Milliseconds $DownloadDelayMs }
+    }
+
+    Write-Progress -Activity "Downloading $Label" -Completed
+
+    Write-Host ''
+    Write-Host "Done: $Folder" -ForegroundColor Green
+    Write-Host "  Posts found:       $($Posts.Count)"
+    Write-Host "  Downloaded:        $downloaded"
+    Write-Host "  Already present:   $skipped"
+    if ($noUrl.Count) {
+        $why = if ($Session.LoggedIn) { 'hidden or deleted' } else { 'hidden from anonymous users; log in to get them' }
+        Write-Host "  No file URL:       $($noUrl.Count)  ($why)" -ForegroundColor Yellow
+    }
+    if ($failed.Count) {
+        Write-Host "  Failed:            $($failed.Count)  ($($failed -join ', '))  - re-run to retry" -ForegroundColor Red
+    }
+}
+
+function Join-E621Tags {
+    <# Joins a base query with optional extra filter tags. #>
+    param([Parameter(Mandatory)][string]$Base, [string[]]$Extra)
+    (@($Base) + @($Extra | Where-Object { $_ })) -join ' '
+}
+
+function ConvertTo-E621Tag {
+    <# "Some Artist" -> some_artist #>
+    param([Parameter(Mandatory)][string]$Text)
+    ($Text.Trim() -replace '\s+', '_').ToLowerInvariant()
+}
+
+function Save-E6Pool {
+    param($Session, [string]$Pool, [string[]]$ExtraTags, [string]$Root, [int]$DownloadDelayMs)
+
+    $Pool = $Pool.Trim()
+    if ($Pool -match '/pools/(\d+)') { $Pool = $Matches[1] }
+
+    if ($Pool -match '^\d+$') {
+        $found = ConvertTo-E621List -Key 'pools' -Response (
+            Invoke-E621Api -Session $Session -Path 'pools.json' -Query @{ 'search[id]' = $Pool; limit = 1 })
+    }
+    else {
+        $wanted = $Pool -replace '\s+', '_'
+        $found = ConvertTo-E621List -Key 'pools' -Response (
+            Invoke-E621Api -Session $Session -Path 'pools.json' -Query @{ 'search[name_matches]' = $wanted; limit = 50 })
+        $exact = @($found | Where-Object { $_.name -ieq $wanted })
+        if ($exact.Count -eq 1) { $found = $exact }
+    }
+
+    $found = @($found | Where-Object { $_ -and $_.PSObject.Properties['id'] })
+    if ($found.Count -eq 0) { throw "No pool found matching '$Pool'." }
+    if ($found.Count -gt 1) {
+        $list = ($found | Select-Object -First 15 | ForEach-Object { "  $($_.id)  $($_.name -replace '_', ' ')" }) -join "`n"
+        throw "Several pools match '$Pool'. Re-run with the ID:`n$list"
+    }
+    $info = $found[0]
+    $poolName = $info.name -replace '_', ' '
+    Write-Host "Pool $($info.id): $poolName" -ForegroundColor Cyan
+
+    # Pool order. Field name differs between API versions, so check what is there.
+    $order = $null
+    foreach ($prop in 'post_ids', 'posts') {
+        if ($info.PSObject.Properties[$prop] -and $info.$prop -and @($info.$prop)[0] -is [ValueType]) {
+            $order = @($info.$prop); break
+        }
+    }
+
+    $posts = Get-E621Post -Session $Session -Tags (Join-E621Tags "pool:$($info.id)" $ExtraTags)
+
+    if ($order) {
+        $rank = @{}
+        for ($i = 0; $i -lt $order.Count; $i++) { if (-not $rank.ContainsKey([long]$order[$i])) { $rank[[long]$order[$i]] = $i } }
+        $posts = @($posts | Sort-Object { if ($rank.ContainsKey([long]$_.id)) { $rank[[long]$_.id] } else { [int]::MaxValue } }, id)
+    }
+    elseif ($posts.Count) {
+        Write-Warning 'Pool order not available from the API; numbering by post ID instead.'
+        $posts = @($posts | Sort-Object id)
+    }
+
+    $width = [math]::Max(3, "$($posts.Count)".Length)
+    $fileName = { param($p, $i) '{0}_{1}' -f ($i + 1).ToString("D$width"), $p.id }.GetNewClosure()
+
+    Save-E621Post -Session $Session -Posts $posts -Label "pool $($info.id)" -FileName $fileName `
+        -DownloadDelayMs $DownloadDelayMs -Folder (Join-Path $Root (ConvertTo-E621SafeName "$($info.id) - $poolName"))
+}
+
+function Save-E6Set {
+    param($Session, [string]$Set, [string[]]$ExtraTags, [string]$Root, [int]$DownloadDelayMs)
+
+    $Set = $Set.Trim()
+    if ($Set -match '/post_sets/(\d+)') { $Set = $Matches[1] }
+    $folderName = $Set
+
+    # Look up the set for a readable folder name; fall back to what was typed.
+    try {
+        $key = if ($Set -match '^\d+$') { 'search[id]' } else { 'search[shortname]' }
+        $sets = ConvertTo-E621List -Key 'post_sets' -Response (
+            Invoke-E621Api -Session $Session -Path 'post_sets.json' -Query @{ $key = $Set; limit = 1 })
+        $info = $sets | Where-Object { $_ -and $_.PSObject.Properties['shortname'] } | Select-Object -First 1
+        if ($info) {
+            $Set = $info.shortname
+            $folderName = $info.shortname
+            Write-Host "Set $($info.id): $($info.name)" -ForegroundColor Cyan
+        }
+    }
+    catch {
+        Write-Verbose "Set lookup failed, searching set:$Set directly: $($_.Exception.Message)"
+    }
+
+    $posts = Get-E621Post -Session $Session -Tags (Join-E621Tags "set:$Set" $ExtraTags)
+    Save-E621Post -Session $Session -Posts $posts -Label "set $Set" -DownloadDelayMs $DownloadDelayMs `
+        -Folder (Join-Path $Root (ConvertTo-E621SafeName $folderName))
+}
+
+function Get-E6 {
+    <#
+    .SYNOPSIS
+        Downloads e621 posts by artist, tag search, pool, favorites or set.
+
+    .DESCRIPTION
+        Every file (images, video, flash) is saved as <postid>.<ext>, checked against its MD5,
+        and skipped on later runs if already there. Pools are numbered in pool order instead
+        (001_<postid>.ext). Each folder also gets _posts.json with the raw post metadata.
+
+        Output goes to <OutputRoot>\<Category>\<target>\. OutputRoot defaults to the folder
+        this module is in.
+
+        -Artist, -Pool, -Favorites and -Set take several values at once. -Tag is one search:
+        its values are joined with spaces, so quote anything with -exclusions or > / < in it.
+
+    .EXAMPLE
+        Get-E6 -Artist srvn
+
+    .EXAMPLE
+        Get-E6 srvn, another_artist -ExtraTags 'rating:s'
+
+    .EXAMPLE
+        Get-E6 -Tag 'river_otter rating:s -comic' -Name 'otters safe'
+
+    .EXAMPLE
+        Get-E6 -Pool 12345, 'Some Comic Name'
+
+    .EXAMPLE
+        Get-E6 -Favorites your_username
+
+    .EXAMPLE
+        Get-E6 -Set https://e621.net/post_sets/12345
+    #>
+    [CmdletBinding(DefaultParameterSetName = 'Artist')]
+    param(
+        [Parameter(Mandatory, ParameterSetName = 'Artist', Position = 0)]
+        [string[]]$Artist,
+
+        [Parameter(Mandatory, ParameterSetName = 'Tag')]
+        [string[]]$Tag,
+
+        [Parameter(Mandatory, ParameterSetName = 'Pool')]
+        [string[]]$Pool,
+
+        # A username, or '' for the logged-in account.
+        [Parameter(Mandatory, ParameterSetName = 'Favorites')]
+        [AllowEmptyString()]
+        [string[]]$Favorites,
+
+        [Parameter(Mandatory, ParameterSetName = 'Set')]
+        [string[]]$Set,
+
+        # Folder name for a tag search (defaults to the search itself).
+        [Parameter(ParameterSetName = 'Tag')]
+        [string]$Name,
+
+        # Added to every search, e.g. 'rating:s','-animated'. Not used with -Tag (put them in the search).
+        [string[]]$ExtraTags,
+
+        [string]$OutputRoot = $script:ModuleRoot,
+
+        # Put target folders straight in OutputRoot, without the Artist\, Pool\ ... level.
+        [switch]$NoCategoryFolder,
+
+        [string]$Username,
+        [string]$ApiKey,
+
+        [ValidateRange(0, 10000)][int]$DownloadDelayMs = 250
+    )
+
+    $ErrorActionPreference = 'Stop'
+    $category = $PSCmdlet.ParameterSetName
+    $root = if ($NoCategoryFolder) { $OutputRoot } else { Join-Path $OutputRoot $category }
+    $session = New-E621Session -Username $Username -ApiKey $ApiKey
+
+    # Build the list of targets first, so one bad target doesn't stop the rest.
+    $targets = switch ($category) {
+        'Artist' { foreach ($a in $Artist) { ConvertTo-E621Tag $a } }
+        'Tag' { ((($Tag -join ' ').Trim() -split '\s+') -join ' ').ToLowerInvariant() }
+        'Favorites' {
+            foreach ($f in $Favorites) {
+                $u = if ($f) { $f } else { $session.Username }
+                if (-not $u) { throw 'No user given for -Favorites and not logged in. Pass a username, or log in.' }
+                $u.Trim() -replace '\s+', '_'
+            }
+        }
+        'Pool' { $Pool }
+        'Set' { $Set }
+    }
+    $targets = @($targets)
+
+    $failed = [System.Collections.Generic.List[string]]::new()
+    foreach ($target in $targets) {
+        try {
+            switch ($category) {
+                'Artist' {
+                    $posts = Get-E621Post -Session $session -Tags (Join-E621Tags $target $ExtraTags)
+                    Save-E621Post -Session $session -Posts $posts -Label $target -DownloadDelayMs $DownloadDelayMs `
+                        -Folder (Join-Path $root (ConvertTo-E621SafeName $target))
+                }
+                'Tag' {
+                    $folderName = if ($Name) { $Name } else { $target }
+                    $posts = Get-E621Post -Session $session -Tags $target
+                    Save-E621Post -Session $session -Posts $posts -Label $target -DownloadDelayMs $DownloadDelayMs `
+                        -Folder (Join-Path $root (ConvertTo-E621SafeName $folderName))
+                }
+                'Favorites' {
+                    $posts = Get-E621Post -Session $session -Tags (Join-E621Tags "fav:$target" $ExtraTags)
+                    Save-E621Post -Session $session -Posts $posts -Label "favorites of $target" -DownloadDelayMs $DownloadDelayMs `
+                        -Folder (Join-Path $root (ConvertTo-E621SafeName $target))
+                }
+                'Pool' {
+                    Save-E6Pool -Session $session -Pool $target -ExtraTags $ExtraTags -Root $root -DownloadDelayMs $DownloadDelayMs
+                }
+                'Set' {
+                    Save-E6Set -Session $session -Set $target -ExtraTags $ExtraTags -Root $root -DownloadDelayMs $DownloadDelayMs
+                }
+            }
+        }
+        catch {
+            if ($targets.Count -eq 1) { throw }
+            $failed.Add("$category $target")
+            Write-Warning "$category $target failed: $($_.Exception.Message)"
+        }
+        if ($targets.Count -gt 1) { Write-Host '' }
+    }
+    if ($failed.Count) {
+        Write-Host "Failed: $($failed -join '; ')" -ForegroundColor Red
+    }
+}
+
+Export-ModuleMember -Function Get-E6
