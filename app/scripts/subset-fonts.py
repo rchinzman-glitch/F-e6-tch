@@ -104,7 +104,7 @@ def main():
     css = ['/* Made by scripts/subset-fonts.py: Material Design icons from the bundled Nerd Fonts. */',
            '[data-ico]::before { font-family: var(--font-ui); font-weight: 400; display: inline-block; margin-right: .45em; line-height: 1; vertical-align: -0.08em; font-size: 1.12em; }',
            '[data-ico].ico-only::before { margin-right: 0; }']
-    css += [f'[data-ico="{k}"]::before {{ content: "\\{v:X}"; }}' for k, v in ICONS.items()]
+    css += [f'[data-ico="{k}"]::before {{ content: "\\{v:X}" / ""; }}' for k, v in ICONS.items()]
     (app / 'renderer' / 'icons.css').write_text('\n'.join(css) + '\n', encoding='utf-8')
     print('icons.css written')
 

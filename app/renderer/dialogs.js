@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, $$, tokenOf, parseToken, Keys, TagCheck, Viewed, Reader, Tidy, Searches, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText, Backup, PinLock, Cbz, Stats */
+/* global e6, S, h, $, $$, tokenOf, parseToken, Keys, TagCheck, Viewed, Reader, Tidy, Searches, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, applyAppearance, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText, Backup, PinLock, Cbz, Stats */
 
 const Dialogs = (() => {
   /** @type {(() => void) | null} */
@@ -240,7 +240,7 @@ const Dialogs = (() => {
         S.selected.clear();
         refreshLibraryCount();
       } catch (e) {
-        log.append('Error: ' + errText(e) + '\n');
+        log.append('Couldn\'t save: ' + errText(e) + '\n');
         toast('Couldn\'t save: ' + errText(e), 'err', 8000);
       } finally {
         off(); closeBtn.textContent = 'Close'; closeBtn.title = ''; repaint();
@@ -578,7 +578,7 @@ const Dialogs = (() => {
         log.append(`\nDone: ${ok} files packed, ${fmtBytes(Math.max(0, savedBytes))} saved${bad.length ? `, ${bad.length} folder(s) failed` : ''}.\n`);
         toast(`Compacted ${ok} files.`, bad.length ? 'err' : 'ok');
         refreshLibraryCount();
-      } catch (e) { log.append('Error: ' + errText(e) + '\n'); }
+      } catch (e) { log.append('Couldn\'t compact: ' + errText(e) + '\n'); }
       finally { off(); closeBtn.textContent = 'Close'; closeBtn.title = ''; }
     };
   }
@@ -618,6 +618,13 @@ const Dialogs = (() => {
     const themeSel = pick([['dark', 'Dark'], ['light', 'Light'], ['system', 'Same as my system']], s.theme);
     const fontSel = pick([['cascadia', 'Cascadia Code'], ['atkinson', 'Atkinson Hyperlegible (easier to tell letters apart)'], ['dyslexic', 'OpenDyslexic (dyslexia-friendly)']], s.font);
     const scaleSel = pick([[90, '90%'], [100, '100%'], [110, '110%'], [125, '125%'], [150, '150%']], s.textScale);
+    // Theme and font preview as they're picked; closing without saving puts them back.
+    const look = { saved: false, systemDark: true };
+    e6.settings.appearance().then((a) => { look.systemDark = a.systemDark; }).catch(() => { /* preview guesses dark */ });
+    const preview = () => applyAppearance({ theme: /** @type {UiSettings['theme']} */ (themeSel.value), font: /** @type {UiSettings['font']} */ (fontSel.value), textScale: s.textScale, systemDark: look.systemDark,
+      dark: themeSel.value === 'dark' || (themeSel.value === 'system' && look.systemDark) });
+    themeSel.onchange = preview;
+    fontSel.onchange = preview;
     const keepTyped = h('input', { type: 'checkbox', checked: !!s.keepTypedTags });
     const viewedPart = Viewed.settingsRows(s);
     /** Back up, Restore and Undo save these settings first, and come back here after. */
@@ -652,6 +659,7 @@ const Dialogs = (() => {
       try {
         const before = S.settings;
         applySettings(await e6.settings.set(patch));
+        look.saved = true;
         if (before.viewedForgetDays !== S.settings.viewedForgetDays || before.viewedKeep !== S.settings.viewedKeep) Viewed.refresh();
         if (!stay) { close(); toast('Settings saved.', 'ok'); }
         if (before.username !== S.settings.username || before.hasApiKey !== S.settings.hasApiKey || patch.apiKey || before.postsPerPage !== S.settings.postsPerPage) reload();
@@ -665,8 +673,8 @@ const Dialogs = (() => {
     const keysPart = Keys.settingsSection();
     show('Settings', [
       h('fieldset', {}, h('legend', {}, 'Appearance'),
-        row('Theme', themeSel), row('Font', fontSel), row('Size', scaleSel, h('span', { class: 'small' }, 'makes everything bigger or smaller')),
-        h('div', { class: 'note' }, 'Changes show when you save.')),
+        row('Theme', themeSel), row('Font', fontSel), row('Size', scaleSel, h('span', { class: 'small' }, 'applies when you save; bigger sizes may show some buttons as icons only')),
+        h('div', { class: 'note' }, 'Theme and font change as you choose them; Cancel puts them back.')),
       h('fieldset', {}, h('legend', {}, 'e621 account (optional)'),
         row('Username', user), row('API key', key),
         s.hasApiKey ? h('label', { class: 'row small' }, removeKey, ' Remove the saved key') : null,
@@ -707,7 +715,7 @@ const Dialogs = (() => {
         h('div', { class: 'note' }, 'Changes save straight away; Cancel below doesn\'t undo them. A key can only do one thing in each place. Press ? anywhere for the list.'),
         keysPart.el),
       h('fieldset', {}, h('legend', {}, 'Video'), h('div', { class: 'row' }, h('label', {}, autoplay, ' Autoplay'), h('label', {}, mute, ' Start muted'))),
-    ], [cancelBtn(), saveBtn], { wide: true, onClose: keysPart.dispose });
+    ], [cancelBtn(), saveBtn], { wide: true, onClose: () => { keysPart.dispose(); if (!look.saved) e6.settings.appearance().then(applyAppearance).catch(() => { /* stays as previewed */ }); } });
   }
 
   // First start without an API key: walk through getting one.

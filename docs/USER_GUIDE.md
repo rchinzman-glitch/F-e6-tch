@@ -190,7 +190,7 @@ When the grid shows one artist (a search for just an artist tag, or an artist fo
 
 If the artist asked not to have their work posted on e621 (their posts carry `avoid_posting` or `conditional_dnp`), a notice says so and links e621's Avoid Posting list. An artist with no page on e621 says *No artist page on e621*.
 
-Artist pages are asked for at the lowest priority and kept a day, and kept in `artists.json` (the last 2000) so Library's artist folders show them offline.
+Artist pages are asked for at the lowest priority. The app uses a saved copy for a day before asking again, and keeps the last 2000 in `artists.json`, so Library's artist folders show them offline.
 
 ## Saving posts offline
 
@@ -462,7 +462,7 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 
 ![Settings](images/12-settings.png)
 
-- **Appearance**: **Theme** (dark, the default; light; or the same as your system), **Font** (Cascadia Code; Atkinson Hyperlegible, which makes similar letters easier to tell apart; or OpenDyslexic, which is designed for readers with dyslexia and gets a little more space between letters and lines), and **Size** (90% to 150%, which scales the whole window). Changes show when you save.
+- **Appearance**: **Theme** (dark, the default; light; or the same as your system), **Font** (Cascadia Code; Atkinson Hyperlegible, which makes similar letters easier to tell apart; or OpenDyslexic, which is designed for readers with dyslexia and gets a little more space between letters and lines), and **Size** (90% to 150%, which scales the whole window). Theme and font show straight away while you choose; Cancel puts them back. Size changes when you save. Bigger sizes may show some top-bar buttons as icons only. The fonts cover Latin text; other scripts, such as Japanese tags, use your system's font.
 - **e621 account**: username and API key.
 - **Offline save folders**: one folder per category, with **Browse…** and **Open**. New installs default to `Documents\F-e6-tch\<Category>`.
 - **Blacklist**: empty until you fill it in. One rule per line, in e621's style. A post is hidden when it matches every word on any one line. You can use `-tag` (must not have), `~tag` (any of these), `rating:s|q|e`, `score:<0`, `type:webm`. Lines starting with `#` are notes. Hidden posts are counted in the status bar. **Show blacklisted** in the toolbar shows them blurred.

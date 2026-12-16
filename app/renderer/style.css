@@ -24,6 +24,7 @@
   --warn: #f0b13a; --warn-soft: #241e0f; --warn-line: #5a4a20;
   --danger: #b13a3a; --danger-line: #d04848;
   --focus: #ffd257; --fav: #ff5d8f; --new: #c2410c; --star: #ffd257;
+  --dnp-bg: rgba(255, 196, 0, .12); --dnp-line: rgba(255, 196, 0, .45);
   --chip: #232a38; --chip-starter: #24442b; --drift-bg: #151d31; --drift-line: #34436a;
   --overlay: rgba(0, 0, 0, .6); --stage: rgba(6, 8, 12, .97); --bar: rgba(15, 18, 26, .92);
   --shadow-1: 0 1px 2px rgba(0, 0, 0, .35); --shadow-2: 0 8px 24px rgba(0, 0, 0, .45); --shadow-3: 0 20px 60px rgba(0, 0, 0, .55);
@@ -37,16 +38,17 @@
     --bg: #eef1f6; --panel: #ffffff; --panel2: #f3f5f9; --hover: #e4e9f1; --sunken: #e7ebf1;
     --line: #d6dce6; --line-strong: #b4bdcc;
     --text: #161b26; --text-2: #2f3747; --muted: #586274;
-    --accent: #2563eb; --accent2: #1d4fd0; --accent-soft: rgba(37, 99, 235, .12); --link: #1d5bd8;
-    --on: #13874a; --on-soft: rgba(19, 135, 74, .12); --ex: #cc3333; --ex-soft: rgba(204, 51, 51, .1);
+    --accent: #1f5fd6; --accent2: #1d4fd0; --accent-soft: rgba(37, 99, 235, .12); --link: #1d5bd8;
+    --on: #13874a; --on-soft: rgba(19, 135, 74, .12); --ex: #b52b2b; --ex-soft: rgba(204, 51, 51, .1);
     --warn: #9a6200; --warn-soft: #fff5dc; --warn-line: #e6c477;
     --danger: #c53030; --danger-line: #a82626;
     --focus: #d48a00; --fav: #e0306a; --star: #c98a00;
+    --dnp-bg: #fff3cc; --dnp-line: #d9a800;
     --chip: #e6eaf1; --chip-starter: #d3eed9; --drift-bg: #eef3ff; --drift-line: #b8c8ee;
     --overlay: rgba(20, 26, 38, .4); --bar: rgba(255, 255, 255, .94);
     --shadow-1: 0 1px 2px rgba(16, 24, 40, .08); --shadow-2: 0 8px 24px rgba(16, 24, 40, .14); --shadow-3: 0 20px 60px rgba(16, 24, 40, .22);
-    --c-artist: #a86f00; --c-copyright: #a000a3; --c-character: #0a7d16; --c-species: #c2410c;
-    --c-general: #2f5e88; --c-meta: #5f6670; --c-lore: #1d6b1d; --c-invalid: #d21f1f; --c-contributor: #5b4fc4;
+    --c-artist: #865800; --c-copyright: #a000a3; --c-character: #086a13; --c-species: #a3370a;
+    --c-general: #2f5e88; --c-meta: #5f6670; --c-lore: #1d6b1d; --c-invalid: #b81b1b; --c-contributor: #5b4fc4;
 }
 /* Fonts (Settings → Appearance). OpenDyslexic gets a little more room between letters, words and lines. */
 :root[data-font="atkinson"] { --font-ui: 'F6 Atkinson', 'Atkinson Hyperlegible Mono', Consolas, ui-monospace, monospace; --lh: 1.5; }
@@ -85,8 +87,15 @@ a { color: var(--link); }
 /* The top bar's buttons sit flat until hovered, so the page isn't a wall of boxes. */
 .topbar button:not(.accent), .toolbar .groups button:not(.on) { background: transparent; border-color: transparent; }
 .topbar button:not(.accent):hover, .toolbar .groups button:not(.on):hover { background: var(--hover); border-color: var(--line); }
-/* Narrow windows: the top bar shows icons only (each keeps its tooltip and name for screen readers). */
-@media (max-width: 1380px) {
+/* Narrower windows drop the top bar's labels in stages (each button keeps its tooltip, and its
+   name for screen readers): first the long words, then the six lookups, then the rest. */
+@media (max-width: 1560px) { .topbar .lbl-x { display: none; } }
+@media (max-width: 1320px) {
+  .lookups .lk .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .lookups .lk::before { margin-right: 0; }
+  .lookups .lk { padding: 5px 8px; }
+}
+@media (max-width: 1100px) {
   .topbar [data-ico] .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .topbar [data-ico]::before { margin-right: 0; }
   .topbar [data-ico] { padding: 5px 8px; }
@@ -137,7 +146,8 @@ a { color: var(--link); }
 .selhint { margin: 0 4px; white-space: nowrap; }
 .toolbar button, .toolbar label { white-space: nowrap; }
 .selbar { flex-wrap: wrap; }
-/* Narrower windows: the hint goes (the Save button's tooltip says the same), then Slideshow and Select all/none show icons only. */
+/* Narrower windows: the hint goes (the Save button's tooltip says the same), then Slideshow and Select all/none show icons only.
+   Read, History, Export CBZ, Remove and Save selected keep their text on purpose: it changes (counts) or is the only cue. */
 @media (max-width: 1400px) { .selhint { display: none; } }
 @media (max-width: 1180px) {
   .selbar [data-ico] .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -225,7 +235,9 @@ body.selecting .selhint { display: none; }
 
 .toasts { position: fixed; right: 16px; bottom: 36px; display: flex; flex-direction: column; gap: 8px; z-index: 100; }
 .toast { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--r); padding: 9px 12px; max-width: 420px; box-shadow: var(--shadow-2); animation: f6-rise .16s ease-out; }
-.toast.err { border-left-color: var(--ex); } .toast.ok { border-left-color: var(--on); }
+.toast.err { border-left-color: var(--ex); }
+/* With a dialog open, toasts go to the top so they never cover its buttons. */
+body:has(#modal:not(.hidden)) .toasts { top: 16px; bottom: auto; z-index: 90; } .toast.ok { border-left-color: var(--on); }
 
 /* Following */
 .badge { display: inline-block; min-width: 16px; padding: 0 5px; margin-left: 4px; border-radius: 8px; background: var(--accent); color: #fff; font-size: var(--fs-xs); line-height: 16px; text-align: center; }
@@ -429,7 +441,7 @@ body.locked > :not(.lock-screen) { visibility: hidden; }
 .artist-card .ac-close { position: absolute; top: 6px; right: 6px; }
 .ac-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; padding-right: 30px; }
 .ac-chip { font-size: var(--fs-xs); padding: 0 6px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
-.ac-dnp { background: rgba(255, 196, 0, .12); border: 1px solid rgba(255, 196, 0, .45); color: var(--warn); border-radius: 6px; padding: 4px 8px; font-size: var(--fs); }
+.ac-dnp { background: var(--dnp-bg); border: 1px solid var(--dnp-line); color: var(--warn); border-radius: 6px; padding: 4px 8px; font-size: var(--fs); }
 .ac-links { display: flex; flex-wrap: wrap; gap: 4px; }
 .ac-link { font-size: var(--fs-sm); padding: 1px 8px; border-radius: 10px; }
 .ac-link.gone { opacity: .5; text-decoration: line-through; }

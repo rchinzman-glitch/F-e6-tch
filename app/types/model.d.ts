@@ -197,13 +197,15 @@ interface ReaderProgress {
 /** A saved pool folder's posts in reading order, and the pool it holds (if known). */
 interface FolderPool { poolId: number | null; name: string; posts: Post[]; /** Files in the folder that _posts.json doesn't list (left out). */ unlisted: number }
 
-/** Settings as the window sees them: the API key never leaves the main process, and
- *  follows come through e6.follows. */
 /** How the window looks; the lock screen asks for it too. */
 type Appearance = Pick<Settings, 'theme' | 'font' | 'textScale'> & {
   /** The theme to show: true for dark (dark, or 'system' when the OS is dark). */
   dark: boolean;
+  /** The OS uses a dark theme (for previewing 'system'). */
+  systemDark: boolean;
 };
+/** Settings as the window sees them: the API key never leaves the main process, and
+ *  follows come through e6.follows. */
 type UiSettings = Omit<Settings, 'apiKey' | 'follows' | 'readerProgress' | 'pinHash' | 'pinSalt' | 'pinFails' | 'pinWaitUntil'> & { apiKey: ''; hasApiKey: boolean };
 
 /** A change from the window. A blank apiKey keeps the saved key; removeApiKey clears it. */

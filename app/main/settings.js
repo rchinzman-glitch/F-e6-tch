@@ -615,7 +615,7 @@ function clean(patch) {
  * @returns {Appearance}
  */
 function appearance(s = get(), systemDark = true) {
-  return { theme: s.theme, dark: s.theme === 'dark' || (s.theme === 'system' && systemDark), font: s.font, textScale: s.textScale };
+  return { theme: s.theme, systemDark, dark: s.theme === 'dark' || (s.theme === 'system' && systemDark), font: s.font, textScale: s.textScale };
 }
 
 /**

@@ -38,8 +38,16 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ them
   ok(await sels.count() === 3, 'Appearance has theme, font and size');
   await sels.nth(0).selectOption('light');
   await sels.nth(1).selectOption('dyslexic');
+  ok(await attr('theme') === 'light' && await attr('font') === 'dyslexic', 'theme and font preview as they are picked');
+  await win.keyboard.press('Escape');
+  ok(await until(async () => await attr('theme') === 'dark' && await attr('font') === 'cascadia'), 'closing without saving puts them back');
+  await win.evaluate(() => Dialogs.open('settings'));
+  await win.waitForSelector('#dlg legend:has-text("Appearance")');
+  await sels.nth(0).selectOption('light');
+  await sels.nth(1).selectOption('dyslexic');
   await sels.nth(2).selectOption('125');
-  ok(await attr('theme') === 'dark', 'nothing changes before Save');
+  const z0 = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
+  ok(Math.abs(z0 - 1) < 0.001, 'size waits for Save');
   await win.click('#dlg button:has-text("Save settings")');
   ok(await until(async () => await attr('theme') === 'light'), 'Save switches to the light theme');
   ok(await attr('font') === 'dyslexic', 'and to OpenDyslexic');
