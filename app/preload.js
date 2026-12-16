@@ -1,19 +1,42 @@
 'use strict';
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
+/** An error from the main process; status is the HTTP status when there was one. */
+class BridgeError extends Error {
+  /** @param {string} message @param {number} [status] */
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/**
+ * Calls a main-process handler and unwraps its IpcResult.
+ * @param {string} channel
+ * @param {...unknown} args
+ * @returns {Promise<any>}
+ */
 async function call(channel, ...args) {
+  /** @type {IpcResult<unknown>} */
   const r = await ipcRenderer.invoke(channel, ...args);
-  if (!r.ok) { const e = new Error(r.error); e.status = r.status; throw e; }
+  if (!r.ok) throw new BridgeError(r.error, r.status);
   return r.value;
 }
 
+/**
+ * @template T
+ * @param {string} channel
+ * @returns {Subscribe<T>}
+ */
 const on = (channel) => (fn) => {
+  /** @param {Electron.IpcRendererEvent} _e @param {T} payload */
   const h = (_e, payload) => fn(payload);
   ipcRenderer.on(channel, h);
   return () => ipcRenderer.removeListener(channel, h);
 };
 
-contextBridge.exposeInMainWorld('e6', {
+/** @type {E6Bridge} */
+const bridge = {
   settings: { get: () => call('settings:get'), set: (p) => call('settings:set', p), defaults: () => call('settings:defaults') },
   posts: {
     search: (o) => call('posts:search', o),
@@ -49,4 +72,6 @@ contextBridge.exposeInMainWorld('e6', {
   },
   app: { info: () => call('app:info') },
   onApiStatus: on('api:status'),
-});
+};
+
+contextBridge.exposeInMainWorld('e6', bridge);

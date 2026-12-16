@@ -1,0 +1,65 @@
+// The API that preload.js exposes to the window as `window.e6`.
+// preload.js is checked against this interface, so the two cannot drift apart.
+
+/** Subscribes to a main-process event; the returned function unsubscribes. */
+type Subscribe<T> = (fn: (payload: T) => void) => () => void;
+
+interface E6Bridge {
+  settings: {
+    get(): Promise<UiSettings>;
+    set(patch: SettingsPatch): Promise<UiSettings>;
+    defaults(): Promise<UiSettings>;
+  };
+  posts: {
+    search(opts: SearchOptions): Promise<Post[]>;
+    get(id: number): Promise<Post | null>;
+    byIds(ids: number[]): Promise<Post[]>;
+  };
+  tags: {
+    info(names: string[], prio?: number): Promise<Record<string, TagInfo>>;
+    autocomplete(q: string): Promise<AutocompleteItem[]>;
+  };
+  pools: {
+    info(ids: number[]): Promise<Record<number, PoolInfo>>;
+    find(text: string): Promise<PoolInfo[]>;
+    posts(id: number): Promise<PoolPosts>;
+  };
+  sets: {
+    find(text: string): Promise<PostSetInfo | null>;
+  };
+  library: {
+    scan(): Promise<{ count: number }>;
+    saved(ids: number[]): Promise<number[]>;
+    posts(filter: LibraryFilter): Promise<Post[]>;
+    targets(): Promise<LibraryTarget[]>;
+    save(ids: number[], dest: SaveDest): Promise<SaveSummary>;
+    onProgress: Subscribe<SaveProgress>;
+    onChanged: Subscribe<{ count: number }>;
+  };
+  compact: {
+    plan(): Promise<CompactPlanItem[]>;
+    tools(): Promise<CompactTools>;
+    run(folders: string[], opts: CompactOptions): Promise<CompactResult[]>;
+    onProgress: Subscribe<CompactProgress>;
+  };
+  reverse: {
+    /** Both give a token; the file itself stays in the main process (e6media://pick/<token>). */
+    pick(): Promise<PickedFile | null>;
+    fromDrop(file: File): Promise<PickedFile>;
+    md5(token: string): Promise<Md5Result>;
+    iqdb(args: IqdbArgs): Promise<IqdbHit[]>;
+  };
+  cache: {
+    stats(): Promise<CacheStats>;
+    clear(): Promise<void>;
+  };
+  shell: {
+    open(url: string): Promise<void>;
+    openPath(path: string): Promise<void>;
+    pickFolder(start?: string): Promise<string | null>;
+  };
+  app: {
+    info(): Promise<AppInfo>;
+  };
+  onApiStatus: Subscribe<ApiStatus>;
+}

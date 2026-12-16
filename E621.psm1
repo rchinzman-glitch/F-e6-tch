@@ -177,16 +177,37 @@ function Get-E621Post {
     , $posts.ToArray()
 }
 
+function Get-E621Value {
+    <# Follows a property path (files, meta, ext) and returns $null where any step is missing,
+       which strict mode would otherwise turn into an error. #>
+    [CmdletBinding()]
+    param($Object, [Parameter(Mandatory)][string[]]$Path)
+    $cur = $Object
+    foreach ($name in $Path) {
+        if ($null -eq $cur -or $cur -isnot [pscustomobject] -or -not $cur.PSObject.Properties[$name]) { return $null }
+        $cur = $cur.$name
+    }
+    $cur
+}
+
 function Get-E621FileInfo {
     <# Pulls ext / md5 / url out of a post in either API format. #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param([Parameter(Mandatory)]$Post)
-    if ($Post.PSObject.Properties['files']) {
-        [pscustomobject]@{ Ext = $Post.files.meta.ext; Md5 = $Post.files.meta.md5; Url = $Post.files.original.url }
+    if (Get-E621Value $Post 'files') {
+        [pscustomobject]@{
+            Ext = Get-E621Value $Post 'files', 'meta', 'ext'
+            Md5 = Get-E621Value $Post 'files', 'meta', 'md5'
+            Url = Get-E621Value $Post 'files', 'original', 'url'
+        }
     }
     else {
-        [pscustomobject]@{ Ext = $Post.file.ext; Md5 = $Post.file.md5; Url = $Post.file.url }
+        [pscustomobject]@{
+            Ext = Get-E621Value $Post 'file', 'ext'
+            Md5 = Get-E621Value $Post 'file', 'md5'
+            Url = Get-E621Value $Post 'file', 'url'
+        }
     }
 }
 
@@ -294,7 +315,10 @@ function Save-E621PostsJson {
             if ($extra.Count) { $list.AddRange([object[]]$extra) }
         }
         catch {
-            Write-Warning "Existing _posts.json in $Folder could not be read; it will be replaced. ($($_.Exception.Message))"
+            # Kept beside it, so nothing is lost when the old file was damaged rather than empty.
+            $bak = "$file.$(Get-Date -Format 'yyyyMMdd-HHmmss').bak"
+            Copy-Item -LiteralPath $file -Destination $bak -Force
+            Write-Warning "Existing _posts.json in $Folder could not be read; it was copied to $(Split-Path $bak -Leaf) and will be replaced. ($($_.Exception.Message))"
         }
     }
     $tmp = "$file.$PID.tmp"
@@ -338,7 +362,7 @@ function Save-E6Pool {
         $wanted = $Pool -replace '\s+', '_'
         $found = ConvertTo-E621List -Key 'pools' -Response (
             Invoke-E621Api -Session $Session -Path 'pools.json' -Query @{ 'search[name_matches]' = $wanted; limit = 50 })
-        $exact = @($found | Where-Object { $_.name -ieq $wanted })
+        $exact = @($found | Where-Object { (Get-E621Value $_ 'name') -ieq $wanted })
         if ($exact.Count -eq 1) { $found = $exact }
     }
 

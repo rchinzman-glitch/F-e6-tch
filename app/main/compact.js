@@ -20,18 +20,23 @@ const { readJson, writeJsonAtomic, exists, withLock, parseMediaName, folderLockK
 
 // MD5 and CRC32 of a file in one read.
 const CRC_TABLE = (() => { const t = new Int32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
+/** @param {Buffer} buf @param {number} [prev] */
 function crc32(buf, prev = 0) {
   if (zlib.crc32) return zlib.crc32(buf, prev);
   let c = ~prev;
   for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
   return ~c >>> 0;
 }
+/**
+ * @param {string} file
+ * @returns {Promise<{ md5: string, crc: string }>}
+ */
 function hashFile(file) {
   return new Promise((resolve, reject) => {
     const h = crypto.createHash('md5');
     let crc = 0;
     fs.createReadStream(file).on('error', reject)
-      .on('data', (d) => { h.update(d); crc = crc32(d, crc); })
+      .on('data', (d) => { const b = /** @type {Buffer} */ (d); h.update(b); crc = crc32(b, crc); })
       .on('end', () => resolve({ md5: h.digest('hex'), crc: (crc >>> 0).toString(16).padStart(8, '0') }));
   });
 }
@@ -40,10 +45,13 @@ const MEDIA_EXT = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp', '
 const PRECOMPRESSED = new Set(['jxl', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'webm', 'mp4', 'mov', 'mkv']);
 const PART_LIMIT = 2 * 1024 ** 3; // start a new zip after ~2 GB
 
+/** @returns {Promise<CompactPlanItem[]>} */
 async function plan() {
+  /** @type {CompactPlanItem[]} */
   const out = [];
   for (const t of await library.listTargets()) {
-    let names = [];
+    /** @type {string[]} */
+    let names;
     try { names = await fsp.readdir(t.folder); } catch { continue; }
     let files = 0, bytes = 0;
     for (const n of names) {
@@ -52,16 +60,24 @@ async function plan() {
       try { const st = await fsp.stat(path.join(t.folder, n)); files++; bytes += st.size; } catch { /* removed meanwhile */ }
     }
     const arch = await readJson(path.join(t.folder, '_archive.json'), null);
-    const archived = arch?.parts?.reduce((a, p) => a + (p.entries?.length || 0), 0) || 0;
+    const archived = Array.isArray(arch?.parts) ? arch.parts.reduce((/** @type {number} */ a, /** @type {any} */ p) => a + (Array.isArray(p?.entries) ? p.entries.length : 0), 0) : 0;
     out.push({ ...t, files, bytes, archived });
   }
   return out;
 }
 
+/** @typedef {{ md5: string, size: number, compressed: number }} ZipSum */
+
+/**
+ * MD5 of every file inside a zip.
+ * @param {string} zipFile
+ * @returns {Promise<Map<string, ZipSum>>}
+ */
 function zipEntriesMd5(zipFile) {
   return new Promise((resolve, reject) => {
     yauzl.open(zipFile, { lazyEntries: true, validateEntrySizes: true }, (err, zf) => {
-      if (err) return reject(err);
+      if (err || !zf) return reject(err);
+      /** @type {Map<string, ZipSum>} */
       const sums = new Map();
       const fail = (/** @type {Error} */ e) => { zf.close(); reject(e); };
       zf.on('error', reject);
@@ -69,7 +85,7 @@ function zipEntriesMd5(zipFile) {
       zf.on('entry', (entry) => {
         if (/\/$/.test(entry.fileName)) return zf.readEntry();
         zf.openReadStream(entry, (e2, rs) => {
-          if (e2) return fail(e2);
+          if (e2 || !rs) return fail(e2 || new Error('unreadable entry'));
           const h = crypto.createHash('md5');
           rs.on('data', (d) => h.update(d));
           rs.on('error', fail);
@@ -81,6 +97,28 @@ function zipEntriesMd5(zipFile) {
   });
 }
 
+/** @typedef {{ name: string, path: string, size: number, md5: string, crc: string, ext: string }} StoredFile */
+
+/**
+ * @typedef {object} PackFile  a media file being packed
+ * @property {string} name
+ * @property {string} path
+ * @property {number} size
+ * @property {Date} mtime
+ * @property {number} id
+ * @property {string} ext
+ * @property {string} md5
+ * @property {string} crc
+ * @property {StoredFile} stored     what goes into the archive (the file, or its .jxl)
+ * @property {number | null} [compressed]
+ */
+
+/**
+ * Writes a zip through <zipFile>.part, renamed when complete.
+ * @param {string} zipFile
+ * @param {Array<StoredFile & { mtime: Date }>} files
+ * @returns {Promise<void>}
+ */
 function writeZip(zipFile, files) {
   return new Promise((resolve, reject) => {
     const zip = new yazl.ZipFile();
@@ -108,6 +146,13 @@ function writeZip(zipFile, files) {
   });
 }
 
+/**
+ * @param {LibraryTarget} t
+ * @param {(evt: CompactProgress) => void} progress
+ * @param {ArchiveFormat} format
+ * @param {boolean} useJxl
+ * @returns {Promise<CompactResult>}
+ */
 async function compactFolder(t, progress, format, useJxl) {
   const names = (await fsp.readdir(t.folder)).filter((n) => {
     const m = parseMediaName(n);
@@ -116,12 +161,19 @@ async function compactFolder(t, progress, format, useJxl) {
   if (!names.length) return { folder: t.folder, packed: 0, skipped: true };
 
   const postsRaw = await readJson(path.join(t.folder, '_posts.json'), []);
-  const posts = new Map((Array.isArray(postsRaw) ? postsRaw : [postsRaw]).filter((p) => p && p.id).map((p) => [p.id, api.normalizePost(p, { remember: false })]));
+  /** @type {Map<number, Post>} */
+  const posts = new Map();
+  for (const raw of Array.isArray(postsRaw) ? postsRaw : [postsRaw]) {
+    const n = raw && raw.id ? api.normalizePost(raw, { remember: false }) : null;
+    if (n) posts.set(n.id, n);
+  }
 
   // Tag categories for the sidecar (cached; only unknown tags hit the API).
+  /** @type {Set<string>} */
   const allTags = new Set();
   for (const p of posts.values()) for (const tg of p.tags) allTags.add(tg);
   progress({ folder: t.name, stage: 'tags', message: `looking up ${allTags.size} tag categories` });
+  /** @type {Record<string, TagInfo>} */
   let info = {};
   try { info = await api.tagInfo([...allTags], 1); } catch { /* sidecar still gets flat tags */ }
 
@@ -130,14 +182,20 @@ async function compactFolder(t, progress, format, useJxl) {
   let partNo = sidecar.parts.length;
 
   // Split into parts of about PART_LIMIT bytes.
+  /** @type {PackFile[]} */
   const files = [];
   for (const n of names) {
     const p = path.join(t.folder, n);
     const st = await fsp.stat(p);
-    files.push({ name: n, path: p, size: st.size, mtime: st.mtime, ...(/** @type {{ id: number, ext: string }} */ (parseMediaName(n))) });
+    const m = /** @type {{ id: number, ext: string }} */ (parseMediaName(n));
+    // md5, crc and stored are filled in just before packing.
+    files.push({ name: n, path: p, size: st.size, mtime: st.mtime, id: m.id, ext: m.ext, md5: '', crc: '', stored: { name: n, path: p, size: st.size, md5: '', crc: '', ext: m.ext } });
   }
+  /** @type {PackFile[][]} */
   const parts = [];
-  let cur = [], curBytes = 0;
+  /** @type {PackFile[]} */
+  let cur = [];
+  let curBytes = 0;
   for (const f of files) {
     if (cur.length && curBytes + f.size > PART_LIMIT) { parts.push(cur); cur = []; curBytes = 0; }
     cur.push(f); curBytes += f.size;
@@ -148,7 +206,10 @@ async function compactFolder(t, progress, format, useJxl) {
   for (const part of parts) {
     // Never reuse an archive name that is already on disk, even if _archive.json doesn't
     // know about it (lost, edited, or from another tool).
-    let zipName, zipPath;
+    /** @type {string} */
+    let zipName;
+    /** @type {string} */
+    let zipPath;
     do {
       partNo++;
       zipName = `archive-${String(partNo).padStart(3, '0')}.${format}`;
@@ -156,6 +217,7 @@ async function compactFolder(t, progress, format, useJxl) {
     } while (await exists(zipPath) || await exists(path.join(t.folder, `archive-${String(partNo).padStart(3, '0')}.${format === '7z' ? 'zip' : '7z'}`)));
     progress({ folder: t.name, stage: 'hash', message: `checking ${part.length} files` });
     for (const f of part) { Object.assign(f, await hashFile(f.path)); f.stored = { name: f.name, path: f.path, size: f.size, md5: f.md5, crc: f.crc, ext: f.ext }; }
+    /** @type {string[]} */
     const jxlTemps = [];
     let created = false, committed = false;
     try {
@@ -164,8 +226,7 @@ async function compactFolder(t, progress, format, useJxl) {
         const jpgs = part.filter((f) => f.ext === 'jpg' || f.ext === 'jpeg');
         let n = 0;
         const worker = async () => {
-          while (jpgs.length) {
-            const f = jpgs.shift();
+          for (let f = jpgs.shift(); f; f = jpgs.shift()) {
             const r = await jxl.encodeVerified(f.path, f.md5);
             if (r) {
               jxlTemps.push(r.path);
@@ -185,7 +246,7 @@ async function compactFolder(t, progress, format, useJxl) {
       }
       const stored = part.map((f) => ({ ...f.stored, mtime: f.mtime }));
       progress({ folder: t.name, stage: 'zip', message: `writing ${zipName}${format === '7z' ? ' with 7-Zip (maximum compression, this takes a while)' : ''}` });
-      const bad = (f) => new Error(`${t.name}: ${f.name} did not verify inside ${zipName}; nothing was removed`);
+      const bad = (/** @type {PackFile} */ f) => new Error(`${t.name}: ${f.name} did not verify inside ${zipName}; nothing was removed`);
       if (format === '7z') {
         await sevenzip.create(zipPath, t.folder, stored.map((f) => f.name));
         created = true;
@@ -212,8 +273,10 @@ async function compactFolder(t, progress, format, useJxl) {
       const st = await fsp.stat(zipPath);
       const entries = part.map((f) => {
         const p = posts.get(f.id);
+        /** @type {Record<string, string[]>} */
         const byCat = {};
-        if (p) for (const tg of p.tags) { const c = (p.tagsByCat && Object.keys(p.tagsByCat).find((k) => p.tagsByCat[k].includes(tg))) || info[tg]?.category || 'general'; (byCat[c] ||= []).push(tg); }
+        const known = p?.tagsByCat;
+        if (p) for (const tg of p.tags) { const c = (known && Object.keys(known).find((k) => known[k].includes(tg))) || info[tg]?.category || 'general'; (byCat[c] ||= []).push(tg); }
         return {
           name: f.stored.name, size: f.size, compressed: f.compressed, md5: f.md5, crc32: f.crc, ext: f.ext, post_id: f.id,
           ...(f.stored.name !== f.name ? {
@@ -236,38 +299,38 @@ async function compactFolder(t, progress, format, useJxl) {
       sidecar.updated = new Date().toISOString();
       await writeJsonAtomic(sidecarFile, sidecar);
       committed = true; // the archive is recorded: from here it is kept whatever happens
-      for (const f of part) await fsp.unlink(f.path).catch(() => { });
+      for (const f of part) await fsp.unlink(f.path).catch(() => { /* already gone */ });
       packed += part.length;
       progress({ folder: t.name, stage: 'done-part', message: `${zipName}: ${part.length} files, ${(original / 1048576).toFixed(1)} MB -> ${(st.size / 1048576).toFixed(1)} MB` });
       saved += original - st.size;
     } catch (e) {
       // Only an archive this run created and never recorded is removed.
-      if (created && !committed) await fsp.rm(zipPath, { force: true }).catch(() => { });
+      if (created && !committed) await fsp.rm(zipPath, { force: true }).catch(() => { /* cleanup is best effort */ });
       throw e;
     } finally {
-      for (const j of jxlTemps) await fsp.rm(j, { force: true }).catch(() => { });
+      for (const j of jxlTemps) await fsp.rm(j, { force: true }).catch(() => { /* cleanup is best effort */ });
     }
   }
   return { folder: t.folder, packed, saved };
 }
-
-const FORMATS = new Set(['7z', 'zip']);
 
 /**
  * Compacts the given library folders, one after another.
  * @param {string[]} folders
  * @param {{ format?: string, useJxl?: boolean }} [opts]  format '7z' or 'zip' (default:
  *   7z when 7-Zip is found); useJxl defaults to on when the JPEG XL tools are found
- * @param {(evt: object) => void} [progress]
+ * @param {(evt: CompactProgress) => void} [progress]
+ * @returns {Promise<CompactResult[]>}
  */
-async function compact(folders, opts = {}, progress = () => { }) {
+async function compact(folders, opts = {}, progress = () => { /* no listener */ }) {
   const format = opts.format === undefined ? (sevenzip.find() ? '7z' : 'zip') : String(opts.format);
-  if (!FORMATS.has(format)) throw new Error(`Unknown archive format: ${format}`);
+  if (format !== '7z' && format !== 'zip') throw new Error(`Unknown archive format: ${format}`);
   const useJxl = opts.useJxl === undefined ? !!jxl.find() : opts.useJxl === true;
   if (useJxl && !jxl.find()) throw new Error('JPEG XL tools (cjxl/djxl) were not found.');
   if (format === '7z' && !sevenzip.find()) throw new Error('7-Zip was not found. Install it (Linux: sudo apt install 7zip) or set its path in Settings.');
   const wanted = new Set((Array.isArray(folders) ? folders : []).map(String));
   const targets = (await library.listTargets()).filter((t) => wanted.has(t.folder));
+  /** @type {CompactResult[]} */
   const results = [];
   for (const t of targets) {
     // Saving into the same folder waits for this (and the other way round).

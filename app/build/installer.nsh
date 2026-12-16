@@ -141,6 +141,11 @@ FunctionEnd
 
 !macro customInstall
   ${If} $E6Key != ""
+    ; The installer's own code may use these registers too: keep them as they were.
+    Push $0
+    Push $R0
+    Push $R1
+    Push $R2
     CreateDirectory "$APPDATA\e6-desktop"
     ; Escaped here (not on the page), so going Back and Next again never escapes twice.
     StrCpy $R0 $E6User
@@ -153,6 +158,10 @@ FunctionEnd
     FileOpen $0 "$APPDATA\e6-desktop\pending-credentials.json" w
     FileWrite $0 '{"username":"$R2","apiKey":"$R0"}'
     FileClose $0
+    Pop $R2
+    Pop $R1
+    Pop $R0
+    Pop $0
   ${EndIf}
 !macroend
 !endif

@@ -1,15 +1,23 @@
 'use strict';
-/* global e6, S, h, $, $$, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse */
+/* global e6, S, h, $, $$, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText */
 
 const Dialogs = (() => {
+  /** @type {(() => void) | null} */
   let onClose = null;
 
+  /**
+   * Opens the dialog.
+   * @param {string} title
+   * @param {Kid | Kid[]} body
+   * @param {Kid[]} [buttons]
+   * @param {{ wide?: boolean }} [opts]
+   */
   function show(title, body, buttons = [], { wide = false } = {}) {
     const dlg = $('#dlg');
     dlg.className = 'dlg' + (wide ? ' wide' : '');
-    dlg.replaceChildren(h('h2', {}, title), ...[].concat(body), h('div', { class: 'btns' }, ...buttons));
+    dlg.replaceChildren(h('h2', {}, title), ...[body].flat().map((k) => (k instanceof Node ? k : k === null || k === undefined || k === false ? '' : String(k))), h('div', { class: 'btns' }, ...buttons));
     $('#modal').classList.remove('hidden');
-    const first = dlg.querySelector('input:not([type=checkbox]):not([type=radio]), textarea');
+    const first = /** @type {HTMLElement | null} */ (dlg.querySelector('input:not([type=checkbox]):not([type=radio]), textarea'));
     if (first) setTimeout(() => first.focus(), 30);
     return close;
   }
@@ -22,8 +30,11 @@ const Dialogs = (() => {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden') && !$('#dlg').dataset.busy) close(); });
 
   const cancelBtn = (label = 'Cancel') => h('button', { onclick: close }, label);
+  /** @param {string} label @param {...Kid} el */
   const row = (label, ...el) => h('div', { class: 'row' }, h('label', {}, label), ...el);
+  /** @param {HTMLElement} input @param {() => unknown} fn */
   const onEnter = (input, fn) => input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); fn(); } });
+  /** @param {string} s */
   const toTag = (s) => s.trim().toLowerCase().replace(/\s+/g, '_');
 
   // ---------- lookups ----------
@@ -69,7 +80,7 @@ const Dialogs = (() => {
         if (!found.length) { list.replaceChildren(h('div', { class: 'it' }, 'No pools match.')); return; }
         list.replaceChildren(...found.map((p) => h('div', { class: 'it', onclick: () => { close(); setSource({ type: 'pool', id: p.id, name: p.name }); } },
           h('b', {}, `#${p.id}`), p.name, h('span', { class: 'small' }, `${p.count} posts`))));
-      } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Error: ' + e.message)); }
+      } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Error: ' + errText(e))); }
     };
     onEnter(inp, go);
     show('Pool', [row('Pool', inp), h('div', { class: 'note' }, 'Pools open in reading order. Sidebar tags then filter within the pool.'), list], [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Open')]);
@@ -84,7 +95,7 @@ const Dialogs = (() => {
         if (!s) { toast('No set found with that name or ID.', 'err'); return; }
         close();
         setSource({ type: 'set', shortname: s.shortname, name: s.name });
-      } catch (e) { toast('Set lookup failed: ' + e.message, 'err'); }
+      } catch (e) { toast('Set lookup failed: ' + errText(e), 'err'); }
     };
     onEnter(inp, go);
     show('Post set', [row('Set', inp)], [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Open')]);
@@ -119,10 +130,11 @@ const Dialogs = (() => {
       const targets = await e6.library.targets();
       list.replaceChildren(...(targets.length ? targets.map((t) => h('div', { class: 'it', onclick: () => { close(); setSource({ type: 'library', target: { category: t.category, name: t.name } }); } },
         h('span', { class: 'small', style: { minWidth: '70px' } }, t.category), t.name)) : [h('div', { class: 'it' }, 'Nothing saved yet.')]));
-    } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Error: ' + e.message)); }
+    } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Error: ' + errText(e))); }
   }
 
   // ---------- save ----------
+  /** @returns {{ mode: 'byArtist' | 'folder', category?: string, name?: string, poolId?: number }} */
   function defaultDest() {
     const s = S.source;
     const on = [...S.tagStates].filter(([, v]) => v === 'on').map(([k]) => k);
@@ -135,6 +147,7 @@ const Dialogs = (() => {
     return { mode: 'byArtist' };
   }
 
+  /** @param {number[]} ids */
   function save(ids) {
     if (!ids.length) return;
     const d = defaultDest();
@@ -155,12 +168,14 @@ const Dialogs = (() => {
     const goBtn = h('button', { class: 'accent' }, `Save ${ids.length} post${ids.length > 1 ? 's' : ''}`);
     const closeBtn = cancelBtn();
     goBtn.onclick = async () => {
+      /** @type {SaveDest} */
       const dest = byArtist.checked ? { mode: 'byArtist' } : { mode: 'folder', category: cat.value, name: name.value.trim(), poolId: cat.value === 'Pool' && d.poolId ? d.poolId : undefined };
       if (dest.mode === 'folder' && !dest.name) { toast('Give the folder a name.', 'err'); return; }
       goBtn.disabled = true; closeBtn.textContent = 'Run in background';
       bar.classList.remove('hidden'); log.classList.remove('hidden');
       const off = e6.library.onProgress((evt) => {
-        if (evt.total) bar.firstChild.style.width = `${(100 * evt.done / evt.total).toFixed(1)}%`;
+        const fill = /** @type {HTMLElement | null} */ (bar.firstElementChild);
+        if (evt.total && fill) fill.style.width = `${(100 * (evt.done || 0) / evt.total).toFixed(1)}%`;
         $('#stJob').textContent = evt.total ? `Saving ${evt.done}/${evt.total}` : '';
         if (evt.state !== 'saved' && evt.state !== 'already') log.append(`#${evt.id}: ${evt.state}${evt.message ? ' (' + evt.message + ')' : ''}\n`);
         if (evt.state === 'saved' || evt.state === 'already') { S.saved.add(evt.id); }
@@ -168,13 +183,13 @@ const Dialogs = (() => {
       try {
         const r = await e6.library.save(ids, dest);
         log.append(`Done. Saved ${r.saved}, already there ${r.already}${r.noUrl ? `, no file URL ${r.noUrl}` : ''}${r.failed ? `, failed ${r.failed}` : ''}.\n`);
-        for (const f of r.folders) log.append(h('a', { href: '#', onclick: (e) => { e.preventDefault(); e6.shell.openPath(f).catch((er) => toast(er.message, 'err')); } }, f), '\n');
+        for (const f of r.folders) log.append(h('a', { href: '#', onclick: (/** @type {Event} */ e) => { e.preventDefault(); e6.shell.openPath(f).catch((er) => toast(errText(er), 'err')); } }, f), '\n');
         toast(`Saved ${r.saved} post${r.saved === 1 ? '' : 's'}${r.already ? ` (${r.already} already there)` : ''}${r.failed ? `, ${r.failed} failed` : ''}.`, r.failed ? 'err' : 'ok');
         S.selected.clear();
         refreshLibraryCount();
       } catch (e) {
-        log.append('Error: ' + e.message + '\n');
-        toast('Save failed: ' + e.message, 'err', 8000);
+        log.append('Error: ' + errText(e) + '\n');
+        toast('Save failed: ' + errText(e), 'err', 8000);
       } finally {
         off(); $('#stJob').textContent = ''; closeBtn.textContent = 'Close'; repaint();
       }
@@ -198,22 +213,23 @@ const Dialogs = (() => {
     const preview = h('div', { style: { textAlign: 'center', marginTop: '8px' } });
 
     async function pick() {
-      try { const f = await e6.reverse.pick(); if (f) run(f); } catch (e) { status.textContent = 'Error: ' + e.message; }
+      try { const f = await e6.reverse.pick(); if (f) run(f); } catch (e) { status.textContent = 'Error: ' + errText(e); }
     }
     drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
     drop.addEventListener('dragleave', () => drop.classList.remove('over'));
     drop.addEventListener('drop', async (e) => {
       e.preventDefault(); drop.classList.remove('over');
-      const f = e.dataTransfer.files[0];
+      const f = e.dataTransfer?.files[0];
       if (!f) return;
-      try { run(await e6.reverse.fromDrop(f)); } catch (err) { status.textContent = 'Error: ' + err.message; }
+      try { run(await e6.reverse.fromDrop(f)); } catch (err) { status.textContent = 'Error: ' + errText(err); }
     });
     onEnter(url, async () => {
       if (!url.value.trim()) return;
       status.textContent = 'Asking e621\'s IQDB…'; results.replaceChildren();
-      try { showHits(await e6.reverse.iqdb({ url: url.value.trim() })); } catch (e) { status.textContent = 'IQDB error: ' + e.message; }
+      try { showHits(await e6.reverse.iqdb({ url: url.value.trim() })); } catch (e) { status.textContent = 'IQDB error: ' + errText(e); }
     });
 
+    /** @param {IqdbHit[]} hits */
     function showHits(hits) {
       if (!hits.length) { status.textContent = 'No matches on e621.'; return; }
       status.textContent = `${hits.length} possible match${hits.length > 1 ? 'es' : ''}. Click one to open it.`;
@@ -222,6 +238,7 @@ const Dialogs = (() => {
         h('img', { src: thumbOf(x.post) || '' }), h('div', {}, h('span', {}, `#${x.post.id}`), h('b', {}, `${Math.round(x.score)}%`)))));
     }
 
+    /** @param {PickedFile} file */
     async function run({ token, name }) {
       results.replaceChildren(); preview.replaceChildren();
       const isVid = /\.(webm|mp4|mov|mkv)$/i.test(name);
@@ -229,17 +246,18 @@ const Dialogs = (() => {
       try {
         const r = await e6.reverse.md5(token);
         if (r.post) { status.textContent = `Exact match: post #${r.post.id}${r.local ? ' (already in your library)' : ''}.`; showExact(r.post); return; }
-      } catch (e) { status.textContent = 'MD5 lookup failed: ' + e.message; }
+      } catch (e) { status.textContent = 'MD5 lookup failed: ' + errText(e); }
       status.textContent = isVid ? 'No exact copy. Grabbing a frame for IQDB…' : 'No exact copy. Asking e621\'s IQDB for similar images…';
       try {
         const jpg = await toJpeg(`e6media://pick/${token}`, isVid);
-        const objUrl = URL.createObjectURL(new Blob([jpg], { type: 'image/jpeg' }));
+        const objUrl = URL.createObjectURL(new Blob([/** @type {BlobPart} */ (jpg)], { type: 'image/jpeg' }));
         // Revoked once shown: the picture stays on screen, the blob doesn't stay in memory.
         preview.append(h('img', { src: objUrl, onload: () => URL.revokeObjectURL(objUrl), onerror: () => URL.revokeObjectURL(objUrl), style: { maxHeight: '120px', borderRadius: '6px' } }));
         showHits(await e6.reverse.iqdb({ bytes: jpg }));
-      } catch (e) { status.textContent = 'IQDB lookup failed: ' + e.message; }
+      } catch (e) { status.textContent = 'IQDB lookup failed: ' + errText(e); }
     }
 
+    /** @param {Post} p */
     function showExact(p) {
       results.replaceChildren(h('div', { class: 'result', onclick: () => { close(); openFound(p, [p]); } },
         h('img', { src: thumbOf(p) || '' }), h('div', {}, h('span', {}, `#${p.id}`), h('b', {}, 'exact'))));
@@ -250,6 +268,7 @@ const Dialogs = (() => {
       drop, h('div', { class: 'row' }, url), status, preview, results], [cancelBtn('Close')], { wide: true });
   }
 
+  /** @param {Post} post @param {Post[]} list */
   function openFound(post, list) {
     // Show the found post in context: the grid starts at it, and the viewer opens on it.
     setSource({ type: 'post', id: post.id });
@@ -257,8 +276,18 @@ const Dialogs = (() => {
   }
 
   // Decode any picture or a video frame in the page, re-encode as JPEG (max 1024 px) for IQDB.
+  /**
+   * @param {string} url
+   * @param {boolean} isVid
+   * @returns {Promise<Uint8Array>}
+   */
   async function toJpeg(url, isVid) {
-    let src, w, hgt;
+    /** @type {CanvasImageSource} */
+    let src;
+    /** @type {number} */
+    let w;
+    /** @type {number} */
+    let hgt;
     if (isVid) {
       const v = document.createElement('video');
       v.muted = true; v.crossOrigin = 'anonymous'; v.src = url;
@@ -279,13 +308,17 @@ const Dialogs = (() => {
     const k = Math.min(1, 1024 / Math.max(w, hgt));
     const c = document.createElement('canvas');
     c.width = Math.round(w * k); c.height = Math.round(hgt * k);
-    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    const ctx = c.getContext('2d');
+    if (!ctx) throw new Error('this picture could not be converted');
+    ctx.drawImage(src, 0, 0, c.width, c.height);
+    /** @type {Blob | null} */
     const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.9));
     if (!blob) throw new Error('this picture could not be converted');
     return new Uint8Array(await blob.arrayBuffer());
   }
 
   // ---------- browse mode ----------
+  /** @param {Post | null} fromPost */
   async function browse(fromPost) {
     const cfg = S.settings.browse;
     const every = h('input', { type: 'number', min: 1, max: 500, value: cfg.every, style: { width: '90px' } });
@@ -294,29 +327,35 @@ const Dialogs = (() => {
     drift.oninput = () => { driftV.textContent = drift.value + '%'; };
     const order = h('select', {}, ...[['random', 'Random'], ['new', 'Newest'], ['score', 'Top score']].map(([v, l]) => h('option', { value: v, selected: v === cfg.order }, l)));
     const maxTags = h('input', { type: 'number', min: 2, max: 30, value: cfg.maxTags, style: { width: '90px' } });
+    /** @type {Kid[]} */
     const body = [];
-    let pickBox = null, textInp = null;
+    /** @type {HTMLDivElement | null} */
+    let pickBox = null;
+    /** @type {HTMLInputElement | null} */
+    let textInp = null;
     if (fromPost) {
-      pickBox = h('div', { class: 'tagpick' }, 'Loading tags…');
+      const box = h('div', { class: 'tagpick' }, 'Loading tags…');
+      pickBox = box;
       body.push(h('div', { class: 'note' }, `Starter tags from post #${fromPost.id}. Ticked tags are the starting pool.`), pickBox);
-      e6.tags.info(fromPost.tags, 0).catch(() => ({})).then((info) => {
+      e6.tags.info(fromPost.tags, 0).catch(() => /** @type {Record<string, TagInfo>} */ ({})).then((info) => {
         for (const [n, i] of Object.entries(info)) S.cats.set(n, i.category);
-        const order = ['species', 'character', 'copyright', 'artist', 'general'];
-        const cat = (t) => catOf(t, fromPost) || 'general';
-        const count = (t) => info[t]?.count ?? 0;
-        const tags = fromPost.tags.filter((t) => order.includes(cat(t)))
-          .sort((a, b) => order.indexOf(cat(a)) - order.indexOf(cat(b)) || count(a) - count(b));
+        const catOrder = ['species', 'character', 'copyright', 'artist', 'general'];
+        const cat = (/** @type {string} */ t) => catOf(t, fromPost) || 'general';
+        const count = (/** @type {string} */ t) => info[t]?.count ?? 0;
+        const tags = fromPost.tags.filter((t) => catOrder.includes(cat(t)))
+          .sort((a, b) => catOrder.indexOf(cat(a)) - catOrder.indexOf(cat(b)) || count(a) - count(b));
         // Pre-tick the specific tags: characters, the narrower species, a couple of mid-size general tags.
         const pre = new Set(tags.filter((t) => cat(t) === 'character').slice(0, 2));
         for (const t of tags.filter((t) => cat(t) === 'species' && count(t) < 400000).slice(0, 2)) pre.add(t);
         for (const t of tags.filter((t) => cat(t) === 'general' && count(t) > 500 && count(t) < 150000).slice(0, 2)) pre.add(t);
         if (!pre.size) for (const t of tags.slice(0, 2)) pre.add(t);
-        pickBox.replaceChildren(...tags.map((t) => h('label', { class: `cat-${cat(t)}`, title: `${fmtNum(count(t))} posts` }, h('input', { type: 'checkbox', value: t, checked: pre.has(t) }), ' ', prettyTag(t))));
+        box.replaceChildren(...tags.map((t) => h('label', { class: `cat-${cat(t)}`, title: `${fmtNum(count(t))} posts` }, h('input', { type: 'checkbox', value: t, checked: pre.has(t) }), ' ', prettyTag(t))));
       });
     } else {
-      textInp = h('input', { placeholder: 'otter river swimming', spellcheck: 'false' });
-      textInp.value = [...S.tagStates].filter(([, v]) => v === 'on').map(([k]) => k).join(' ');
-      body.push(row('Starter tags', textInp));
+      const inp = h('input', { placeholder: 'otter river swimming', spellcheck: 'false' });
+      inp.value = [...S.tagStates].filter(([, v]) => v === 'on').map(([k]) => k).join(' ');
+      textInp = inp;
+      body.push(row('Starter tags', inp));
     }
     body.push(
       row('Add a tag every', every, h('span', {}, 'posts')),
@@ -327,10 +366,11 @@ const Dialogs = (() => {
       h('div', { class: 'note' }, 'Sidebar exclusions, ratings and your blacklist still apply.'),
     );
     const go = () => {
-      const starters = fromPost ? $$('input:checked', pickBox).map((c) => c.value) : textInp.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const starters = pickBox ? $$('input:checked', pickBox).map((c) => /** @type {HTMLInputElement} */ (c).value) : (textInp?.value || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
       if (!starters.length) { toast('Pick at least one starter tag.', 'err'); return; }
-      const c = { every: Math.max(1, Number(every.value) || 20), drift: Number(drift.value), order: order.value, maxTags: Math.max(2, Number(maxTags.value) || 8) };
-      e6.settings.set({ browse: c }).then(applySettings).catch(() => { });
+      /** @type {BrowseConfig} */
+      const c = { every: Math.max(1, Number(every.value) || 20), drift: Number(drift.value), order: /** @type {BrowseConfig['order']} */ (order.value), maxTags: Math.max(2, Number(maxTags.value) || 8) };
+      e6.settings.set({ browse: c }).then(applySettings).catch(() => { /* used for this run even if not saved */ });
       close();
       closeViewer();
       Browse.start(starters, c);
@@ -345,7 +385,8 @@ const Dialogs = (() => {
     const log = h('div', { class: 'log hidden' });
     const goBtn = h('button', { class: 'danger', disabled: true }, 'Compact selected');
     const closeBtn = cancelBtn();
-    const tools = await e6.compact.tools().catch(() => ({ sevenZip: null, defaultFormat: 'zip' }));
+    /** @type {CompactTools} */
+    const tools = await e6.compact.tools().catch(() => ({ sevenZip: null, defaultFormat: /** @type {ArchiveFormat} */ ('zip'), jxl: null }));
     const fmt = h('select', {},
       h('option', { value: '7z', disabled: !tools.sevenZip, selected: tools.defaultFormat === '7z' }, '7z: 7-Zip, maximum compression (smallest)'),
       h('option', { value: 'zip', selected: tools.defaultFormat === 'zip' }, 'zip: fast, opens anywhere'));
@@ -356,10 +397,12 @@ const Dialogs = (() => {
       h('label', { class: 'row' }, jxlBox, tools.jxl ? ' Store JPEGs as lossless JPEG XL (about 15% smaller; each is rebuilt and checked byte for byte first)' : ' JPEG XL tools (cjxl/djxl) not found, so JPEGs are stored as they are'),
       h('div', { class: 'note' }, tools.sevenZip ? `Using ${tools.sevenZip}. On your saves 7-Zip trims about 3% off JPEGs and 2% off PNGs; video doesn't shrink.` : '7-Zip was not found, so archives are zip. Install 7-Zip or set its path in Settings for smaller archives.'),
       list, log], [closeBtn, goBtn], { wide: true });
-    let plan = [];
-    try { plan = await e6.compact.plan(); } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Error: ' + e.message)); return; }
+    /** @type {CompactPlanItem[]} */
+    let plan;
+    try { plan = await e6.compact.plan(); } catch (e) { list.replaceChildren(h('div', { class: 'it' }, 'Error: ' + errText(e))); return; }
     const withFiles = plan.filter((t) => t.files > 0);
     if (!withFiles.length) { list.replaceChildren(h('div', { class: 'it' }, 'No loose media to compact.')); return; }
+    /** @type {HTMLInputElement[]} */
     const boxes = [];
     list.replaceChildren(...withFiles.map((t) => {
       const cb = h('input', { type: 'checkbox', checked: true, value: t.folder });
@@ -376,14 +419,14 @@ const Dialogs = (() => {
       log.classList.remove('hidden');
       const off = e6.compact.onProgress((evt) => { log.append(`${evt.folder}: ${evt.message}\n`); log.scrollTop = log.scrollHeight; $('#stJob').textContent = `Compacting ${evt.folder}…`; });
       try {
-        const res = await e6.compact.run(folders, { format: fmt.value, useJxl: jxlBox.checked });
+        const res = await e6.compact.run(folders, { format: /** @type {ArchiveFormat} */ (fmt.value), useJxl: jxlBox.checked });
         const ok = res.filter((r) => !r.error).reduce((a, r) => a + (r.packed || 0), 0);
         const savedBytes = res.reduce((a, r) => a + (r.saved || 0), 0);
         const bad = res.filter((r) => r.error);
         log.append(`\nDone: ${ok} files packed, ${fmtBytes(Math.max(0, savedBytes))} saved${bad.length ? `, ${bad.length} folder(s) failed` : ''}.\n`);
         toast(`Compacted ${ok} files.`, bad.length ? 'err' : 'ok');
         refreshLibraryCount();
-      } catch (e) { log.append('Error: ' + e.message + '\n'); }
+      } catch (e) { log.append('Error: ' + errText(e) + '\n'); }
       finally { off(); delete $('#dlg').dataset.busy; closeBtn.disabled = false; closeBtn.textContent = 'Close'; $('#stJob').textContent = ''; }
     };
   }
@@ -395,14 +438,16 @@ const Dialogs = (() => {
     // The saved key never comes to the window; a blank field keeps it.
     const key = h('input', { type: 'password', value: '', placeholder: s.hasApiKey ? 'saved; type a new key to replace it' : '', autocomplete: 'off' });
     const removeKey = h('input', { type: 'checkbox' });
+    /** @type {Record<string, HTMLInputElement>} */
     const roots = {};
     const rootRows = Object.entries(s.saveRoots).map(([c, p]) => {
       const inp = h('input', { value: p, spellcheck: 'false' });
       roots[c] = inp;
-      return row(c, inp, h('button', { onclick: async () => { const f = await e6.shell.pickFolder(inp.value); if (f) inp.value = f; } }, 'Browse…'), h('button', { onclick: () => e6.shell.openPath(inp.value).catch((e) => toast(e.message, 'err')) }, 'Open'));
+      return row(c, inp, h('button', { onclick: async () => { const f = await e6.shell.pickFolder(inp.value); if (f) inp.value = f; } }, 'Browse…'), h('button', { onclick: () => e6.shell.openPath(inp.value).catch((e) => toast(errText(e), 'err')) }, 'Open'));
     });
     const bl = h('textarea', { placeholder: 'One rule per line, e621 syntax. Examples:\ngore\nscat\nrating:e young\n-rating:s some_tag', spellcheck: 'false' });
     bl.value = s.blacklist;
+    /** @param {number} v @param {number} min @param {number} max */
     const num = (v, min, max) => h('input', { type: 'number', value: v, min, max, style: { width: '110px', flex: '0 0 auto' } });
     const interval = num(s.requestIntervalMs, 500, 10000);
     const dl = num(s.downloadDelayMs, 0, 10000);
@@ -415,8 +460,9 @@ const Dialogs = (() => {
     const mute = h('input', { type: 'checkbox', checked: s.muteVideo });
     const rs = { s: h('input', { type: 'checkbox', checked: s.defaultRatings.s }), q: h('input', { type: 'checkbox', checked: s.defaultRatings.q }), e: h('input', { type: 'checkbox', checked: s.defaultRatings.e }) };
     const cacheInfo = h('span', { class: 'small' }, '…');
+    /** @type {Partial<AppInfo>} */
     const info = await e6.app.info().catch(() => ({}));
-    e6.cache.stats().then((c) => { cacheInfo.textContent = `${c.files} files, ${fmtBytes(c.bytes)}`; }).catch(() => { });
+    e6.cache.stats().then((c) => { cacheInfo.textContent = `${c.files} files, ${fmtBytes(c.bytes)}`; }).catch(() => { /* the size just stays blank */ });
 
     const saveBtn = h('button', { class: 'accent' }, 'Save settings');
     saveBtn.onclick = async () => {
@@ -427,7 +473,7 @@ const Dialogs = (() => {
         saveRoots: Object.fromEntries(Object.entries(roots).map(([c, i]) => [c, i.value.trim()])),
         blacklist: bl.value,
         requestIntervalMs: Number(interval.value), downloadDelayMs: Number(dl.value), mediaConcurrency: Number(conc.value),
-        cacheHours: Number(hours.value), cacheMaxMB: Number(maxMb.value), postsPerPage: Math.min(320, Math.max(20, Number(perPage.value) || 75)),
+        cacheHours: Number(hours.value), cacheMaxMB: Number(maxMb.value), postsPerPage: Number(perPage.value), // the main process clamps it
         autoplayVideo: autoplay.checked, muteVideo: mute.checked, sevenZipPath: sz.value.trim(),
         defaultRatings: { s: rs.s.checked, q: rs.q.checked, e: rs.e.checked },
       };
@@ -439,7 +485,7 @@ const Dialogs = (() => {
         if (before.username !== S.settings.username || before.hasApiKey !== S.settings.hasApiKey || patch.apiKey || before.postsPerPage !== S.settings.postsPerPage) reload();
         else { renderGrid(); renderSidebar(); updateCounts(); }
         refreshLibraryCount();
-      } catch (e) { toast('Could not save settings: ' + e.message, 'err'); }
+      } catch (e) { toast('Could not save settings: ' + errText(e), 'err'); }
     };
     show('Settings', [
       h('fieldset', {}, h('legend', {}, 'e621 account (optional)'),
@@ -471,7 +517,7 @@ const Dialogs = (() => {
     const go = async () => {
       if (!user.value.trim() || !key.value.trim()) { toast('Enter both your username and the key, or choose Skip.', 'err'); return; }
       try { applySettings(await e6.settings.set({ username: user.value.trim(), apiKey: key.value.trim() })); close(); toast('Signed in. Reloading…', 'ok'); reload(); }
-      catch (e) { toast('Could not save: ' + e.message, 'err'); }
+      catch (e) { toast('Could not save: ' + errText(e), 'err'); }
     };
     onEnter(key, go);
     show('Welcome to e6 desktop', [
@@ -487,5 +533,9 @@ const Dialogs = (() => {
   }
 
   const table = { artist, tag: tagSearch, pool, set, fav, post, reverse, browse: () => browse(null), library, compact, settings };
-  return { open: (k) => table[k] && table[k](), save, browse, close, welcome };
+  return {
+    /** @param {string | undefined} k */
+    open: (k) => { if (k && Object.hasOwn(table, k)) table[/** @type {keyof typeof table} */ (k)](); },
+    save, browse, close, welcome,
+  };
 })();

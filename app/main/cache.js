@@ -52,7 +52,7 @@ async function putApi(key, value) {
   const f = path.join(apiDir, hash(key) + '.json');
   const tmp = `${f}.${process.pid}.${crypto.randomBytes(3).toString('hex')}.part`;
   try { await fsp.writeFile(tmp, JSON.stringify(value)); await fsp.rename(tmp, f); }
-  catch { await fsp.unlink(tmp).catch(() => {}); /* cache is best effort */ }
+  catch { await fsp.unlink(tmp).catch(() => { /* never written */ }); /* cache is best effort */ }
 }
 
 // ---------- media ----------
@@ -120,7 +120,7 @@ async function writeMedia(key, write) {
  */
 async function walk(dir, out = []) {
   /** @type {import('fs').Dirent[]} */
-  let ents = [];
+  let ents;
   try { ents = await fsp.readdir(dir, { withFileTypes: true }); } catch { return out; }
   for (const e of ents) {
     const p = path.join(dir, e.name);

@@ -2,8 +2,37 @@
 /* global e6, Blacklist, Dialogs, Browse */
 
 // ---------- small helpers ----------
-const $ = (s, r = document) => r.querySelector(s);
-const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+/** The message of anything thrown. @param {unknown} e */
+const errText = (e) => (e instanceof Error ? e.message : String(e));
+/**
+ * The element matching a selector. Throws when there is none: every $() lookup is of an
+ * element the page always has, so a miss is a bug. Use querySelector for optional ones.
+ * @template {Element} [T=HTMLElement]
+ * @param {string} s
+ * @param {ParentNode} [r]
+ * @returns {T}
+ */
+function $(s, r = document) {
+  const el = r.querySelector(s);
+  if (!el) throw new Error(`Missing element: ${s}`);
+  return /** @type {T} */ (/** @type {unknown} */ (el));
+}
+/**
+ * @template {Element} [T=HTMLElement]
+ * @param {string} s
+ * @param {ParentNode} [r]
+ * @returns {T[]}
+ */
+const $$ = (s, r = document) => /** @type {T[]} */ ([...r.querySelectorAll(s)]);
+/**
+ * Builds an element. attrs: class, text, style (object), on<event> handlers, anything else
+ * as an attribute (true = present, false/null/undefined = left out).
+ * @template {keyof HTMLElementTagNameMap} K
+ * @param {K} tag
+ * @param {Record<string, any> | null} [attrs]
+ * @param {...(Kid | Kid[])} kids
+ * @returns {HTMLElementTagNameMap[K]}
+ */
 function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -14,26 +43,44 @@ function h(tag, attrs = {}, ...kids) {
     else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
     else el.setAttribute(k, v === true ? '' : v);
   }
-  for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) el.append(k.nodeType ? k : document.createTextNode(String(k)));
+  for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) el.append(k instanceof Node ? k : document.createTextNode(String(k)));
   return el;
 }
+/** @param {number} n */
 const fmtNum = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
+/** @param {number} b */
 const fmtBytes = (b) => b >= 1 << 30 ? (b / (1 << 30)).toFixed(2) + ' GB' : b >= 1 << 20 ? (b / (1 << 20)).toFixed(1) + ' MB' : (b / 1024).toFixed(0) + ' KB';
-const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
-const isVideo = (p) => ['webm', 'mp4'].includes(p.ext);
+/**
+ * @template {unknown[]} A
+ * @param {(...a: A) => void} fn
+ * @param {number} ms
+ * @returns {(...a: A) => void}
+ */
+const debounce = (fn, ms) => {
+  /** @type {number | undefined} */
+  let t = undefined;
+  return (...a) => { clearTimeout(t); t = window.setTimeout(() => fn(...a), ms); };
+};
+/** @param {Post} p */
+const isVideo = (p) => ['webm', 'mp4'].includes(p.ext || '');
+/** @param {string} t */
 const prettyTag = (t) => t.replace(/_/g, ' ');
 
+/** @param {string | null | undefined} url */
 function media(url) { return url ? url.replace(/^https:\/\/static1\.e621\.net\//, 'e6media://cdn/') : null; }
+/** @param {Post} p */
 function thumbOf(p) {
   if (p.local && !isVideo(p) && p.ext !== 'swf') return `e6media://post/${p.id}`;
   return media(p.previewUrl);
 }
+/** @param {Post} p @param {boolean} [original] */
 function fullOf(p, original) {
   if (p.local) return `e6media://post/${p.id}`;
   if (isVideo(p) || p.ext === 'gif' || original) return media(p.fileUrl);
   return media(p.sampleUrl || p.fileUrl);
 }
 
+/** @param {string} msg @param {string} [kind] @param {number} [ms] */
 function toast(msg, kind = '', ms = 4500) {
   const t = h('div', { class: `toast ${kind}` }, msg);
   $('#toasts').append(t);
@@ -42,8 +89,10 @@ function toast(msg, kind = '', ms = 4500) {
 
 // ---------- state ----------
 const CAT_ORDER = ['artist', 'copyright', 'character', 'species', 'general', 'meta', 'lore', 'contributor', 'invalid'];
+/** @type {AppState} */
 const S = {
-  settings: null,
+  // Filled in by init() before anything reads it.
+  settings: /** @type {UiSettings} */ (/** @type {unknown} */ (null)),
   source: { type: 'latest' },
   tagStates: new Map(),        // tag -> 'on' | 'ex'
   ratings: { s: true, q: true, e: true },
@@ -60,14 +109,17 @@ const S = {
 };
 
 // ---------- query ----------
+/** @returns {string[]} */
 function tagTokens() {
+  /** @type {string[]} */
   const out = [];
   for (const [t, st] of S.tagStates) out.push(st === 'on' ? t : '-' + t);
   const r = Object.entries(S.ratings).filter(([, v]) => v).map(([k]) => k);
   if (r.length === 1) out.push('rating:' + r[0]);
-  else if (r.length === 2) out.push('-rating:' + ['s', 'q', 'e'].find((x) => !S.ratings[x]));
+  else if (r.length === 2) out.push('-rating:' + /** @type {Rating[]} */ (['s', 'q', 'e']).find((x) => !S.ratings[x]));
   return out;
 }
+/** @returns {string[]} */
 function sourceTokens() {
   const s = S.source;
   if (s.type === 'set') return ['set:' + s.shortname];
@@ -78,13 +130,15 @@ function sourceTokens() {
 const isClientSource = () => ['pool', 'library'].includes(S.source.type);
 function queryString() { return [...sourceTokens(), ...(isClientSource() ? [] : tagTokens())].join(' '); }
 
+/** @param {Post} p */
 function passesClient(p) {
   if (!S.ratings[p.rating]) return false;
   if (!isClientSource()) return true;
-  const ts = p._tagSet || (p._tagSet = new Set(p.tags));
+  const ts = Blacklist.tagSetOf(p);
   for (const [t, st] of S.tagStates) { if (st === 'on' && !ts.has(t)) return false; if (st === 'ex' && ts.has(t)) return false; }
   return true;
 }
+/** @param {Post} p */
 const isHidden = (p) => Blacklist.matches(S.blRules, p);
 function visiblePosts() {
   return S.posts.filter((p) => passesClient(p) && (S.showHidden || !isHidden(p)));
@@ -107,6 +161,10 @@ function sourceLabel() {
 }
 
 // ---------- loading ----------
+/**
+ * @param {Source} src
+ * @param {{ keepTags?: boolean }} [opts]
+ */
 function setSource(src, { keepTags = false } = {}) {
   if (S.source.type === 'browse' && src.type !== 'browse') Browse.stop();
   S.source = src;
@@ -136,6 +194,7 @@ async function loadMore() {
   const gen = S.gen;
   $('#endNote').textContent = 'Loading…';
   try {
+    /** @type {Post[]} */
     let batch = [];
     const s = S.source;
     if (s.type === 'pool') {
@@ -166,10 +225,11 @@ async function loadMore() {
         const fresh = batch.filter((p) => !S.postIds.has(p.id));
         if (!fresh.length) { S.emptyPages++; if (S.emptyPages >= 3) { await Browse.stuck(); } }
         else S.emptyPages = 0;
-        if (Browse.wantsPaging() && batch.length < limit) Browse.exhausted();
+        if (Browse.wantsPaging() && batch.length < limit) await Browse.exhausted();
       } else if (batch.length < limit) S.done = true;
     }
     if (gen !== S.gen) return;
+    /** @type {Post[]} */
     const added = [];
     for (const p of batch) if (!S.postIds.has(p.id)) { S.postIds.add(p.id); S.posts.push(p); added.push(p); }
     await markSaved(added);
@@ -179,16 +239,17 @@ async function loadMore() {
     renderSidebar();
     updateCounts();
     resolveSidebarCats();
-    if (S.source.type === 'post' && S.view.idx < 0 && !S.source.opened) {
-      S.source.opened = true;
-      const i = visiblePosts().findIndex((p) => p.id === S.source.id);
-      if (i >= 0) openViewer(S.source.id);
+    const src = S.source;
+    if (src.type === 'post' && S.view.idx < 0 && !src.opened) {
+      src.opened = true;
+      const i = visiblePosts().findIndex((p) => p.id === src.id);
+      if (i >= 0) openViewer(src.id);
     }
   } catch (e) {
     if (gen === S.gen) {
-      toast(`Couldn't load posts: ${e.message}`, 'err', 8000);
+      toast(`Couldn't load posts: ${errText(e)}`, 'err', 8000);
       S.done = true;
-      $('#endNote').textContent = 'Load failed. ' + e.message;
+      $('#endNote').textContent = 'Load failed. ' + errText(e);
     }
     return;
   } finally {
@@ -207,20 +268,33 @@ function sentinelVisible() {
   return r.top < window.innerHeight + 600;
 }
 
+/** @param {Post[]} posts */
 async function markSaved(posts) {
   if (!posts.length) return;
   try {
     const ids = await e6.library.saved(posts.map((p) => p.id));
     for (const id of ids) S.saved.add(id);
-  } catch { }
+  } catch { /* the saved marks are a nicety; posts show without them */ }
 }
 
 // ---------- tag categories ----------
+/**
+ * A tag's category, from the lookups so far or the post's own grouping; null if unknown.
+ * @param {string} t
+ * @param {Post} [post]
+ * @returns {string | null}
+ */
 function catOf(t, post) {
-  if (S.cats.has(t)) return S.cats.get(t);
+  const known = S.cats.get(t);
+  if (known) return known;
   if (post && post.tagsByCat) for (const [c, list] of Object.entries(post.tagsByCat)) if (list.includes(t)) return c;
   return null;
 }
+/**
+ * Looks up categories of tags not known yet; true when any were looked up.
+ * @param {string[]} names
+ * @param {number} [prio]
+ */
 async function resolveCats(names, prio = 2) {
   const need = [...new Set(names)].filter((n) => !S.cats.has(n));
   if (!need.length) return false;
@@ -237,7 +311,7 @@ async function resolveSidebarCats() {
     const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 160).map(([t]) => t);
     const active = [...S.tagStates.keys()];
     // Old-format posts carry categories already.
-    for (const p of S.posts) if (p.tagsByCat) for (const [c, l] of Object.entries(p.tagsByCat)) for (const t of l) S.cats.set(t, c);
+    for (const p of S.posts) if (p.tagsByCat) for (const [c, l] of Object.entries(p.tagsByCat)) for (const t of l) S.cats.set(t, /** @type {TagCategory} */ (c));
     if (await resolveCats([...active, ...top], 2)) renderSidebar();
     if (S.groupBy && !['pool', 'rating'].includes(S.groupBy)) {
       const all = S.posts.flatMap((p) => p.tags).filter((t) => !S.cats.has(t));
@@ -251,6 +325,7 @@ async function resolveSidebarCats() {
 }
 
 // ---------- grid ----------
+/** @param {Post} p @returns {HTMLElement} */
 function cellFor(p) {
   let c = S.cells.get(p.id);
   if (c) return c;
@@ -268,16 +343,21 @@ function cellFor(p) {
   S.cells.set(p.id, c);
   return c;
 }
+/** @param {HTMLElement} c @param {Post} p */
 function paintCell(c, p) {
   c.classList.toggle('sel', S.selected.has(p.id));
   c.classList.toggle('bl', isHidden(p));
   const sv = c.querySelector('[data-saved]');
-  if (sv) sv.style.display = S.saved.has(p.id) || p.local ? '' : 'none';
+  if (!(sv instanceof HTMLElement)) return;
+  sv.style.display = S.saved.has(p.id) || p.local ? '' : 'none';
 }
 
+/** @param {Post} p @returns {string[]} */
 function groupKeys(p) {
   const g = S.groupBy;
-  if (g === 'rating') return [{ s: 'Safe', q: 'Questionable', e: 'Explicit' }[p.rating] || p.rating];
+  /** @type {Record<Rating, string>} */
+  const names = { s: 'Safe', q: 'Questionable', e: 'Explicit' };
+  if (g === 'rating') return [names[p.rating] || p.rating];
   if (g === 'pool') return p.pools.length ? [`pool:${p.pools[0]}`] : ['(not in a pool)'];
   const hits = p.tags.filter((t) => catOf(t, p) === g && !['conditional_dnp', 'sound_warning', 'unknown_artist', 'avoid_posting'].includes(t));
   if (!hits.length && p.tags.some((t) => catOf(t, p) === null)) return ['(looking up tags…)'];
@@ -293,12 +373,15 @@ function renderGrid() {
     for (const p of vis) { const c = cellFor(p); paintCell(c, p); cells.append(c); }
     frag.append(cells);
   } else {
+    /** @type {Map<string, Post[]>} */
     const groups = new Map();
-    for (const p of vis) for (const k of groupKeys(p)) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
-    let entries = [...groups.entries()];
-    entries.sort((a, b) => (a[0].startsWith('(') - b[0].startsWith('(')) || b[1].length - a[1].length);
-    const missingPools = entries.map(([k]) => k.startsWith('pool:') ? Number(k.slice(5)) : null).filter((id) => id && !S.poolNames.has(id));
-    if (missingPools.length) e6.pools.info(missingPools).then((m) => { for (const [id, info] of Object.entries(m)) S.poolNames.set(Number(id), info.name); renderGrid(); }).catch(() => { });
+    for (const p of vis) for (const k of groupKeys(p)) { let l = groups.get(k); if (!l) { l = []; groups.set(k, l); } l.push(p); }
+    const entries = [...groups.entries()];
+    entries.sort((a, b) => (Number(a[0].startsWith('(')) - Number(b[0].startsWith('('))) || b[1].length - a[1].length);
+    /** @type {number[]} */
+    const missingPools = [];
+    for (const [k] of entries) { const id = k.startsWith('pool:') ? Number(k.slice(5)) : 0; if (id && !S.poolNames.has(id)) missingPools.push(id); }
+    if (missingPools.length) e6.pools.info(missingPools).then((m) => { for (const [id, info] of Object.entries(m)) S.poolNames.set(Number(id), info.name); renderGrid(); }).catch(() => { /* pool names are optional labels */ });
     for (const [k, list] of entries) {
       let title = k, extra = null;
       if (k.startsWith('pool:')) {
@@ -312,7 +395,7 @@ function renderGrid() {
       frag.append(h('div', { class: 'group-h' }, title, h('span', { class: 'ct' }, `${list.length}`),
         h('button', { onclick: () => { for (const p of list) S.selected.add(p.id); repaint(); } }, 'Select'), extra));
       const cells = h('div', { class: 'cells' });
-      for (const p of list) { const c = cellFor(p).cloneNode(true); c.dataset.id = p.id; paintCell(c, p); cells.append(c); }
+      for (const p of list) { const c = /** @type {HTMLElement} */ (cellFor(p).cloneNode(true)); c.dataset.id = String(p.id); paintCell(c, p); cells.append(c); }
       frag.append(cells);
     }
   }
@@ -329,20 +412,22 @@ function updateCounts() {
   const vis = S.posts.filter(passesClient);
   const hidden = vis.filter(isHidden).length;
   $('#stCount').textContent = `${vis.length} posts${hidden ? ` · ${hidden} blacklisted` : ''}${S.selected.size ? ` · ${S.selected.size} selected` : ''}`;
-  $('#saveSel').disabled = !S.selected.size;
+  $('#saveSel').toggleAttribute('disabled', !S.selected.size);
   $('#saveSel').textContent = S.selected.size ? `Save selected (${S.selected.size})` : 'Save selected';
   document.body.classList.toggle('selecting', S.selected.size > 0);
 }
 
+/** @param {MouseEvent} e */
 function onGridClick(e) {
-  const c = e.target.closest('.cell');
+  const target = e.target instanceof Element ? e.target : null;
+  const c = /** @type {HTMLElement | null} */ (target?.closest('.cell') ?? null);
   if (!c) return;
   const id = Number(c.dataset.id);
   const order = visiblePosts().map((p) => p.id);
   if (e.shiftKey && S.anchor !== null) {
     const a = order.indexOf(S.anchor), b = order.indexOf(id);
     if (a >= 0 && b >= 0) for (let i = Math.min(a, b); i <= Math.max(a, b); i++) S.selected.add(order[i]);
-  } else if (e.ctrlKey || e.metaKey || e.target.closest('.chk')) {
+  } else if (e.ctrlKey || e.metaKey || target?.closest('.chk')) {
     if (S.selected.has(id)) S.selected.delete(id); else S.selected.add(id);
     S.anchor = id;
   } else {
@@ -353,7 +438,9 @@ function onGridClick(e) {
 }
 
 // ---------- sidebar ----------
+/** @returns {Map<string, number>} tag -> how many visible loaded posts have it */
 function tagCounts() {
+  /** @type {Map<string, number>} */
   const counts = new Map();
   for (const p of S.posts) {
     if (!passesClient(p) || isHidden(p)) continue;
@@ -362,8 +449,10 @@ function tagCounts() {
   return counts;
 }
 
+/** @param {string} t @param {TagState} [to] */
 function cycleTag(t, to) {
   const cur = S.tagStates.get(t);
+  /** @type {TagState | null} */
   const next = to !== undefined ? (cur === to ? null : to) : (!cur ? 'on' : cur === 'on' ? 'ex' : null);
   if (next) S.tagStates.set(t, next); else S.tagStates.delete(t);
   if (S.source.type === 'latest' || S.source.type === 'post') S.source = { type: 'latest' };
@@ -373,18 +462,19 @@ function cycleTag(t, to) {
   if (isClientSource()) { renderGrid(); updateCounts(); } else reloadSoon();
 }
 
+/** @param {string} t @param {number | null} count @param {string} [extraCls] */
 function tagRow(t, count, extraCls = '') {
   const st = S.tagStates.get(t);
   const cat = catOf(t) || 'general';
   return h('div', {
     class: `tag cat-${cat} ${st || ''} ${extraCls}`, title: `${t}\nclick: cycle on / exclude / off`,
     onclick: () => cycleTag(t),
-    oncontextmenu: (e) => { e.preventDefault(); cycleTag(t, 'ex'); },
+    oncontextmenu: (/** @type {MouseEvent} */ e) => { e.preventDefault(); cycleTag(t, 'ex'); },
   }, h('span', { class: 'mk' }, st === 'on' ? '+' : st === 'ex' ? '−' : ''), h('span', { class: 'nm' }, prettyTag(t)), count !== null ? h('span', { class: 'ct' }, fmtNum(count)) : null);
 }
 
 function renderSidebar() {
-  for (const cb of $$('#ratings input')) cb.checked = !!S.ratings[cb.dataset.r];
+  for (const cb of $$('#ratings input').map((x) => /** @type {HTMLInputElement} */ (x))) cb.checked = !!S.ratings[/** @type {Rating} */ (cb.dataset.r)];
   const act = $('#activeSection');
   act.replaceChildren();
   if (S.tagStates.size) {
@@ -392,12 +482,13 @@ function renderSidebar() {
     for (const t of S.tagStates.keys()) act.append(tagRow(t, null));
   }
   const counts = tagCounts();
-  const filter = $('#tagFilter').value.trim().toLowerCase().replace(/\s+/g, '_');
+  const filter = /** @type {HTMLInputElement} */ ($('#tagFilter')).value.trim().toLowerCase().replace(/\s+/g, '_');
   let list = [...counts.entries()].filter(([t]) => !S.tagStates.has(t) && (!filter || t.includes(filter)));
   list.sort((a, b) => b[1] - a[1]);
   list = list.slice(0, filter ? 300 : 160);
+  /** @type {Map<string, Array<[string, number]>>} */
   const byCat = new Map();
-  for (const [t, n] of list) { const c = catOf(t) || 'general'; if (!byCat.has(c)) byCat.set(c, []); byCat.get(c).push([t, n]); }
+  for (const [t, n] of list) { const c = catOf(t) || 'general'; let l = byCat.get(c); if (!l) { l = []; byCat.set(c, l); } l.push([t, n]); }
   const box = $('#tagList');
   box.replaceChildren();
   if (!list.length) { box.append(h('div', { class: 'small' }, S.posts.length ? 'No tags match.' : '')); return; }
@@ -412,11 +503,16 @@ function renderSidebar() {
 
 // ---------- tag input with autocomplete ----------
 function setupTagInput() {
-  const input = $('#tagInput'), ac = $('#ac');
-  let items = [], hl = -1;
+  /** @type {HTMLInputElement} */
+  const input = $('#tagInput');
+  const ac = $('#ac');
+  /** @type {AutocompleteItem[]} */
+  let items = [];
+  let hl = -1;
   const close = () => { ac.classList.remove('open'); hl = -1; };
-  const add = (raw) => {
-    raw = raw.trim().toLowerCase();
+  /** @param {string} text */
+  const add = (text) => {
+    const raw = text.trim().toLowerCase();
     if (!raw) return;
     for (let tok of raw.split(/\s+/)) {
       const ex = tok.startsWith('-');
@@ -430,7 +526,7 @@ function setupTagInput() {
     if (isClientSource()) { renderGrid(); updateCounts(); } else reload();
   };
   const show = () => {
-    ac.replaceChildren(...items.map((it, i) => h('div', { class: i === hl ? 'hl' : '', onmousedown: (e) => { e.preventDefault(); add((input.value.startsWith('-') ? '-' : '') + it.name); } },
+    ac.replaceChildren(...items.map((it, i) => h('div', { class: i === hl ? 'hl' : '', onmousedown: (/** @type {MouseEvent} */ e) => { e.preventDefault(); add((input.value.startsWith('-') ? '-' : '') + it.name); } },
       h('span', { class: `cat-${it.category}`, style: { color: `var(--c-${it.category})` } }, prettyTag(it.name), it.alias ? h('small', {}, ` ← ${it.alias}`) : null), h('small', {}, fmtNum(it.count)))));
     ac.classList.toggle('open', items.length > 0);
   };
@@ -451,6 +547,7 @@ function setupTagInput() {
 }
 
 // ---------- viewer ----------
+/** @param {number} id @param {Post[]} [list] */
 function openViewer(id, list) {
   const posts = list || visiblePosts();
   const idx = posts.findIndex((p) => p.id === id);
@@ -461,10 +558,11 @@ function openViewer(id, list) {
 }
 function closeViewer() {
   $('#viewer').classList.add('hidden');
-  const v = $('#vStage video'); if (v) v.pause();
+  const v = document.querySelector('#vStage video'); if (v instanceof HTMLVideoElement) v.pause();
   $('#vStage').replaceChildren();
   S.view.idx = -1;
 }
+/** @param {number} d */
 function stepViewer(d) {
   const v = S.view;
   if (!v.external) v.list = visiblePosts();
@@ -475,6 +573,7 @@ function stepViewer(d) {
   renderViewer();
   if (!v.external && v.list.length - i < 8) loadMore();
 }
+/** @returns {Post | undefined} */
 function currentPost() { return S.view.list[S.view.idx]; }
 
 async function renderViewer() {
@@ -497,9 +596,10 @@ async function renderViewer() {
   $('#vSel').textContent = S.selected.has(p.id) ? 'Selected ✓' : 'Select';
   $('#vSel').classList.toggle('on', S.selected.has(p.id));
   $('#vSave').textContent = S.saved.has(p.id) || p.local ? 'Saved ✓' : 'Save';
+  /** @type {Array<[string, string]>} */
   const kv = [
     ['Post', `#${p.id}${p.pending ? ' (pending)' : ''}`],
-    ['Rating', { s: 'Safe', q: 'Questionable', e: 'Explicit' }[p.rating] || p.rating],
+    ['Rating', /** @type {Record<Rating, string>} */ ({ s: 'Safe', q: 'Questionable', e: 'Explicit' })[p.rating] || p.rating],
     ['Score', `${p.score}  ·  ${p.favs} favs`],
     ['File', `${(p.ext || '').toUpperCase()} ${p.width || '?'}×${p.height || '?'}${p.size ? ' · ' + fmtBytes(p.size) : ''}${p.duration ? ' · ' + Math.round(p.duration) + 's' : ''}`],
     ['Posted', p.created ? new Date(p.created).toLocaleString() : '?'],
@@ -507,22 +607,25 @@ async function renderViewer() {
   if (p.savedIn) kv.push(['Saved in', p.savedIn + (p.compacted ? ' (zip)' : '')]);
   const info = h('div', {}, h('div', { class: 'kv' }, kv.flatMap(([k, v]) => [h('span', {}, k), h('span', {}, v)])));
   if (p.pools.length) {
-    info.append(h('div', { style: { marginTop: '6px' } }, 'Pools: ', ...p.pools.map((id) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); closeViewer(); setSource({ type: 'pool', id }); } }, `#${id} `))));
+    info.append(h('div', { style: { marginTop: '6px' } }, 'Pools: ', ...p.pools.map((id) => h('a', { href: '#', onclick: (/** @type {Event} */ e) => { e.preventDefault(); closeViewer(); setSource({ type: 'pool', id }); } }, `#${id} `))));
   }
   if (p.parentId || p.children.length) {
-    const rel = [p.parentId ? ['parent', p.parentId] : null, ...p.children.map((c) => ['child', c])].filter(Boolean);
-    info.append(h('div', {}, 'Related: ', ...rel.map(([k, id]) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); closeViewer(); setSource({ type: 'post', id }); } }, `${k} #${id} `))));
+    /** @type {Array<[string, number]>} */
+    const rel = [...(p.parentId ? [/** @type {[string, number]} */ (['parent', p.parentId])] : []), ...p.children.map((c) => /** @type {[string, number]} */ (['child', c]))];
+    info.append(h('div', {}, 'Related: ', ...rel.map(([k, id]) => h('a', { href: '#', onclick: (/** @type {Event} */ e) => { e.preventDefault(); closeViewer(); setSource({ type: 'post', id }); } }, `${k} #${id} `))));
   }
-  if (p.sources.length) info.append(h('div', { style: { marginTop: '4px' } }, 'Sources: ', ...p.sources.slice(0, 5).map((u) => h('a', { href: '#', title: u, onclick: (e) => { e.preventDefault(); e6.shell.open(u); } }, (() => { try { return new URL(u).hostname + ' '; } catch { return 'link '; } })()))));
+  if (p.sources.length) info.append(h('div', { style: { marginTop: '4px' } }, 'Sources: ', ...p.sources.slice(0, 5).map((u) => h('a', { href: '#', title: u, onclick: (/** @type {Event} */ e) => { e.preventDefault(); e6.shell.open(u); } }, (() => { try { return new URL(u).hostname + ' '; } catch { return 'link '; } })()))));
   if (p.description) info.append(h('div', { class: 'desc' }, p.description));
   $('#vInfo').replaceChildren(info);
   renderViewerTags(p);
-  try { if (await resolveCats(p.tags, 0) && currentPost() === p) renderViewerTags(p); } catch { }
+  try { if (await resolveCats(p.tags, 0) && currentPost() === p) renderViewerTags(p); } catch { /* the tags stay uncategorised */ }
 }
 
+/** @param {Post} p */
 function renderViewerTags(p) {
+  /** @type {Map<string, string[]>} */
   const by = new Map();
-  for (const t of p.tags) { const c = catOf(t, p) || 'general'; if (!by.has(c)) by.set(c, []); by.get(c).push(t); }
+  for (const t of p.tags) { const c = catOf(t, p) || 'general'; let l = by.get(c); if (!l) { l = []; by.set(c, l); } l.push(t); }
   const box = $('#vTags');
   box.replaceChildren();
   for (const c of CAT_ORDER) {
@@ -535,8 +638,8 @@ function renderViewerTags(p) {
         h('span', { class: 'mk' }, st === 'on' ? '+' : st === 'ex' ? '−' : ''),
         h('span', { class: 'nm', onclick: () => { closeViewer(); S.source = { type: 'latest' }; S.tagStates.clear(); S.tagStates.set(t, 'on'); reload(); } }, prettyTag(t)),
         h('span', { class: 'pm' },
-          h('button', { title: 'Add to search', onclick: (e) => { e.stopPropagation(); cycleTag(t, 'on'); renderViewerTags(p); } }, '+'),
-          h('button', { title: 'Exclude', onclick: (e) => { e.stopPropagation(); cycleTag(t, 'ex'); renderViewerTags(p); } }, '−'))));
+          h('button', { title: 'Add to search', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); cycleTag(t, 'on'); renderViewerTags(p); } }, '+'),
+          h('button', { title: 'Exclude', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); cycleTag(t, 'ex'); renderViewerTags(p); } }, '−'))));
     }
   }
 }
@@ -552,11 +655,11 @@ function setupViewer() {
   $('#vStage').addEventListener('click', (e) => { if (e.target === $('#vStage')) closeViewer(); });
   document.addEventListener('keydown', (e) => {
     if ($('#viewer').classList.contains('hidden') || !$('#modal').classList.contains('hidden')) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName || '')) return;
     if (e.key === 'Escape') closeViewer();
     else if (e.key === 'ArrowRight' || e.key === 'd') stepViewer(1);
     else if (e.key === 'ArrowLeft' || e.key === 'a') stepViewer(-1);
-    else if (e.key === ' ' && !$('#vStage video')) { e.preventDefault(); $('#vSel').click(); }
+    else if (e.key === ' ' && !document.querySelector('#vStage video')) { e.preventDefault(); $('#vSel').click(); }
     else if (e.key === 's') $('#vSave').click();
   });
 }
@@ -570,7 +673,7 @@ function setupStatus() {
   e6.library.onChanged(async () => { await refreshLibraryCount(); });
 }
 async function refreshLibraryCount() {
-  try { const r = await e6.library.scan(); $('#stLib').textContent = `Library: ${r.count} saved`; } catch { }
+  try { const r = await e6.library.scan(); $('#stLib').textContent = `Library: ${r.count} saved`; } catch { /* the count updates on the next scan */ }
   await markSaved(S.posts); repaint();
 }
 function setUserStatus() {
@@ -578,6 +681,7 @@ function setUserStatus() {
   $('#stUser').textContent = s.username && s.hasApiKey ? `Logged in as ${s.username}` : s.username ? `${s.username} (no API key)` : 'Anonymous';
 }
 
+/** @param {UiSettings} s */
 function applySettings(s) {
   S.settings = s;
   S.blRules = Blacklist.parse(s.blacklist);
@@ -595,19 +699,24 @@ async function init() {
   $('#grid').addEventListener('click', onGridClick);
   $('#brand').onclick = () => setSource({ type: 'latest' });
   $('#tagFilter').addEventListener('input', debounce(renderSidebar, 150));
-  for (const cb of $$('#ratings input')) cb.addEventListener('change', () => {
-    S.ratings[cb.dataset.r] = cb.checked;
-    if (!Object.values(S.ratings).some(Boolean)) { S.ratings[cb.dataset.r] = true; cb.checked = true; return; }
+  for (const cb of $$('#ratings input').map((x) => /** @type {HTMLInputElement} */ (x))) cb.addEventListener('change', () => {
+    const rt = /** @type {Rating} */ (cb.dataset.r);
+    S.ratings[rt] = cb.checked;
+    if (!Object.values(S.ratings).some(Boolean)) { S.ratings[rt] = true; cb.checked = true; return; }
     if (isClientSource()) { renderGrid(); renderSidebar(); updateCounts(); } else reloadSoon();
   });
   for (const b of $$('#groupBtns button')) b.addEventListener('click', () => {
-    S.groupBy = S.groupBy === b.dataset.g ? null : b.dataset.g;
+    S.groupBy = S.groupBy === b.dataset.g ? null : (b.dataset.g || null);
     for (const x of $$('#groupBtns button')) x.classList.toggle('on', x.dataset.g === S.groupBy);
     renderGrid();
     resolveSidebarCats();
   });
-  $('#showHidden').addEventListener('change', (e) => { S.showHidden = e.target.checked; renderGrid(); renderSidebar(); updateCounts(); });
-  $('#thumbSize').addEventListener('input', (e) => document.documentElement.style.setProperty('--thumb', e.target.value + 'px'));
+  /** @type {HTMLInputElement} */
+  const showHidden = $('#showHidden');
+  showHidden.addEventListener('change', () => { S.showHidden = showHidden.checked; renderGrid(); renderSidebar(); updateCounts(); });
+  /** @type {HTMLInputElement} */
+  const thumbSize = $('#thumbSize');
+  thumbSize.addEventListener('input', () => document.documentElement.style.setProperty('--thumb', thumbSize.value + 'px'));
   $('#selAll').onclick = () => { for (const p of visiblePosts()) S.selected.add(p.id); repaint(); };
   $('#selNone').onclick = () => { S.selected.clear(); repaint(); };
   $('#saveSel').onclick = () => Dialogs.save([...S.selected]);

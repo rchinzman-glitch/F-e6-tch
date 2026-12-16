@@ -165,7 +165,7 @@ async function request(path, { query = {}, prio = 1, ttlMs = 5 * 60e3, method = 
   })();
   if (cacheable) {
     inflight.set(cacheKey, p);
-    p.finally(() => inflight.delete(cacheKey)).catch(() => { });
+    p.finally(() => inflight.delete(cacheKey)).catch(() => { /* the caller gets the error from p */ });
   }
   return p;
 }
@@ -478,7 +478,7 @@ function iqdbSlot() {
     if (wait > 0) await sleep(wait);
     nextIqdb = Date.now() + 4000;
   });
-  iqdbChain = slot.catch(() => {});
+  iqdbChain = slot.catch(() => { /* a failed slot must not block the next one */ });
   return slot;
 }
 

@@ -140,7 +140,7 @@ async function writeJsonAtomic(file, value, pretty = true) {
     await fsp.writeFile(tmp, JSON.stringify(value, null, pretty ? 2 : 0), 'utf8');
     await fsp.rename(tmp, file);
   } catch (e) {
-    await fsp.unlink(tmp).catch(() => {});
+    await fsp.unlink(tmp).catch(() => { /* never written */ });
     throw e;
   }
 }
@@ -217,8 +217,8 @@ const locks = new Map();
  */
 function withLock(key, fn) {
   const prev = locks.get(key) || Promise.resolve();
-  const run = prev.catch(() => {}).then(fn);
-  const tail = run.catch(() => {});
+  const run = prev.catch(() => { /* the previous holder's error is its caller's */ }).then(fn);
+  const tail = run.catch(() => { /* reported to this caller through run */ });
   locks.set(key, tail);
   tail.then(() => {
     if (locks.get(key) === tail) locks.delete(key);

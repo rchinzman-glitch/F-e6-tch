@@ -104,7 +104,7 @@ function run(args, { cwd, collect = false, toFile, timeoutMs = 6 * 3600e3 } = {}
       p.stdout.pipe(sink);
     } else p.stdout.on('data', (d) => out.push(d));
     p.stderr.on('data', (d) => { if (err.length < 64) err.push(d); });
-    p.on('error', (e) => { clearTimeout(timer); children.delete(p); reject(e); });
+    p.on('error', (e) => { clearTimeout(timer); children.delete(p); sink?.destroy(); reject(e); });
     p.on('close', (code, signal) => {
       clearTimeout(timer);
       children.delete(p);

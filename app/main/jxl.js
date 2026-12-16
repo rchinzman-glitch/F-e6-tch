@@ -79,9 +79,11 @@ function run(exe, args) {
 const md5 = (buf) => crypto.createHash('md5').update(buf).digest('hex');
 
 /**
- * Converts a JPEG to JPEG XL next to it (<file>.jxl), rebuilds it from the .jxl and
- * checks the rebuilt bytes against expectMd5. Returns the .jxl path and size, or
- * null when this JPEG can't be stored losslessly (it then stays a plain JPEG).
+ * Converts a JPEG to JPEG XL next to it (<file>.jxl, the name it gets in the archive),
+ * rebuilds it from the .jxl and checks the rebuilt bytes against expectMd5. Returns the
+ * .jxl path and size (the caller removes it), or null when this JPEG can't be stored
+ * losslessly. A <file>.jxl already there can only be a leftover of a run that crashed
+ * (compact holds the folder lock, and nothing else writes that name), so it is replaced.
  * @param {string} jpgPath
  * @param {string} expectMd5
  * @returns {Promise<{ path: string, size: number } | null>}
@@ -90,8 +92,7 @@ async function encodeVerified(jpgPath, expectMd5) {
   const tools = find();
   if (!tools) throw new Error('JPEG XL tools (cjxl/djxl) were not found.');
   const out = jpgPath + '.jxl';
-  // Never overwrite (or later delete) a .jxl file that was already there.
-  if (fs.existsSync(out)) return null;
+  await fsp.rm(out, { force: true });
   const back = path.join(os.tmpdir(), `e6jxl-${process.pid}-${crypto.randomBytes(6).toString('hex')}.jpg`);
   try {
     await run(tools.cjxl, [jpgPath, out, '--lossless_jpeg=1', '-e', '7', '--quiet']);

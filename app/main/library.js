@@ -19,39 +19,63 @@ const {
 
 // _archive.json comes from disk and may have been edited: archive and entry names must be
 // bare file names (no folders, no "..", no 7-Zip wildcards) to be used at all.
+// eslint-disable-next-line no-control-regex -- control characters are exactly what it refuses
 const BARE_NAME_RE = /^[^\\/:*?"<>|\x00-\x1f]+$/;
 /** @param {unknown} n */
 const isBareName = (n) => typeof n === 'string' && BARE_NAME_RE.test(n) && n !== '.' && n !== '..' && path.basename(n) === n;
 
-// id -> { id, md5, category, folder, file?, zip?, entry?, post? }
+/** @type {Map<number, LibraryRecord>} */
 let byId = new Map();
+/** @type {Map<string, LibraryRecord>} */
 let byMd5 = new Map();
+/** @typedef {{ count: number }} ScanResult */
+/** @type {Promise<ScanResult> | null} */
 let scanning = null;
+/** @type {Promise<ScanResult> | null} */
 let rescan = null;
 
+/** @returns {Promise<LibraryTarget[]>} */
 async function listTargets() {
   const roots = settings.get().saveRoots;
+  /** @type {LibraryTarget[]} */
   const out = [];
   for (const [category, root] of Object.entries(roots)) {
-    let ents = [];
+    /** @type {import('fs').Dirent[]} */
+    let ents;
     try { ents = await fsp.readdir(root, { withFileTypes: true }); } catch { continue; }
     for (const e of ents) if (e.isDirectory()) out.push({ category, name: e.name, folder: path.join(root, e.name) });
   }
   return out;
 }
 
+/**
+ * Indexes one folder's loose files and archive entries into idMap / md5Map.
+ * @param {LibraryTarget} t
+ * @param {Map<number, LibraryRecord>} idMap
+ * @param {Map<string, LibraryRecord>} md5Map
+ * @param {boolean} withPosts  also attach each normalized post
+ * @returns {Promise<Map<number, RawPost>>}
+ */
 async function scanFolder(t, idMap, md5Map, withPosts) {
   const posts = await readJson(path.join(t.folder, '_posts.json'), []);
-  const postById = new Map((Array.isArray(posts) ? posts : [posts]).filter((p) => p && p.id).map((p) => [p.id, p]));
+  /** @type {Map<number, RawPost>} */
+  const postById = new Map();
+  for (const p of Array.isArray(posts) ? posts : [posts]) if (p && p.id) postById.set(p.id, p);
+  /**
+   * @param {number} id
+   * @param {{ file?: string, zip?: string, entry?: string, md5?: string, ext?: string }} rec
+   */
   const add = (id, rec) => {
     const raw = postById.get(id);
     const n = raw ? api.normalizePost(raw, { remember: false }) : null;
     const md5 = rec.md5 || n?.md5 || null;
-    const full = { id, md5, category: t.category, target: t.name, folder: t.folder, ...rec };
+    /** @type {LibraryRecord} */
+    const full = { id, category: t.category, target: t.name, folder: t.folder, ...rec, md5 };
     if (withPosts && n) full.post = n;
-    if (!idMap.has(id) || (rec.file && !idMap.get(id).file)) idMap.set(id, full);
+    if (!idMap.has(id) || (rec.file && !idMap.get(id)?.file)) idMap.set(id, full);
     if (md5) md5Map.set(md5, full);
   };
+  /** @type {string[]} */
   let names = [];
   try { names = await fsp.readdir(t.folder); } catch { /* folder removed meanwhile */ }
   for (const f of names) {
@@ -79,6 +103,7 @@ async function scanFolder(t, idMap, md5Map, withPosts) {
 /**
  * Re-indexes the library. A scan asked for while one runs gets a fresh scan after it
  * (one, however many ask), so callers never get results from before their change.
+ * @returns {Promise<ScanResult>}
  */
 function scan() {
   if (scanning) {
@@ -86,7 +111,9 @@ function scan() {
     return rescan;
   }
   scanning = (async () => {
+    /** @type {Map<number, LibraryRecord>} */
     const idMap = new Map();
+    /** @type {Map<string, LibraryRecord>} */
     const md5Map = new Map();
     for (const t of await listTargets()) await scanFolder(t, idMap, md5Map, false);
     byId = idMap; byMd5 = md5Map;
@@ -95,16 +122,26 @@ function scan() {
   return scanning;
 }
 
+/** @param {unknown} id */
 function lookupId(id) { return byId.get(Number(id)) || null; }
+/** @param {string} md5 */
 function lookupMd5(md5) { return byMd5.get(md5) || null; }
-function savedIds(ids) { return ids.filter((id) => byId.has(Number(id))); }
+/** @param {unknown} ids @returns {number[]} */
+function savedIds(ids) { return (Array.isArray(ids) ? ids : []).map(Number).filter((id) => byId.has(id)); }
 
-// Posts in the library, for offline browsing. Filter by a simple tag list (all must match).
+/**
+ * Posts in the library, for offline browsing. Filter by a simple tag list (all must match).
+ * @param {LibraryFilter} [filter]
+ * @returns {Promise<Post[]>}
+ */
 async function libraryPosts({ tags = [], exclude = [], target = null } = {}) {
+  /** @type {Post[]} */
   const out = [];
+  /** @type {Set<number>} */
   const seen = new Set();
   for (const t of await listTargets()) {
     if (target && (t.category !== target.category || t.name !== target.name)) continue;
+    /** @type {Map<number, LibraryRecord>} */
     const idMap = new Map();
     await scanFolder(t, idMap, new Map(), true);
     for (const rec of idMap.values()) {
@@ -123,22 +160,33 @@ async function libraryPosts({ tags = [], exclude = [], target = null } = {}) {
 
 const ARTIST_SKIP = new Set(['conditional_dnp', 'sound_warning', 'unknown_artist', 'anonymous_artist', 'third-party_edit', 'avoid_posting', 'epilepsy_warning', 'unknown_artist_signature']);
 
+/**
+ * @param {Post} post
+ * @returns {Promise<string | null>}
+ */
 async function firstArtist(post) {
   if (post.tagsByCat?.artist?.length) return post.tagsByCat.artist.find((a) => !ARTIST_SKIP.has(a)) || null;
   const info = await api.tagInfo(post.tags, 1);
   return post.tags.find((t) => info[t]?.category === 'artist' && !ARTIST_SKIP.has(t)) || null;
 }
 
+/** @typedef {{ folder: string, label: string, posts: RawPost[] }} SaveGroup */
+
 /**
- * dest: { mode: 'folder', category, name, poolId? } or { mode: 'byArtist' }
- * progress(evt) gets { done, total, id, state, message }
+ * Saves posts into the library.
+ * @param {number[]} idList
+ * @param {SaveDest} dest
+ * @param {(evt: SaveProgress) => void} [progress]
+ * @returns {Promise<SaveSummary>}
  */
-async function savePosts(ids, dest, progress = () => { }) {
+async function savePosts(idList, dest, progress = () => { /* no listener */ }) {
   const s = settings.get();
-  ids = [...new Set(ids.map(Number))];
+  const ids = [...new Set((Array.isArray(idList) ? idList : []).map(Number))];
 
   // Raw post objects (as the API returned them), fetched again if not in memory.
+  /** @type {Map<number, RawPost>} */
   const raws = new Map();
+  /** @type {number[]} */
   const missing = [];
   for (const id of ids) { const r = api.getRawPost(id); if (r) raws.set(id, r); else missing.push(id); }
   if (missing.length) {
@@ -147,7 +195,9 @@ async function savePosts(ids, dest, progress = () => { }) {
   }
 
   // Work out each post's folder.
-  const groups = new Map(); // folder -> { folder, label, posts: [raw], pool }
+  /** @type {Map<string, SaveGroup>} folder -> its posts */
+  const groups = new Map();
+  /** @type {PoolInfo | null} */
   let pool = null;
   if (dest.mode === 'folder' && dest.poolId) {
     const found = await api.findPool(String(dest.poolId));
@@ -159,7 +209,8 @@ async function savePosts(ids, dest, progress = () => { }) {
     let category, name;
     if (dest.mode === 'byArtist') {
       category = 'Artist';
-      name = (await firstArtist(api.normalizePost(raw))) || '_unknown_artist';
+      const n = api.normalizePost(raw);
+      name = (n && await firstArtist(n)) || '_unknown_artist';
     } else {
       category = String(dest.category);
       name = String(dest.name || '');
@@ -168,13 +219,16 @@ async function savePosts(ids, dest, progress = () => { }) {
     const root = s.saveRoots[category];
     if (!root) throw new Error(`No save folder set for ${category}`);
     const folder = path.join(root, safeName(name));
-    if (!groups.has(folder)) groups.set(folder, { folder, label: `${category}/${safeName(name)}`, posts: [] });
-    groups.get(folder).posts.push(raw);
+    let g = groups.get(folder);
+    if (!g) { g = { folder, label: `${category}/${safeName(name)}`, posts: [] }; groups.set(folder, g); }
+    g.posts.push(raw);
   }
 
   const total = [...groups.values()].reduce((a, g) => a + g.posts.length, 0);
   let done = 0;
+  /** @type {SaveSummary} */
   const summary = { saved: 0, already: 0, noUrl: 0, failed: 0, folders: [] };
+  const poolOrder = pool ? pool.order : null;
 
   for (const g of groups.values()) {
     // Compact on the same folder waits for this group (and the other way round).
@@ -182,6 +236,7 @@ async function savePosts(ids, dest, progress = () => { }) {
   }
   return summary;
 
+  /** @param {SaveGroup} g */
   async function saveGroup(g) {
     await fsp.mkdir(g.folder, { recursive: true });
     summary.folders.push(g.folder);
@@ -190,27 +245,32 @@ async function savePosts(ids, dest, progress = () => { }) {
     const pfile = path.join(g.folder, '_posts.json');
     let existing = await readJson(pfile, []);
     if (!Array.isArray(existing)) existing = [existing];
-    const merged = new Map(existing.filter((p) => p && p.id).map((p) => [p.id, p]));
+    /** @type {Map<number, RawPost>} */
+    const merged = new Map();
+    for (const p of existing) if (p && p.id) merged.set(p.id, p);
     for (const r of g.posts) merged.set(r.id, r);
-    let list = [...merged.values()];
-    if (pool && pool.order.length) {
-      const rank = new Map(pool.order.map((id, i) => [id, i]));
+    const list = [...merged.values()];
+    if (poolOrder && poolOrder.length) {
+      const rank = new Map(poolOrder.map((id, i) => [id, i]));
       list.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9) || a.id - b.id);
     } else list.sort((a, b) => b.id - a.id);
     await writeJsonAtomic(pfile, list);
 
     // Pool folders number files in pool order, like Get-E6 -Pool.
-    const width = pool ? Math.max(3, String(pool.order.length || list.length).length) : 0;
-    const rank = pool ? new Map(pool.order.map((id, i) => [id, i])) : null;
+    const width = poolOrder ? Math.max(3, String(poolOrder.length || list.length).length) : 0;
+    const rank = poolOrder ? new Map(poolOrder.map((id, i) => [id, i])) : null;
 
     for (const raw of g.posts) {
+      const evtBase = { id: raw.id, done: ++done, total, folder: g.label };
       const n = api.normalizePost(raw);
-      const evt = { id: n.id, done: ++done, total, folder: g.label };
+      if (!n) { summary.failed++; progress({ ...evtBase, state: 'failed', message: 'unreadable post' }); continue; }
+      const evt = evtBase;
       try {
         // Both end up in a file name: refuse anything that isn't a plain id and extension.
         if (!Number.isSafeInteger(n.id) || n.id <= 0) throw new Error('bad post id');
         if (!/^[a-z0-9]{1,8}$/i.test(String(n.ext))) throw new Error(`unexpected file type "${n.ext}"`);
-        const base = pool && rank.has(n.id) ? `${String(rank.get(n.id) + 1).padStart(width, '0')}_${n.id}` : String(n.id);
+        const pos = rank?.get(n.id);
+        const base = pos !== undefined ? `${String(pos + 1).padStart(width, '0')}_${n.id}` : String(n.id);
         const destFile = path.join(g.folder, `${base}.${n.ext}`);
         const known = byId.get(n.id);
         if (await exists(destFile) || (known && known.folder === g.folder)) {
@@ -231,9 +291,10 @@ async function savePosts(ids, dest, progress = () => { }) {
           if (s.downloadDelayMs) await new Promise((r) => setTimeout(r, s.downloadDelayMs));
         }
         const got = await md5File(tmp);
-        if (n.md5 && got !== n.md5.toLowerCase()) { await fsp.unlink(tmp).catch(() => { }); throw new Error(`MD5 mismatch (expected ${n.md5}, got ${got})`); }
+        if (n.md5 && got !== n.md5.toLowerCase()) { await fsp.unlink(tmp).catch(() => { /* already gone */ }); throw new Error(`MD5 mismatch (expected ${n.md5}, got ${got})`); }
         await fsp.rename(tmp, destFile);
-        const rec = { id: n.id, md5: n.md5, category: g.label.split('/')[0], target: path.basename(g.folder), folder: g.folder, file: destFile, ext: n.ext };
+        /** @type {LibraryRecord} */
+        const rec = { id: n.id, md5: n.md5 ?? null, category: g.label.split('/')[0], target: path.basename(g.folder), folder: g.folder, file: destFile, ext: n.ext };
         byId.set(n.id, rec); if (n.md5) byMd5.set(n.md5, rec);
         summary.saved++;
         progress({ ...evt, state: 'saved' });
@@ -244,6 +305,8 @@ async function savePosts(ids, dest, progress = () => { }) {
     }
   }
 }
+
+const NET_CODES = new Set(['ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ECONNREFUSED', 'ECONNABORTED', 'ENETUNREACH', 'EHOSTUNREACH', 'EAI_AGAIN', 'ENOTFOUND']);
 
 /**
  * Downloads url into file, retrying network errors and transient statuses. When the
@@ -274,7 +337,8 @@ async function download(url, file, expectSize) {
       catch (e) {
         // A dropped connection is worth retrying; a disk error (ENOSPC...) or the size cap is not.
         const code = /** @type {{ code?: unknown }} */ (e).code;
-        const local = typeof code === 'string' && /^E[A-Z]+$/.test(code);
+        const network = typeof code === 'string' && (NET_CODES.has(code) || code.startsWith('UND_ERR'));
+        const local = typeof code === 'string' && /^E[A-Z]+$/.test(code) && !network;
         throw local || /larger than/.test(errorMessage(e)) ? e : new HttpError(`Network error: ${errorMessage(e)}`, 0);
       }
     } catch (e) {

@@ -1,7 +1,7 @@
 'use strict';
 const path = require('path');
 const fsp = require('fs').promises;
-const { pathToFileURL } = require('url');
+const { fileURLToPath } = require('url');
 const { md5File, errorMessage } = require('./util');
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session } = require('electron');
 
@@ -20,8 +20,13 @@ app.setPath('userData', process.env.E6_DESKTOP_PROFILE || path.join(app.getPath(
 
 media.registerScheme();
 
+/** @type {BrowserWindow | null} */
 let win = null;
 
+/**
+ * @param {string} channel
+ * @param {unknown} payload
+ */
 function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
@@ -47,24 +52,42 @@ function createWindow() {
   if (process.argv.includes('--devtools')) win.webContents.openDevTools({ mode: 'detach' });
 }
 
+/** @param {unknown} url */
 function openExternal(url) {
   try {
-    const u = new URL(url);
+    const u = new URL(String(url));
     if (u.protocol === 'https:' || u.protocol === 'http:') shell.openExternal(u.toString());
   } catch { /* not a URL: ignored */ }
 }
 
-const PAGE_URL = pathToFileURL(path.join(__dirname, '..', 'renderer', 'index.html')).href;
+const PAGE_FILE = path.join(__dirname, '..', 'renderer', 'index.html');
+/**
+ * The page's URL as a file path, compared the way the OS compares paths (any case on
+ * Windows), so unusual characters or drive-letter case in the install folder never matter.
+ * @param {string} url
+ */
+function isPageUrl(url) {
+  let file;
+  try { file = fileURLToPath(url); } catch { return false; }
+  const norm = (/** @type {string} */ p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+  return norm(file) === norm(PAGE_FILE);
+}
 /**
  * Only the app's own page, in its main frame, may call into this process.
  * @param {Electron.IpcMainInvokeEvent} e
  */
 function trustedSender(e) {
   const f = e.senderFrame;
-  return !!win && !win.isDestroyed() && e.sender === win.webContents && !!f && f === win.webContents.mainFrame && f.url.split('#')[0] === PAGE_URL;
+  return !!win && !win.isDestroyed() && e.sender === win.webContents && !!f && f === win.webContents.mainFrame && isPageUrl(f.url);
 }
 
 // Errors cross IPC as plain objects so the UI can show the message.
+/**
+ * Registers an IPC handler. Arguments come from the window: each handler (or the module it
+ * calls) checks them before use.
+ * @param {string} channel
+ * @param {(...args: any[]) => any} fn
+ */
 function handle(channel, fn) {
   ipcMain.handle(channel, async (e, ...args) => {
     if (!trustedSender(e)) return { ok: false, error: 'Refused: not the app window' };
@@ -75,6 +98,7 @@ function handle(channel, fn) {
 
 // Opens a folder in the file manager. Only existing local folders: never a file (which
 // the OS would run or open) and never a network path.
+/** @param {unknown} p */
 async function openFolder(p) {
   if (typeof p !== 'string' || !p.trim()) throw new Error('No folder given');
   const given = path.resolve(p);
@@ -92,6 +116,10 @@ async function openFolder(p) {
 const REVERSE_EXT = /\.(jpe?g|png|gif|webp|avif|bmp|webm|mp4|mov|mkv)$/i;
 // A file picked or dropped for reverse search stays in this process; the window gets a
 // token and reads the file through e6media://pick/<token>.
+/**
+ * @param {unknown} file
+ * @returns {Promise<PickedFile>}
+ */
 async function registerPick(file) {
   if (typeof file !== 'string' || !REVERSE_EXT.test(file)) throw new Error('Pick a picture or video file');
   const st = await fsp.stat(file).catch(() => null);
@@ -113,10 +141,13 @@ function registerIpc() {
   });
   handle('settings:defaults', () => settings.forUi(settings.defaults()));
 
-  handle('posts:search', (opts) => api.searchPosts(opts));
+  // Queue priorities from the window: 0 (first) to 3; anything else (NaN...) would break the sort.
+  /** @param {unknown} v @param {number} d */
+  const prio = (v, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(3, Math.max(0, n)) : d; };
+  handle('posts:search', (opts) => api.searchPosts({ ...(opts && typeof opts === 'object' ? opts : {}), prio: prio(opts?.prio, 0) }));
   handle('posts:get', (id) => api.getPost(id));
   handle('posts:byIds', (ids) => api.getPostsByIds(ids, 0));
-  handle('tags:info', (names, prio) => api.tagInfo(names, prio ?? 2));
+  handle('tags:info', (names, p) => api.tagInfo(Array.isArray(names) ? names.map(String) : [], prio(p, 2)));
   handle('tags:autocomplete', (q) => api.autocomplete(q));
   handle('pools:info', (ids) => api.pools(ids));
   handle('pool:find', (text) => api.findPool(text));
@@ -134,6 +165,7 @@ function registerIpc() {
   handle('compact:tools', () => compact.tools());
 
   handle('reverse:pick', async () => {
+    if (!win) return null;
     const r = await dialog.showOpenDialog(win, {
       title: 'Pick a picture or video to look up',
       properties: ['openFile'],
@@ -167,7 +199,8 @@ function registerIpc() {
   handle('shell:open', (url) => openExternal(url));
   handle('shell:openPath', (p) => openFolder(p));
   handle('dialog:folder', async (start) => {
-    const r = await dialog.showOpenDialog(win, { defaultPath: start, properties: ['openDirectory', 'createDirectory'] });
+    if (!win) return null;
+    const r = await dialog.showOpenDialog(win, { defaultPath: typeof start === 'string' ? start : undefined, properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];
   });
   handle('app:info', () => ({ userAgent: api.userAgent(), version: app.getVersion(), userData: app.getPath('userData'), keyStorage: settings.keyStorage(), platform: process.platform }));
@@ -185,9 +218,9 @@ app.whenReady().then(async () => {
   media.install();
   registerIpc();
   createWindow();
-  library.scan().then((r) => send('library:changed', r)).catch(() => { });
-  cache.purge().catch(() => { });
-  setInterval(() => cache.purge().catch(() => { }), 30 * 60e3);
+  library.scan().then((r) => send('library:changed', r)).catch(() => { /* the window scans again on demand */ });
+  cache.purge().catch(() => { /* housekeeping only; tried again later */ });
+  setInterval(() => cache.purge().catch(() => { /* tried again next time */ }), 30 * 60e3);
 });
 
 app.on('window-all-closed', () => app.quit());
