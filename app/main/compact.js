@@ -14,6 +14,7 @@ const api = require('./api');
 const library = require('./library');
 const zlib = require('zlib');
 const sevenzip = require('./sevenzip');
+const jxl = require('./jxl');
 const { readJson, writeJsonAtomic } = require('./util');
 
 // MD5 and CRC32 of a file in one read.
@@ -36,7 +37,7 @@ function hashFile(file) {
 
 const FILE_RE = /^(?:\d+_)?(\d+)\.([a-z0-9]+)$/i;
 const MEDIA_EXT = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp', 'webm', 'mp4', 'mov', 'mkv', 'swf']);
-const PRECOMPRESSED = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'webm', 'mp4', 'mov', 'mkv']);
+const PRECOMPRESSED = new Set(['jxl', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'webm', 'mp4', 'mov', 'mkv']);
 const PART_LIMIT = 2 * 1024 ** 3; // start a new zip after ~2 GB
 
 async function plan() {
@@ -94,7 +95,7 @@ function writeZip(zipFile, files) {
   });
 }
 
-async function compactFolder(t, progress, format) {
+async function compactFolder(t, progress, format, useJxl) {
   const names = (await fsp.readdir(t.folder)).filter((n) => {
     const m = n.match(FILE_RE);
     return m && MEDIA_EXT.has(m[2].toLowerCase());
@@ -136,30 +137,53 @@ async function compactFolder(t, progress, format) {
     const zipName = `archive-${String(partNo).padStart(3, '0')}.${format}`;
     const zipPath = path.join(t.folder, zipName);
     progress({ folder: t.name, stage: 'hash', message: `checking ${part.length} files` });
-    for (const f of part) Object.assign(f, await hashFile(f.path));
+    for (const f of part) { Object.assign(f, await hashFile(f.path)); f.stored = { name: f.name, path: f.path, size: f.size, md5: f.md5, crc: f.crc, ext: f.ext }; }
+    // JPEGs -> lossless JPEG XL, each one rebuilt and checked byte for byte first.
+    const jxlTemps = [];
+    if (useJxl) {
+      const jpgs = part.filter((f) => f.ext === 'jpg' || f.ext === 'jpeg');
+      let n = 0;
+      const worker = async () => {
+        while (jpgs.length) {
+          const f = jpgs.shift();
+          const r = await jxl.encodeVerified(f.path, f.md5);
+          if (r) {
+            jxlTemps.push(r.path);
+            f.stored = { name: f.name + '.jxl', path: r.path, size: r.size, ext: 'jxl', ...(await hashFile(r.path)) };
+          }
+          if (++n % 25 === 0) progress({ folder: t.name, stage: 'jxl', message: `JPEG XL: ${n} JPEGs converted and checked` });
+        }
+      };
+      if (jpgs.length) {
+        progress({ folder: t.name, stage: 'jxl', message: `converting ${jpgs.length} JPEGs to JPEG XL (lossless)` });
+        await Promise.all([worker(), worker(), worker()]);
+      }
+    }
+    const stored = part.map((f) => ({ ...f.stored, mtime: f.mtime }));
     progress({ folder: t.name, stage: 'zip', message: `writing ${zipName}${format === '7z' ? ' with 7-Zip (maximum compression, this takes a while)' : ''}` });
     const fail = async (f) => {
       await fsp.unlink(zipPath).catch(() => { });
+      for (const j of jxlTemps) await fsp.rm(j, { force: true });
       throw new Error(`${t.name}: ${f.name} did not verify inside ${zipName}; nothing was removed`);
     };
     if (format === '7z') {
-      await sevenzip.create(zipPath, t.folder, part.map((f) => f.name));
+      await sevenzip.create(zipPath, t.folder, stored.map((f) => f.name)).catch(async (e) => { for (const j of jxlTemps) await fsp.rm(j, { force: true }); throw e; });
       progress({ folder: t.name, stage: 'verify', message: `testing ${zipName}` });
       // 7-Zip's test decompresses every file against its stored CRC; the CRC and size
       // must also equal what was read from the original file.
       const listed = await sevenzip.testAndList(zipPath);
       for (const f of part) {
-        const z = listed.get(f.name);
-        if (!z || z.crc !== f.crc || z.size !== f.size) await fail(f);
+        const z = listed.get(f.stored.name);
+        if (!z || z.crc !== f.stored.crc || z.size !== f.stored.size) await fail(f);
         f.compressed = z.packed;
       }
     } else {
-      await writeZip(zipPath, part);
+      await writeZip(zipPath, stored).catch(async (e) => { for (const j of jxlTemps) await fsp.rm(j, { force: true }); throw e; });
       progress({ folder: t.name, stage: 'verify', message: `verifying ${zipName}` });
       const sums = await zipEntriesMd5(zipPath);
       for (const f of part) {
-        const z = sums.get(f.name);
-        if (!z || z.md5 !== f.md5) await fail(f);
+        const z = sums.get(f.stored.name);
+        if (!z || z.md5 !== f.stored.md5) await fail(f);
         f.compressed = z.compressed;
       }
     }
@@ -169,7 +193,12 @@ async function compactFolder(t, progress, format) {
       const byCat = {};
       if (p) for (const tg of p.tags) { const c = (p.tagsByCat && Object.keys(p.tagsByCat).find((k) => p.tagsByCat[k].includes(tg))) || info[tg]?.category || 'general'; (byCat[c] ||= []).push(tg); }
       return {
-        name: f.name, size: f.size, compressed: f.compressed, md5: f.md5, crc32: f.crc, ext: f.ext, post_id: f.id,
+        name: f.stored.name, size: f.size, compressed: f.compressed, md5: f.md5, crc32: f.crc, ext: f.ext, post_id: f.id,
+        ...(f.stored.name !== f.name ? {
+          original_name: f.name,
+          transform: 'jpeg-xl-lossless', // rebuild the exact original with: djxl <name> <original_name>
+          stored_size: f.stored.size, stored_md5: f.stored.md5,
+        } : {}),
         md5_matches_post: p?.md5 ? p.md5 === f.md5 : null,
         ...(p ? {
           url: `https://e621.net/posts/${p.id}`,
@@ -185,6 +214,7 @@ async function compactFolder(t, progress, format) {
     sidecar.updated = new Date().toISOString();
     await writeJsonAtomic(sidecarFile, sidecar);
     for (const f of part) await fsp.unlink(f.path).catch(() => { });
+    for (const j of jxlTemps) await fsp.rm(j, { force: true });
     packed += part.length;
     progress({ folder: t.name, stage: 'done-part', message: `${zipName}: ${part.length} files, ${(original / 1048576).toFixed(1)} MB -> ${(st.size / 1048576).toFixed(1)} MB` });
     saved += original - st.size;
@@ -192,13 +222,15 @@ async function compactFolder(t, progress, format) {
   return { folder: t.folder, packed, saved };
 }
 
-async function compact(folders, progress = () => { }, format) {
+async function compact(folders, progress = () => { }, format, useJxl) {
   if (!format) format = sevenzip.find() ? '7z' : 'zip';
+  if (useJxl === undefined) useJxl = !!jxl.find();
+  if (useJxl && !jxl.find()) throw new Error('JPEG XL tools (cjxl/djxl) were not found.');
   if (format === '7z' && !sevenzip.find()) throw new Error('7-Zip (7z.exe) was not found. Install it or set its path in Settings.');
   const targets = (await library.listTargets()).filter((t) => folders.includes(t.folder));
   const results = [];
   for (const t of targets) {
-    try { results.push(await compactFolder(t, progress, format)); }
+    try { results.push(await compactFolder(t, progress, format, useJxl)); }
     catch (e) { results.push({ folder: t.folder, error: e.message }); progress({ folder: t.name, stage: 'error', message: e.message }); }
   }
   await library.scan();
@@ -228,6 +260,14 @@ function readZipEntry(zipFile, entryName) {
   });
 }
 
-function tools() { const p = sevenzip.find(); return { sevenZip: p, defaultFormat: p ? '7z' : 'zip' }; }
+function tools() {
+  const p = sevenzip.find();
+  const j = jxl.find();
+  return { sevenZip: p, defaultFormat: p ? '7z' : 'zip', jxl: j ? j.dir : null };
+}
+
+// TODO (planned): a "Decompress" action per folder that extracts the archive parts,
+// rebuilds the original JPEGs from .jxl entries (djxl), checks each against its md5
+// from _archive.json, restores the loose files and removes the archives + sidecar.
 
 module.exports = { plan, compact, readZipEntry, tools };

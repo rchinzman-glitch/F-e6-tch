@@ -74,7 +74,8 @@ async function serveSaved(rec, req) {
   }
   if (rec.zip) {
     const { readZipEntry } = require('./compact');
-    const buf = await readZipEntry(rec.zip, rec.entry);
+    let buf = await readZipEntry(rec.zip, rec.entry);
+    if (/\.jxl$/i.test(rec.entry)) buf = await require('./jxl').decode(buf); // stored as lossless JPEG XL
     return new Response(buf, { status: 200, headers: { 'Content-Type': mimeOf(rec.ext), 'Content-Length': String(buf.length) } });
   }
   return null;

@@ -32,7 +32,7 @@ contextBridge.exposeInMainWorld('e6', {
     onProgress: on('save:progress'),
     onChanged: on('library:changed'),
   },
-  compact: { plan: () => call('compact:plan'), tools: () => call('compact:tools'), run: (folders, format) => call('compact:run', folders, format), onProgress: on('compact:progress') },
+  compact: { plan: () => call('compact:plan'), tools: () => call('compact:tools'), run: (folders, format, useJxl) => call('compact:run', folders, format, useJxl), onProgress: on('compact:progress') },
   reverse: {
     pick: () => call('reverse:pick'),
     md5: (bytes) => call('reverse:md5', bytes),

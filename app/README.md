@@ -12,7 +12,11 @@ Start it with `Start e6 desktop.cmd` (the first run installs dependencies), or `
 - **Blacklist** (Settings) starts empty; e621 syntax, one rule per line.
 - **Reverse search**: exact MD5 match first, then e621's IQDB (videos use a frame).
 - **Browse mode**: from a post or starter tags, shows posts matching any pool tag and adds one related tag every N posts. Drift picks tags further from the current set.
-- **Compact**: packs each saved folder into `archive-NNN.7z` with 7-Zip (LZMA2, maximum; falls back to `.zip` if 7-Zip isn't installed), verifies every file, writes `_archive.json` (archive contents, tags by category, post info), then removes the loose files. Compacted posts stay viewable in Library. Media is already compressed, so expect about 3% off JPEGs, 2% off PNGs, nothing off video.
+- **Compact**: packs each saved folder into `archive-NNN.7z` with 7-Zip (LZMA2, maximum; `.zip` if 7-Zip isn't available). JPEGs are first converted to lossless JPEG XL (`<name>.jpg.jxl`, about 15% smaller); each one is rebuilt with `djxl` and checked byte for byte before it's used. Every archived file is verified, `_archive.json` lists archive contents (original name, MD5, transform, tags by category, post info), and only then are the loose files removed. Archived posts stay viewable in Library (JPEGs are rebuilt on the fly). PNG gains about 2%, video nothing.
 - **API use**: one queue, at least 1 s between calls (configurable, minimum 0.5 s), IQDB 4 s apart, retries with backoff on 429/5xx, a descriptive User-Agent, and a local cache that never keeps anything longer than 24 h.
 
 Credentials: Settings, or the `E621_USERNAME` / `E621_API_KEY` environment variables the PowerShell module uses. The key is stored encrypted (Windows DPAPI) in `%APPDATA%\e6-desktop\settings.json`.
+
+## Planned
+
+- **Decompress + deconvert**: a per-folder action that extracts the archive parts, rebuilds the original JPEGs from their `.jxl` entries with `djxl`, checks each against the MD5 in `_archive.json`, restores the loose files and removes the archives and sidecar. Until then, by hand: extract the archive with 7-Zip, then `djxl 123.jpg.jxl 123.jpg` for each `.jxl` file.

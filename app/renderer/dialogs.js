@@ -344,9 +344,11 @@ const Dialogs = (() => {
     const fmt = h('select', {},
       h('option', { value: '7z', disabled: !tools.sevenZip, selected: tools.defaultFormat === '7z' }, '7z: 7-Zip, maximum compression (smallest)'),
       h('option', { value: 'zip', selected: tools.defaultFormat === 'zip' }, 'zip: fast, opens anywhere'));
+    const jxlBox = h('input', { type: 'checkbox', checked: !!tools.jxl, disabled: !tools.jxl });
     show('Compact saved media', [
       h('div', { class: 'note' }, 'Packs each folder\'s media into archive-NNN.7z (or .zip) and writes _archive.json beside it, listing every file in the archive with its tags and post info. Every file is verified inside the archive before the loose copy is deleted. _posts.json stays. Saved posts stay viewable in Library.'),
       row('Format', fmt),
+      h('label', { class: 'row' }, jxlBox, tools.jxl ? ' Store JPEGs as lossless JPEG XL (about 15% smaller; each is rebuilt and checked byte for byte first)' : ' JPEG XL tools (cjxl/djxl) not found, so JPEGs are stored as they are'),
       h('div', { class: 'note' }, tools.sevenZip ? `Using ${tools.sevenZip}. On your saves 7-Zip trims about 3% off JPEGs and 2% off PNGs; video doesn't shrink.` : '7-Zip was not found, so archives are zip. Install 7-Zip or set its path in Settings for smaller archives.'),
       list, log], [closeBtn, goBtn], { wide: true });
     let plan = [];
@@ -369,7 +371,7 @@ const Dialogs = (() => {
       log.classList.remove('hidden');
       const off = e6.compact.onProgress((evt) => { log.append(`${evt.folder}: ${evt.message}\n`); log.scrollTop = log.scrollHeight; $('#stJob').textContent = `Compacting ${evt.folder}…`; });
       try {
-        const res = await e6.compact.run(folders, fmt.value);
+        const res = await e6.compact.run(folders, fmt.value, jxlBox.checked);
         const ok = res.filter((r) => !r.error).reduce((a, r) => a + (r.packed || 0), 0);
         const savedBytes = res.reduce((a, r) => a + (r.saved || 0), 0);
         const bad = res.filter((r) => r.error);

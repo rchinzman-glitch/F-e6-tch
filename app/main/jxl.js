@@ -1,0 +1,94 @@
+'use strict';
+// JPEG XL (libjxl cjxl/djxl) for Compact: JPEGs are recompressed losslessly
+// (--lossless_jpeg=1), which keeps the data needed to rebuild the exact original
+// file, byte for byte, with djxl.
+
+const fs = require('fs');
+const fsp = fs.promises;
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
+const settings = require('./settings');
+
+function candidatesDirs() {
+  const dirs = [];
+  const set = settings.get().jxlDir;
+  if (set) dirs.push(set);
+  // Bundled with the installed app (resources\tools\jxl).
+  if (process.resourcesPath) dirs.push(path.join(process.resourcesPath, 'tools', 'jxl'));
+  dirs.push(path.join(__dirname, '..', 'tools', 'jxl'));
+  const la = process.env.LOCALAPPDATA;
+  if (la) {
+    dirs.push(path.join(la, 'Microsoft', 'WinGet', 'Links'));
+    const pk = path.join(la, 'Microsoft', 'WinGet', 'Packages');
+    try {
+      for (const d of fs.readdirSync(pk)) if (/^libjxl\./i.test(d)) {
+        dirs.push(path.join(pk, d, 'x64-windows-static', 'bin'), path.join(pk, d, 'bin'), path.join(pk, d));
+      }
+    } catch { }
+  }
+  for (const d of String(process.env.PATH || '').split(path.delimiter)) if (d) dirs.push(d);
+  return dirs;
+}
+
+function find() {
+  for (const d of candidatesDirs()) {
+    const c = path.join(d, 'cjxl.exe'), dj = path.join(d, 'djxl.exe');
+    if (fs.existsSync(c) && fs.existsSync(dj)) return { cjxl: c, djxl: dj, dir: d };
+  }
+  return null;
+}
+
+function run(exe, args) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(exe, args, { windowsHide: true });
+    const err = [];
+    p.stderr.on('data', (d) => err.push(d));
+    p.stdout.on('data', () => { });
+    p.on('error', reject);
+    p.on('close', (code) => code === 0 ? resolve() : reject(new Error(`${path.basename(exe)} failed (${code}): ${Buffer.concat(err).toString().trim().slice(-300)}`)));
+  });
+}
+
+const md5 = (buf) => crypto.createHash('md5').update(buf).digest('hex');
+
+// Converts a JPEG to JPEG XL next to it (<file>.jxl), rebuilds it from the .jxl and
+// checks the rebuilt bytes against expectMd5. Returns the .jxl path and size, or
+// null when this JPEG can't be stored losslessly (it then stays a plain JPEG).
+async function encodeVerified(jpgPath, expectMd5) {
+  const tools = find();
+  if (!tools) throw new Error('JPEG XL tools (cjxl/djxl) were not found.');
+  const out = jpgPath + '.jxl';
+  const back = path.join(os.tmpdir(), `e6jxl-${process.pid}-${crypto.randomBytes(6).toString('hex')}.jpg`);
+  try {
+    await run(tools.cjxl, [jpgPath, out, '--lossless_jpeg=1', '-e', '7', '--quiet']);
+    await run(tools.djxl, [out, back, '--quiet']);
+    const ok = md5(await fsp.readFile(back)) === expectMd5;
+    if (!ok) { await fsp.rm(out, { force: true }); return null; }
+    const st = await fsp.stat(out);
+    return { path: out, size: st.size };
+  } catch {
+    await fsp.rm(out, { force: true });
+    return null;
+  } finally {
+    await fsp.rm(back, { force: true });
+  }
+}
+
+// Rebuilds the original JPEG bytes from .jxl bytes.
+async function decode(jxlBytes) {
+  const tools = find();
+  if (!tools) throw new Error('JPEG XL tools (cjxl/djxl) were not found; cannot open this archived JPEG.');
+  const base = path.join(os.tmpdir(), `e6jxl-${process.pid}-${crypto.randomBytes(6).toString('hex')}`);
+  try {
+    await fsp.writeFile(base + '.jxl', jxlBytes);
+    await run(tools.djxl, [base + '.jxl', base + '.jpg', '--quiet']);
+    return await fsp.readFile(base + '.jpg');
+  } finally {
+    await fsp.rm(base + '.jxl', { force: true });
+    await fsp.rm(base + '.jpg', { force: true });
+  }
+}
+
+module.exports = { find, encodeVerified, decode };

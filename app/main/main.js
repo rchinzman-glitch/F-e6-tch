@@ -83,7 +83,7 @@ function registerIpc() {
   handle('save:run', (ids, dest) => library.savePosts(ids, dest, (evt) => send('save:progress', evt)));
 
   handle('compact:plan', () => compact.plan());
-  handle('compact:run', (folders, format) => compact.compact(folders, (evt) => send('compact:progress', evt), format));
+  handle('compact:run', (folders, format, useJxl) => compact.compact(folders, (evt) => send('compact:progress', evt), format, useJxl));
   handle('compact:tools', () => compact.tools());
 
   handle('reverse:pick', async () => {
