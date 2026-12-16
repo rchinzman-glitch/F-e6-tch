@@ -85,8 +85,10 @@ interface E6Bridge {
     unlock(pin: string): Promise<{ ok: boolean, waitMs: number, left: number | null }>;
     /** Sets, changes ('' removes) the PIN; needs the current one when there is one. */
     setPin(current: string, next: string): Promise<LockStatus>;
-    /** Clears only the PIN, then the app restarts. */
-    forgot(): Promise<boolean>;
+    /** Forgot PIN with the saved API key: right, the PIN is removed and the app restarts. */
+    forgotKey(key: string): Promise<{ ok: boolean, waitMs: number, left: number | null }>;
+    /** Forgot PIN without the key: removes the PIN, the saved sign-in, the search history and the viewed list, then restarts. */
+    forgotReset(): Promise<boolean>;
     onChanged: Subscribe<LockStatus>;
   };
   backup: {
@@ -214,4 +216,4 @@ interface E6Bridge {
 
 interface BackupRestoreOptions { mode: 'merge' | 'replace'; folders?: Record<string, string>; keepAccount?: boolean }
 
-interface LockStatus { hasPin: boolean; locked: boolean; idleMin: number; waitMs: number }
+interface LockStatus { hasPin: boolean; hasKey: boolean; locked: boolean; idleMin: number; waitMs: number }

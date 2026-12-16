@@ -24,7 +24,7 @@ const MAX_UPLOAD = 4 * 1024 * 1024; // Fluffle's own cap
 const THUMB_MAX = 300 * 1024;
 
 /** Identifies the app; nothing about the user. */
-const userAgent = () => `F-e6-tch/${pkg.version} (desktop app)`;
+const userAgent = () => `F-e6-tch/${pkg.version} (desktop app; https://github.com/rchinzman-glitch/F-e6-tch)`;
 
 let lastCall = 0;
 /** Searches run one after another: a second one waits its turn. @type {Promise<unknown>} */

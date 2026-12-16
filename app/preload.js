@@ -100,7 +100,8 @@ const bridge = {
     lock: () => call('lock:lock'),
     unlock: (pin) => call('lock:unlock', pin),
     setPin: (current, next) => call('lock:setPin', current, next),
-    forgot: () => call('lock:forgot'),
+    forgotKey: (key) => call('lock:forgotKey', key),
+    forgotReset: () => call('lock:forgotReset'),
     onChanged: on('lock:changed'),
   },
   backup: {

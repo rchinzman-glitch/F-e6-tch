@@ -220,7 +220,7 @@ Saves, auto-saves from Following and Compact run as jobs. **Jobs (n)** at the ri
 ## Library
 
 
-**Library** shows what you've saved, without needing the internet, either everything or one folder at a time. The sidebar tags and ratings filter it. Posts packed by Compact show up here too, and open straight from their archive.
+**Library** shows what you've saved, without needing the internet, either everything or one folder at a time. Two things in it do go online when they can: an artist folder's **Artist info** panel, and translation notes on posts saved before 0.3.0 (newer saves keep their notes). Both are asked for at a low priority, and offline the Library works the same, without them. The sidebar tags and ratings filter it. Posts packed by Compact show up here too, and open straight from their archive.
 
 ### Library stats
 
@@ -337,7 +337,7 @@ Click a result to open it in the viewer, with the grid starting from that post. 
 
 [Fluffle](https://fluffle.xyz) is a separate reverse image search that also covers Fur Affinity, Twitter, Bluesky, DeviantArt, Inkbunny, Weasyl and more. It's **off by default**. Turn it on in **Settings → Reverse search** (*Also search Fluffle*).
 
-When it's on and e621 has no exact copy, the app sends Fluffle a small copy of the picture (256 px on its shortest side, PNG) at the same time as the IQDB search. Nothing else goes to Fluffle: no e621 account details, no file name. It only happens when you search, at most once every 5 seconds.
+When it's on and e621 has no exact copy, the app sends Fluffle a small copy of the picture (256 px on its shortest side, PNG) at the same time as the IQDB search. Nothing else goes to Fluffle: no e621 account details, no file name. The request names the app and links its GitHub page. It only happens when you search, at most once every 5 seconds.
 
 The results come in two groups:
 
@@ -493,7 +493,7 @@ Tick **Back up automatically every week** for automatic backups in the backups f
 
 **Settings → PIN lock → Set a PIN…** (4 to 8 digits). From then on the app asks for it when it starts, after you've been away (no mouse or keyboard on the computer) for the time you choose (15 minutes by default; 5, 30, 60, or never), and when your computer locks or sleeps. **Ctrl+Shift+L** locks it at once; with no PIN set, it just covers the window until you click **Unlock**.
 
-While locked, pictures and videos are unloaded, the window title is just "F-e6-tch", and on Windows and macOS the window is left out of screenshots and screen sharing (Linux has no way to ask for that). After 5 wrong PINs you wait 5 seconds, then 30 seconds, then 2 minutes before each try, also after a restart. Changing or removing the PIN needs the current one and counts the same way. **Forgot PIN?** removes the PIN (nothing else) and restarts the app; anyone at your computer can use it.
+While locked, pictures and videos are unloaded, the window title is just "F-e6-tch", and on Windows and macOS the window is left out of screenshots and screen sharing (Linux has no way to ask for that). After 5 wrong PINs you wait 5 seconds, then 30 seconds, then 2 minutes before each try, also after a restart. Changing or removing the PIN needs the current one and counts the same way. **Forgot PIN?** asks for the e621 API key saved in the app; the right key removes the PIN (nothing else) and restarts the app, and wrong keys count like wrong PINs. A key you've made on e621 since won't match. Without the key, **Sign out and remove the PIN** (then **Yes, sign out**) removes the PIN together with your saved username and API key, your search history, your list of viewed posts and the cache, then restarts; saved posts, saved searches, follows and other settings stay. The PIN hides the app from people at your computer; it doesn't encrypt your saved files.
 
 The lock hides the app from someone at your computer. It doesn't encrypt anything: your saved posts are ordinary files in your folders, and anyone who can open those folders can see them. The PIN is kept only as a salted hash in `settings.json`, and it's never in a backup.
 

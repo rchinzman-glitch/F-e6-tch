@@ -322,14 +322,18 @@ function jsonStore(serialize, delayMs) {
       if (!timer) timer = setTimeout(() => { timer = null; flush(); }, delayMs);
     },
     flush,
-    /** On quit: anything not on disk yet is written before the process ends. */
+    /**
+     * Writes now (on quit, and before Forgot PIN's sign-out goes on).
+     * @returns {boolean} false when a change couldn't be written (read-only, or the write failed)
+     */
     flushSync() {
       if (timer) { clearTimeout(timer); timer = null; }
-      if (!file || readOnly || version <= written) return;
+      if (!file || version <= written) return true;
+      if (readOnly) return false;
       const v = version;
       const tmp = `${file}.${process.pid}.sync.tmp`;
-      try { fs.writeFileSync(tmp, JSON.stringify(serialize())); fs.renameSync(tmp, file); written = v; }
-      catch { try { fs.rmSync(tmp, { force: true }); } catch { /* nothing to clean */ } }
+      try { fs.writeFileSync(tmp, JSON.stringify(serialize())); fs.renameSync(tmp, file); written = v; return true; }
+      catch { try { fs.rmSync(tmp, { force: true }); } catch { /* nothing to clean */ } return false; }
     },
   };
 }

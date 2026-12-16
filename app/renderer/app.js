@@ -321,6 +321,9 @@ async function loadMore() {
       toast(`Couldn't load posts: ${errText(e)}`, 'err', 8000);
       S.done = true;
       $('#endNote').replaceChildren(`Couldn't load posts: ${errText(e)} `, h('button', { onclick: () => reload() }, 'Try again'));
+      if (!S.posts.length) $('#endNote').replaceChildren(h('span', { class: 'small' }, errText(e))); // the buttons are on the screen below
+      if (!S.posts.length) $('#grid').replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'empty-art offline', 'aria-hidden': 'true' }), h('div', {}, 'Couldn\'t reach e621. Your saved posts are still in Library.'),
+        h('div', { class: 'empty-actions' }, h('button', { class: 'accent', onclick: () => reload() }, 'Try again'), h('button', { onclick: () => setSource({ type: 'library' }) }, 'Open Library'))));
     }
     return;
   } finally {
@@ -335,7 +338,7 @@ async function loadMore() {
       h('button', { onclick: () => { S.viewedPaused = false; S.viewedEmpty = 0; loadMore(); } }, 'Load more'), ' ',
       h('button', { onclick: () => Viewed.setMode('dim') }, 'Dim them instead'));
   } else $('#endNote').textContent = S.done ? (vis ? 'End of results.' : '') : '';
-  if (!vis && (S.done || S.viewedPaused)) $('#grid').replaceChildren(h('div', { class: 'empty' }, emptyMessage()));
+  if (!vis && (S.done || S.viewedPaused)) $('#grid').replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'empty-art', 'aria-hidden': 'true' }), h('div', {}, emptyMessage())));
   // Keep filling while the bottom of the list is on screen.
   requestAnimationFrame(() => { if (!S.done && sentinelVisible()) setTimeout(loadMore, 50); });
 }

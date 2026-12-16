@@ -463,3 +463,13 @@ body.locked > :not(.lock-screen) { visibility: hidden; }
 .notes-chip:not(.on) { opacity: .6; text-decoration: line-through; }
 body.notes-off .notes-layer { display: none; }
 .notes-chip.on { border-color: var(--accent); }
+
+.lock-key { flex: 1; min-width: 220px; }
+
+/* Art (masks, so they take the theme's colours) */
+.brand { display: inline-flex; align-items: center; gap: 6px; }
+.brand-mark { width: 1.4em; height: 1.4em; flex: none; background: var(--accent); -webkit-mask: url(art/logo-small.png) center / contain no-repeat; mask: url(art/logo-small.png) center / contain no-repeat; }
+.empty-art { width: min(240px, 50vw); aspect-ratio: 320 / 312; margin: 0 auto 14px; background: var(--muted); opacity: .8; -webkit-mask: url(art/empty.png) center / contain no-repeat; mask: url(art/empty.png) center / contain no-repeat; }
+.empty-art.offline { -webkit-mask-image: url(art/offline.png); mask-image: url(art/offline.png); }
+.empty-actions { display: flex; gap: 8px; justify-content: center; margin-top: 14px; }
+.lock-confirm { display: grid; gap: 8px; }

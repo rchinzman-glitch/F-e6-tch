@@ -99,7 +99,7 @@ const until = async (f, ms = 30000) => { const end = Date.now() + ms; while (Dat
   ok(!!r && r.path === '/exact-search-by-file', 'posts to /exact-search-by-file');
   ok(r && r.sig === 'PNG' && r.w === 384 && r.hh === 256 && r.colorType === 6, `PNG, shortest side 256, alpha kept (${r && `${r.w}x${r.hh} type ${r.colorType}`})`);
   ok(r && r.limit === '16', 'Limit=16');
-  ok(r && /^F-e6-tch\/[\d.]+ \(desktop app\)$/.test(r.ua || ''), `own User-Agent, no user name (${r && r.ua})`);
+  ok(r && /^F-e6-tch\/[\d.]+ \(desktop app; https:\/\/github\.com\/rchinzman-glitch\/F-e6-tch\)$/.test(r.ua || ''), `own User-Agent, no user name (${r && r.ua})`);
   ok(r && r.auth === null, 'no e621 Authorization header sent to Fluffle');
   const e621 = await win.locator('#dlg .results').first().locator('.result').allTextContents();
   ok(e621.length === 2 && /7001.*IQDB 91% · Fluffle exact/.test(e621[0]) && /7002.*Fluffle probable/.test(e621[1]), `e621 results merged and labelled (${e621.join(' | ')})`);
