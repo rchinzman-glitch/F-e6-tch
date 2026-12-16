@@ -57,7 +57,7 @@ const CONTEXT_NAMES = { global: 'Everywhere', grid: 'Post grid', viewer: 'Viewer
 const COMBO_RE = /^(Ctrl\+)?(Alt\+)?(Shift\+)?([A-Z0-9]|[!-/:-@[-`{-~]|F([1-9]|1[0-9]|2[0-4])|Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown|Enter|Escape|Space|Backspace|Delete|Insert)$/;
 
 /** The names keys are shown with. */
-const KEY_NAMES = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc', PageUp: 'Page Up', PageDown: 'Page Down' };
+const KEY_NAMES = { '-': '−', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc', PageUp: 'Page Up', PageDown: 'Page Down' };
 
 /** @param {string} combo e.g. Shift+ArrowLeft @returns {string} e.g. Shift+← */
 function keyLabel(combo) {

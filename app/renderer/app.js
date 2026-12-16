@@ -999,7 +999,12 @@ async function init() {
   showHidden.addEventListener('change', () => { S.showHidden = showHidden.checked; renderGrid(); renderSidebar(); updateCounts(); });
   /** @type {HTMLInputElement} */
   const thumbSize = $('#thumbSize');
-  thumbSize.addEventListener('input', () => document.documentElement.style.setProperty('--thumb', thumbSize.value + 'px'));
+  const sizeThumbs = () => {
+    document.documentElement.style.setProperty('--thumb', thumbSize.value + 'px');
+    $('#grid').classList.toggle('small-cells', Number(thumbSize.value) < 140);
+  };
+  thumbSize.addEventListener('input', sizeThumbs);
+  sizeThumbs();
   $('#selAll').onclick = () => { for (const p of visiblePosts()) S.selected.add(p.id); repaint(); };
   $('#selNone').onclick = () => { S.selected.clear(); repaint(); };
   $('#saveSel').onclick = () => Dialogs.save([...S.selected]);

@@ -26,6 +26,7 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
 - [Compact](#compact)
 - [Keyboard](#keyboard)
 - [Settings and blacklist](#settings-and-blacklist)
+  - [Backup and restore](#backup-and-restore)
 - [How the app treats e621's servers](#how-the-app-treats-e621s-servers)
 - [Where things are stored](#where-things-are-stored)
 - [Questions](#questions)
@@ -115,7 +116,7 @@ Rest the mouse on a thumbnail for a moment and a larger picture appears beside i
 
 ### Favorite and vote
 
-When you're signed in (username and API key in Settings), thumbnails show **♥ ▲ ▼** when you point at them, and the viewer has **♡ Favorite**, **▲**, the score and **▼**. Keys in the viewer: **F** favorite, **+** vote up, **−** vote down.
+When you're signed in (username and API key in Settings), thumbnails show **♥ ▲ ▼** when you point at them (only **♥** on the smallest thumbnails, so a vote isn't cast by a slip), and the viewer has **♡ Favorite**, **▲**, the score and **▼**. Keys in the viewer: **F** favorite, **+** vote up, **−** vote down.
 
 These change your e621 account straight away, as they would on the site: the favorite is added to (or removed from) your favorites, and the vote counts on the post. Voting the same way again takes your vote back. The button changes at once and goes back if e621 says no; "Check your API key in Settings" means e621 didn't accept your key. A change still on its way has to finish before you can change that post again. Favorites lists you opened earlier are fetched again after a change, so they're up to date.
 
@@ -127,7 +128,7 @@ A post you look at for a second or more, in the viewer or the Reader, counts as 
 - **Hide**: they're left out of the grid, and the status bar says how many (`· 12 viewed, hidden`; click it to dim them instead). Posts you view while in Hide stay, faded, until you leave that view, so the grid doesn't jump. When a page is all viewed the next one loads, as it would when you scroll; after three such pages in a row the app stops and asks (**Load more**), so a search you've mostly seen isn't fetched end to end;
 - **Show**: as before.
 
-The Reader always shows every page of a pool, viewed or not.
+The Reader always shows every page of a pool, viewed or not, and a pool's grid dims viewed pages instead of hiding them, so the pages stay in order.
 
 The app remembers viewed posts for 30 days. Change that, forget them all (with Undo), or stop keeping the list at all, in **Settings → Viewed posts** (0 days means never forget). It keeps at most the latest 100,000. The first time a post is faded, a note says why, with **Turn off**.
 
@@ -356,7 +357,7 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 | <kbd>Esc</kbd> | Close the viewer |
 | <kbd>F</kbd> | Favorite or unfavorite on e621 (signed in) |
 | <kbd>+</kbd> or <kbd>=</kbd> | Vote up on e621 (again to take it back) |
-| <kbd>-</kbd> | Vote down on e621 (again to take it back) |
+| <kbd>−</kbd> | Vote down on e621 (again to take it back) |
 
 **Reader**
 
@@ -386,6 +387,22 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 - **Following**: how often follows are checked (every 1 to 168 hours, 4 by default).
 - **Compact**: where 7-Zip is, if you want a different copy from the bundled one.
 - **Video**: autoplay and start muted.
+- **Backup**: see below.
+
+### Backup and restore
+
+**Settings → Backup → Back up…** saves one file (`F-e6-tch-backup-<date>.json`, in Documents unless you choose elsewhere) with your settings, follows, saved searches, search history, where you are in each pool, and the list of posts you removed. Tick **Include the posts I've viewed** to add that list. Your saved posts aren't in it; they're in your folders.
+
+The API key is left out unless you tick **Include my API key**. Anyone with a file that has the key can use your e621 account, so keep such a file private.
+
+**Restore…** reads a backup and shows what's in it first. Then choose:
+
+- **Merge** (the default): the backup's settings replace yours, and its follows, saved searches, history, reading places, viewed and removed posts are added to yours;
+- **Replace**: everything becomes as it is in the backup.
+
+A backup without the API key keeps your username and key as they are. Folders in the backup that don't exist on this computer are listed: keep yours, or **Choose…** another. Before restoring, the app backs up what's here now (in the backups folder), and **Undo last restore** puts it back during the same session.
+
+Tick **Back up once a week on its own** for automatic backups in the backups folder (**Open backups folder**). The last 5 are kept, and they never include the API key.
 
 ## How the app treats e621's servers
 
@@ -405,6 +422,7 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 | Cache (24 h max) | `%APPDATA%\F-e6-tch\cache` |
 | Saved and removed record | `%APPDATA%\F-e6-tch\record.json` (Get-E6 reads it to skip removed posts; one that can't be read is kept as `record.json.bad-<time>`) |
 | Viewed posts | `%APPDATA%\F-e6-tch\viewed.json` (post id and when) |
+| Backups made by the app | `%APPDATA%\F-e6-tch\backups` (weekly ones, and the one made before each restore) |
 | Saved posts | the folders in Settings |
 
 ## Questions

@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, $$, tokenOf, parseToken, Keys, TagCheck, Viewed, Reader, Tidy, Searches, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText */
+/* global e6, S, h, $, $$, tokenOf, parseToken, Keys, TagCheck, Viewed, Reader, Tidy, Searches, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText, Backup */
 
 const Dialogs = (() => {
   /** @type {(() => void) | null} */
@@ -598,6 +598,7 @@ const Dialogs = (() => {
     const mute = h('input', { type: 'checkbox', checked: s.muteVideo });
     const keepTyped = h('input', { type: 'checkbox', checked: !!s.keepTypedTags });
     const viewedPart = Viewed.settingsRows(s);
+    const backupPart = Backup.settingsPart(s);
     const flOn = h('input', { type: 'checkbox', checked: !!s.fluffleEnabled });
     const flNsfw = h('input', { type: 'checkbox', checked: s.fluffleNsfw !== false });
     const rs = { s: h('input', { type: 'checkbox', checked: s.defaultRatings.s }), q: h('input', { type: 'checkbox', checked: s.defaultRatings.q }), e: h('input', { type: 'checkbox', checked: s.defaultRatings.e }) };
@@ -616,7 +617,7 @@ const Dialogs = (() => {
         blacklist: bl.value,
         requestIntervalMs: Number(interval.value), downloadDelayMs: Number(dl.value), mediaConcurrency: Number(conc.value),
         cacheHours: Number(hours.value), cacheMaxMB: Number(maxMb.value), postsPerPage: Number(perPage.value), // the main process clamps it
-        zoomDelay: Number(zoomSel.value), autoplayVideo: autoplay.checked, muteVideo: mute.checked, keepTypedTags: keepTyped.checked, viewedForgetDays: viewedPart.value(), viewedKeep: viewedPart.keep(), fluffleEnabled: flOn.checked, fluffleNsfw: flNsfw.checked, sevenZipPath: sz.value.trim(),
+        zoomDelay: Number(zoomSel.value), autoplayVideo: autoplay.checked, muteVideo: mute.checked, keepTypedTags: keepTyped.checked, viewedForgetDays: viewedPart.value(), viewedKeep: viewedPart.keep(), ...backupPart.value(), fluffleEnabled: flOn.checked, fluffleNsfw: flNsfw.checked, sevenZipPath: sz.value.trim(),
         defaultRatings: { s: rs.s.checked, q: rs.q.checked, e: rs.e.checked },
         followCheckHours: Number(followHours.value),
         savedElsewhere: /** @type {'copy' | 'skip'} */ (elsewhere.value === 'skip' ? 'skip' : 'copy'),
@@ -667,6 +668,7 @@ const Dialogs = (() => {
         h('div', { class: 'row' }, h('button', { onclick: () => Searches.exportPresets(), title: 'Save every saved search to a JSON file' }, 'Export…'),
           h('button', { onclick: () => Searches.importPresets(), title: 'Add saved searches from a JSON file (same names get a number)' }, 'Import…'),
           h('span', { class: 'small' }, `${(S.settings.presets || []).length} saved`))),
+      h('fieldset', {}, h('legend', {}, 'Backup'), backupPart.el),
       h('fieldset', {}, h('legend', {}, 'Compact'), row('7-Zip program', sz)),
       h('fieldset', {}, h('legend', {}, 'Shortcuts (saved as you change them)'),
         h('div', { class: 'note' }, 'Changes save straight away; Cancel below doesn\'t undo them. A key can only do one thing in each place. Press ? anywhere for the list.'),

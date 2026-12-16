@@ -105,8 +105,10 @@ async function rawFetch(url, init = {}) {
   const headers = { 'User-Agent': userAgent(), Accept: 'application/json', ...(/** @type {Record<string, string>} */ (init.headers) || {}) };
   const auth = authHeader();
   if (auth) headers.Authorization = auth;
-  return fetch(url, { ...init, headers });
+  // One connection that never answers mustn't hold up the queue (or a post's write) for good.
+  return fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), ...init, headers });
 }
+const FETCH_TIMEOUT_MS = 30000;
 
 /**
  * One attempt inside the queue; retries go back through the queue so spacing holds.
@@ -117,8 +119,15 @@ async function rawFetch(url, init = {}) {
 async function callOnce(url, init) {
   let res;
   try { res = await rawFetch(url, init); }
-  catch (e) { throw new HttpError(`Network error: ${errorMessage(e)}`, 0); }
-  const text = await res.text();
+  catch (e) {
+    const timedOut = /** @type {any} */ (e)?.name === 'TimeoutError';
+    // A write that timed out may still have happened: not retried, and said so.
+    if (timedOut && init.method && init.method !== 'GET') throw new HttpError('e621 didn\'t answer in time, so it isn\'t known whether this went through. Refresh to check.', -1);
+    throw new HttpError(timedOut ? 'e621 didn\'t answer in time' : `Network error: ${errorMessage(e)}`, 0);
+  }
+  /** @type {string} */
+  let text;
+  try { text = await res.text(); } catch (e) { throw new HttpError(`Network error: ${errorMessage(e)}`, init.method && init.method !== 'GET' ? -1 : 0); }
   let body;
   try { body = text ? JSON.parse(text) : null; } catch { body = text; }
   if (!res.ok) {
@@ -278,7 +287,7 @@ async function searchPosts({ tags = '', page, limit = 75, prio = 0, ttlMs = 3 * 
   if (favsChangedAt && /(^|\s)-?fav:/i.test(tags)) ttlMs = Math.max(0, Math.min(ttlMs, Date.now() - favsChangedAt - 1));
   const r = await request('posts.json', { query: { tags: tags.trim(), page, limit }, prio, ttlMs, noCache: fresh === true, maxTries: Math.min(4, Math.max(1, Math.round(Number(maxTries)) || 4)) });
   if (!Array.isArray(r) && !Array.isArray(r?.posts)) throw new HttpError('e621 did not return a post list', 0, r);
-  return asList(r, 'posts').map((p) => normalizePost(p)).filter(isPresent);
+  return asList(r, 'posts').map((p) => normalizePost(p)).filter(isPresent).map(withOverride);
 }
 
 /**
@@ -646,6 +655,25 @@ async function iqdb({ buffer, filename = 'upload.jpg', mime = 'image/jpeg', url 
 // ---------- writes: favorites and votes (act on the user's account) ----------
 
 let favsChangedAt = 0;
+
+/**
+ * What your writes changed, laid over posts from the cache for a while, so a list fetched
+ * before a favorite or vote doesn't show the old state. @type {Map<number, { at: number, isFavorited?: boolean, favs?: number, score?: number }>}
+ */
+const overrides = new Map();
+const OVERRIDE_MS = 30 * 60e3;
+/** @param {number} id @param {{ isFavorited?: boolean, favs?: number, score?: number }} o */
+function override(id, o) {
+  overrides.set(id, { ...overrides.get(id), ...o, at: Date.now() });
+  if (overrides.size > 2000) overrides.delete(/** @type {number} */ (overrides.keys().next().value));
+}
+/** @param {Post} p @returns {Post} */
+function withOverride(p) {
+  const o = overrides.get(p.id);
+  if (!o) return p;
+  if (Date.now() - o.at > OVERRIDE_MS) { overrides.delete(p.id); return p; }
+  return { ...p, ...(o.isFavorited !== undefined ? { isFavorited: o.isFavorited } : {}), ...(o.favs !== undefined ? { favs: o.favs } : {}), ...(o.score !== undefined ? { score: o.score } : {}) };
+}
 /** One write per post at a time. @type {Set<string>} */
 const writing = new Set();
 
@@ -681,13 +709,16 @@ async function setFavorite(id, on) {
     try {
       r = on ? await write('favorites.json', 'POST', { post_id: String(id) }) : await write(`favorites/${id}.json`, 'DELETE', null);
     } catch (e) {
-      // Already in the state asked for: e621 says so with 422 (favorite) or 404 (unfavorite).
-      const st = /** @type {any} */ (e).status;
-      if (!(on && st === 422) && !(!on && st === 404)) throw e;
+      // Already in the state asked for: e621 says so with 422 "already favorited" or 404.
+      // Other 422s (the favorites limit, a bad post) are real failures.
+      const err = /** @type {any} */ (e);
+      const already = on ? err.status === 422 && /already/i.test(`${err.message} ${JSON.stringify(err.body ?? '')}`) : err.status === 404;
+      if (!already) throw e;
     }
     favsChangedAt = Date.now();
     const p = r && (r.post || r);
     const favs = p && typeof p === 'object' ? (p.stats?.fav_count ?? p.fav_count ?? null) : null;
+    override(id, { isFavorited: on, ...(typeof favs === 'number' ? { favs } : {}) });
     return { favorited: on, favs: typeof favs === 'number' ? favs : null };
   });
 }
@@ -702,7 +733,9 @@ async function vote(id, score) {
   return once(id, 'vote', async () => {
     const r = await write(`posts/${id}/votes.json`, 'POST', { score: String(score), no_unvote: 'false' });
     const num = (/** @type {unknown} */ v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-    return { score: num(r?.score), up: num(r?.up), down: num(r?.down), ourScore: num(r?.our_score) ?? score };
+    const out = { score: num(r?.score), up: num(r?.up), down: num(r?.down), ourScore: num(r?.our_score) ?? 0 };
+    if (out.score !== null) override(id, { score: out.score });
+    return out;
   });
 }
 

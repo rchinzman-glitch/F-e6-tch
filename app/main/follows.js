@@ -389,4 +389,7 @@ function stop() {
   settings.flush();
 }
 
-module.exports = { start, stop, list, add, remove, restore, setAutoSave, markSeen, checkNow, status, destFor };
+/** Follows were replaced from a backup: tell the window and check soon. */
+function restored() { onChanged(); emit(); }
+
+module.exports = { restored, start, stop, list, add, remove, restore, setAutoSave, markSeen, checkNow, status, destFor };

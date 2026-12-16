@@ -296,6 +296,8 @@ button.mini { padding: 0 6px; font-size: 11px; margin-left: 6px; }
 .zoom-play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 56px; color: rgba(255,255,255,.85); text-shadow: 0 2px 12px rgba(0,0,0,.8); }
 .acts-cell { position: absolute; right: 6px; top: 6px; display: none; gap: 4px; }
 .cell:hover .acts-cell, .acts-cell:has(.on) { display: flex; }
+/* Small thumbnails: only the heart, so a vote isn't cast by a slip. */
+#grid.small-cells .acts-cell [data-act=up], #grid.small-cells .acts-cell [data-act=down] { display: none; }
 .acts-cell button { padding: 2px 7px; font-size: 13px; line-height: 1.3; background: rgba(14,16,22,.85); border: 1px solid var(--line); border-radius: 6px; color: var(--text); cursor: pointer; }
 .acts-cell button.on[data-act=fav] { color: #ff5d8f; }
 .acts-cell button.on[data-act=up] { color: var(--on); }
@@ -304,3 +306,4 @@ button.mini { padding: 0 6px; font-size: 11px; margin-left: 6px; }
 .v-votes #vScore { min-width: 3ch; text-align: center; font-weight: 600; }
 #vFav.on { color: #ff5d8f; border-color: #ff5d8f; }
 #vUp.on { color: var(--on); } #vDown.on { color: var(--ex); }
+.warn-red { color: var(--ex); font-weight: 600; }

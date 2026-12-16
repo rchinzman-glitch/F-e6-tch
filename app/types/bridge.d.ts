@@ -1,3 +1,9 @@
+/**
+ * What a failed bridge call rejects with: a plain object, not an Error, because an Error
+ * crossing to the page keeps only its message. status is the HTTP status, 0 for none.
+ */
+interface BridgeFailure { message: string; status: number }
+
 // The API that preload.js exposes to the window as `window.e6`.
 // preload.js is checked against this interface, so the two cannot drift apart.
 
@@ -56,6 +62,16 @@ interface E6Bridge {
     tools(): Promise<CompactTools>;
     run(folders: string[], opts: CompactOptions): Promise<CompactResult[] | null>;
     onProgress: Subscribe<CompactProgress>;
+  };
+  backup: {
+    /** Asks where, then writes a backup; the path, or null if cancelled. */
+    save(opts: { includeKey?: boolean, includeViewed?: boolean }): Promise<string | null>;
+    /** Asks for a backup file and reads it; what's in it, or null if cancelled. */
+    open(): Promise<BackupSummary | null>;
+    restore(token: string, opts: { mode: 'merge' | 'replace', keepFolders?: string[], folders?: Record<string, string> }): Promise<{ undo: string }>;
+    undo(): Promise<void>;
+    status(): Promise<{ canUndo: boolean, folder: string, lastAuto: string }>;
+    openFolder(): Promise<void>;
   };
   viewed: {
     /** Ids of posts viewed (a second or more in the viewer or Reader), not yet forgotten. */

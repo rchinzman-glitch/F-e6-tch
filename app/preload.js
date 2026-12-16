@@ -12,7 +12,11 @@ async function call(channel, ...args) {
   const r = await ipcRenderer.invoke(channel, ...args);
   // A plain object, not an Error: an Error crossing to the page keeps only its message, and
   // the page needs the HTTP status too (Reader's offline fallback, "check your API key").
-  if (!r.ok) throw { message: r.error, status: r.status ?? 0 };
+  if (!r.ok) {
+    /** @type {BridgeFailure} */
+    const failure = { message: r.error, status: r.status ?? 0 };
+    throw failure;
+  }
   return r.value;
 }
 
@@ -89,6 +93,14 @@ const bridge = {
   file: {
     saveJson: (name, data) => call('file:saveJson', name, data),
     openJson: () => call('file:openJson'),
+  },
+  backup: {
+    save: (opts) => call('backup:save', opts),
+    open: () => call('backup:open'),
+    restore: (token, opts) => call('backup:restore', token, opts),
+    undo: () => call('backup:undo'),
+    status: () => call('backup:status'),
+    openFolder: () => call('backup:openFolder'),
   },
   tidy: {
     duplicates: () => call('tidy:duplicates'),

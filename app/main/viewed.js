@@ -130,10 +130,23 @@ function undoClear() {
   return seen.size;
 }
 
+/**
+ * Restores viewed posts from a backup: added (the later time wins), or in place of these.
+ * @param {unknown} raw @param {boolean} replace @returns {number} how many there are now
+ */
+function importAll(raw, replace) {
+  const got = normalize(raw);
+  if (!replace) for (const [id, at] of seen) if (!got.has(id) || /** @type {number} */ (got.get(id)) < at) got.set(id, at);
+  seen = normalize(Object.fromEntries(got)); // back in time order
+  prune(true);
+  store.schedule();
+  return seen.size;
+}
+
 /** For backups. @returns {Record<string, number>} */
 const exportAll = () => Object.fromEntries(seen);
 
 const flush = () => store.flush();
 const flushSync = () => store.flushSync();
 
-module.exports = { load, ready, mark, list, clear, undoClear, flush, flushSync, exportAll, normalize, MAX };
+module.exports = { importAll, load, ready, mark, list, clear, undoClear, flush, flushSync, exportAll, normalize, MAX };

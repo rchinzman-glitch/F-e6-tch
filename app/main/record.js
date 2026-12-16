@@ -159,4 +159,19 @@ const isIgnored = (id, better) => rec.ignored.get(id) === better;
 /** For backups. */
 const removedRaw = () => JSON.parse(JSON.stringify(rec.removed));
 
-module.exports = { load, flush, flushSync, takeProblem, setSaved, isRemoved, removedOf, addRemoved, unremove, listRemoved, removedCount, ignore, isIgnored, removedRaw, MAX_REMOVED };
+/** Removed posts from a backup, cleaned. @param {unknown} raw @returns {Record<string, RecordRemoved>} */
+const normalizeRemoved = (raw) => normalize({ removed: raw }).removed;
+
+/**
+ * Restores removed posts from a backup: added to these (merge), or in place of them.
+ * @param {unknown} raw @param {boolean} replace @returns {number} how many there are now
+ */
+function importRemoved(raw, replace) {
+  const r = normalizeRemoved(raw);
+  rec.removed = replace ? r : { ...r, ...rec.removed };
+  capRemoved(rec);
+  schedule();
+  return Object.keys(rec.removed).length;
+}
+
+module.exports = { normalizeRemoved, importRemoved, load, flush, flushSync, takeProblem, setSaved, isRemoved, removedOf, addRemoved, unremove, listRemoved, removedCount, ignore, isIgnored, removedRaw, MAX_REMOVED };

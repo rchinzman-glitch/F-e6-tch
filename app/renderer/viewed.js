@@ -15,8 +15,10 @@ const Viewed = (() => {
   let timer;
   let watching = 0;
 
-  /** Keeping no list: everything shows as usual. */
-  const mode = () => (S.settings.viewedKeep === false ? 'show' : S.settings.viewedMode || 'dim');
+  /** The chosen mode. Keeping no list: everything shows as usual. */
+  const chosen = () => (S.settings.viewedKeep === false ? 'show' : S.settings.viewedMode || 'dim');
+  /** As applied here: a pool's grid dims instead of hiding, so its pages stay in order. */
+  const mode = () => (chosen() === 'hide' && S.source.type === 'pool' ? 'dim' : chosen());
   /** @param {number} id */
   const has = (id) => ids.has(id);
   /** Hidden from the grid now. @param {number} id */
@@ -67,7 +69,7 @@ const Viewed = (() => {
   function paintPicker() {
     const sel = /** @type {HTMLSelectElement | null} */ ($('#viewedMode'));
     if (!sel) return;
-    sel.value = mode();
+    sel.value = chosen();
     sel.disabled = S.settings.viewedKeep === false;
     sel.title = sel.disabled ? 'Turned off in Settings → Viewed posts' : '';
   }

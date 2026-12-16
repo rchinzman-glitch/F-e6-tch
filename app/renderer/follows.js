@@ -289,5 +289,5 @@ const Follows = (() => {
     refresh();
   }
 
-  return { setup, refreshStar, panel, leaving, followCurrent, isFollowing };
+  return { setup, refresh, refreshStar, panel, leaving, followCurrent, isFollowing };
 })();

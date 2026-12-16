@@ -33,6 +33,7 @@ const Actions = (() => {
   function zoom(p, cell) {
     closeZoom();
     if (isHidden(p)) return; // blacklisted: never shown larger
+    if (p.compacted) return; // would unpack the whole archive for a glance
     const src = sampleOf(p) || thumbOf(p);
     if (!src) return;
     const r = cell.getBoundingClientRect();
@@ -74,7 +75,7 @@ const Actions = (() => {
 
   /** @param {unknown} e */
   function failMsg(e) {
-    const st = /** @type {any} */ (e)?.status;
+    const st = /** @type {Partial<BridgeFailure>} */ (e)?.status;
     if (st === 401 || st === 403) return 'e621 refused it. Check your API key in Settings.';
     return errText(e);
   }
@@ -134,8 +135,8 @@ const Actions = (() => {
   function cellButtons(p) {
     return h('div', { class: 'acts-cell' },
       h('button', { 'data-act': 'fav', title: 'Favorite on e621 (your account)', 'aria-label': 'Favorite' }, '♥'),
-      h('button', { 'data-act': 'up', title: 'Vote up on e621 (your account)', 'aria-label': 'Vote up' }, '▲'),
-      h('button', { 'data-act': 'down', title: 'Vote down on e621 (your account)', 'aria-label': 'Vote down' }, '▼'));
+      h('button', { 'data-act': 'up', title: 'Vote up on e621 (your account; click again to take it back)', 'aria-label': 'Vote up' }, '▲'),
+      h('button', { 'data-act': 'down', title: 'Vote down on e621 (your account; click again to take it back)', 'aria-label': 'Vote down' }, '▼'));
   }
 
   /** @param {HTMLElement} c @param {Post} p */

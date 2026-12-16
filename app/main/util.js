@@ -243,7 +243,6 @@ const folderLockKey = (folder) => 'folder:' + path.resolve(folder).toLowerCase()
  * @returns {Promise<{ raw: unknown, status: 'ok' | 'missing' | 'corrupt' | 'stuck' | 'error', bad?: string, error?: unknown }>}
  */
 async function readJsonFile(file) {
-  const fsp = require('fs').promises;
   for (let attempt = 0; ; attempt++) {
     try {
       let text = await fsp.readFile(file, 'utf8');
@@ -271,8 +270,6 @@ async function readJsonFile(file) {
  * @param {number} delayMs
  */
 function jsonStore(serialize, delayMs) {
-  const fs = require('fs');
-  const fsp = fs.promises;
   let file = '';
   let readOnly = false;
   /** Bumped on every change; written: the newest version on disk. */

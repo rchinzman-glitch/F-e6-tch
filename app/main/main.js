@@ -9,6 +9,7 @@ const settings = require('./settings');
 const cache = require('./cache');
 const api = require('./api');
 const fluffle = require('./fluffle');
+const backup = require('./backup');
 const viewed = require('./viewed');
 const media = require('./media');
 const library = require('./library');
@@ -244,6 +245,26 @@ function registerIpc() {
     try { return JSON.parse(await fsp.readFile(r.filePaths[0], 'utf8')); }
     catch { throw new Error('That file isn\'t valid JSON'); }
   });
+  // Backup and restore.
+  handle('backup:save', async (opts) => {
+    const o = /** @type {Record<string, unknown>} */ (opts && typeof opts === 'object' ? opts : {});
+    const day = new Date().toISOString().slice(0, 10);
+    const dlg = { defaultPath: path.join(app.getPath('documents'), `F-e6-tch-backup-${day}.json`), filters: [{ name: 'JSON', extensions: ['json'] }] };
+    const r = win && !win.isDestroyed() ? await dialog.showSaveDialog(win, dlg) : await dialog.showSaveDialog(dlg);
+    if (r.canceled || !r.filePath) return null;
+    return backup.saveTo(r.filePath, { includeKey: o.includeKey === true, includeViewed: o.includeViewed === true });
+  });
+  handle('backup:open', async () => {
+    /** @type {Electron.OpenDialogOptions} */
+    const dlg = { properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }], defaultPath: app.getPath('documents') };
+    const r = win && !win.isDestroyed() ? await dialog.showOpenDialog(win, dlg) : await dialog.showOpenDialog(dlg);
+    if (r.canceled || !r.filePaths[0]) return null;
+    return backup.open(r.filePaths[0]);
+  });
+  handle('backup:restore', (token, opts) => backup.restore(String(token), /** @type {any} */ (opts && typeof opts === 'object' ? opts : {})));
+  handle('backup:undo', () => backup.undo());
+  handle('backup:status', () => backup.status());
+  handle('backup:openFolder', async () => { const s = await backup.status(); await fsp.mkdir(s.folder, { recursive: true }); return openFolder(s.folder); });
   handle('tidy:removeCopies', (files) => thenChanged(library.removeCopies(files)));
   handle('tidy:better', () => jobs.submit(library.betterJob()).promise);
   handle('tidy:replace', (oldId, newId, file) => thenChanged(library.replace(oldId, newId, file)));
@@ -305,7 +326,10 @@ function registerIpc() {
   });
 
   handle('posts:favorite', (id, on) => api.setFavorite(Number(id), on === true));
-  handle('posts:vote', (id, score) => api.vote(Number(id), score === 1 ? 1 : score === -1 ? -1 : /** @type {any} */ (0)));
+  handle('posts:vote', (id, score) => {
+    if (score !== 1 && score !== -1) throw new Error('A vote is up (1) or down (-1)');
+    return api.vote(Number(id), score);
+  });
   handle('viewed:list', () => viewed.list());
   handle('viewed:mark', (ids) => viewed.mark(ids));
   handle('viewed:clear', () => viewed.clear());
@@ -349,6 +373,7 @@ app.whenReady().then(async () => {
   viewed.load().catch(() => { /* starts empty */ });
   record.load().catch(() => { /* starts empty */ }).then(() => library.cleanLeftovers()).catch(() => 0).then(() => library.scan()).then((r) => send('library:changed', r)).catch(() => { /* the window scans again on demand */ });
   cache.purge().catch(() => { /* housekeeping only; tried again later */ });
+  backup.startWeekly();
   follows.start({ status: (s) => send('follows:status', s), changed: () => send('follows:changed', null) });
   setInterval(() => cache.purge().catch(() => { /* tried again next time */ }), 30 * 60e3);
 });

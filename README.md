@@ -67,6 +67,7 @@ The full walkthrough, with screenshots, is in the **[user guide](docs/USER_GUIDE
 | Viewed posts | Posts you've looked at are dimmed (or hidden, or shown as usual) in the grid; forgotten after 30 days by default |
 | Hover zoom | A larger picture when the mouse rests on a thumbnail (or Z) |
 | Favorite and vote | ♥ ▲ ▼ on thumbnails and in the viewer, on your e621 account (signed in) |
+| Backup and restore | One file with your settings, follows, saved searches and lists; Merge or Replace, with Undo; optional weekly backups |
 | Following | Follow an artist, search, pool, set or favorites; checked every few hours (one request each); new posts badged; optional auto-save per follow |
 | Browse mode | Start from a post or tags; shows posts with any tag in the mix; every N posts add a related tag; **drift** sets how far afield it goes |
 | Reverse search | Drop a picture or video: exact match by MD5, else e621's IQDB similar-image search, plus Fluffle (other art sites; off until you turn it on) |

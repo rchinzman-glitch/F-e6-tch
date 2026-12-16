@@ -110,6 +110,10 @@ interface Settings {
   viewedForgetDays: number;
   /** Hover zoom delay in ms: 0 (off), 400 or 800. */
   zoomDelay: number;
+  /** A weekly backup in userData/backups (keeps 5; never the API key). */
+  autoBackup: boolean;
+  /** Backups include the viewed list. */
+  backupViewed: boolean;
   browse: BrowseConfig;
   sevenZipPath: string;
   jxlDir: string;
@@ -457,4 +461,15 @@ interface ShortcutDef {
   contexts: ShortcutContext[];
   /** Also works while typing in a box or with a dialog open (panic lock). */
   inField?: boolean;
+}
+
+interface BackupSummary {
+  token: string;
+  file: string;
+  createdAt: string;
+  version: string;
+  includesKey: boolean;
+  counts: { settings: number, follows: number, presets: number, history: number, readerProgress: number, viewed: number | null, removed: number | null };
+  /** Folders in the backup that aren't on this computer. */
+  missing: { category: string, path: string, current: string }[];
 }

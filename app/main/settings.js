@@ -58,6 +58,8 @@ function defaults() {
     viewedHintShown: false,    // the one-time note about faded thumbnails was shown
     viewedForgetDays: 30,      // forget a viewed post after this many days (0 = never)
     zoomDelay: 400,            // hover zoom on thumbnails after this many ms; 0 = off (0, 400 or 800)
+    autoBackup: false,         // a backup in userData/backups once a week (keeps 5; never the API key)
+    backupViewed: false,       // backups include the viewed list
   };
 }
 
@@ -127,6 +129,8 @@ function normalize(s) {
     viewedKeep: s.viewedKeep !== false,
     viewedHintShown: s.viewedHintShown === true,
     viewedForgetDays: Math.round(clamp(s.viewedForgetDays, 0, 365, 30)),
+    autoBackup: s.autoBackup === true,
+    backupViewed: s.backupViewed === true,
     zoomDelay: [0, 400, 800].includes(Number(s.zoomDelay)) ? Number(s.zoomDelay) : 400,
     follows: normalizeFollows(s.follows),
     shortcuts: normalizeShortcuts(s.shortcuts),
@@ -600,4 +604,33 @@ function update(rawPatch) {
   return next;
 }
 
-module.exports = { load, get, update, forUi, keyStorage, CATEGORIES, defaults, normalizeFollow, setFollows, flush, stripOrder, MAX_FOLLOWS, setReaderProgress, readerProgress, setSearchHistory, MAX_PRESETS, normalizePresets, normalizeSearchState };
+/**
+ * A backup being restored. patch is already through clean(). Replace starts from the
+ * defaults (keeping the username and key unless the backup has them); Merge starts from
+ * what's here now. Follows and Reader progress are given whole.
+ * @param {SettingsPatch} patch
+ * @param {{ replace: boolean, follows: Follow[], readerProgress: ReaderProgress[] }} parts
+ * @returns {Settings}
+ */
+function restore(patch, { replace, follows, readerProgress: progress }) {
+  const prev = get();
+  const base = replace ? { ...defaults(), username: prev.username, apiKey: prev.apiKey, keyReentrySkipped: prev.keyReentrySkipped } : prev;
+  if (patch.apiKey !== undefined) unreadableKeyEnc = '';
+  const next = normalize({
+    ...base,
+    ...patch,
+    saveRoots: { ...base.saveRoots, ...patch.saveRoots },
+    browse: { ...base.browse, ...patch.browse },
+    defaultRatings: { ...base.defaultRatings, ...patch.defaultRatings },
+    follows,
+    readerProgress: progress,
+    firstRun: false,
+    keyReentry: false,
+  });
+  current = next;
+  if (pendingSaveTimer) { clearTimeout(pendingSaveTimer); pendingSaveTimer = null; }
+  save(next);
+  return next;
+}
+
+module.exports = { restore, clean, normalizeFollows, normalizeHistory, normalizeReaderProgress, load, get, update, forUi, keyStorage, CATEGORIES, defaults, normalizeFollow, setFollows, flush, stripOrder, MAX_FOLLOWS, setReaderProgress, readerProgress, setSearchHistory, MAX_PRESETS, normalizePresets, normalizeSearchState };
