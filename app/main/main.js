@@ -354,7 +354,7 @@ function registerIpc() {
     if (!lock.hasPin()) return true;
     // Private data first, the PIN last (see lock.forgotReset).
     viewed.clear();
-    if (!viewed.flushSync()) throw new Error('Couldn\'t clear the list of viewed posts (its file can\'t be written), so the PIN is still set.');
+    if (!viewed.flushSync()) { viewed.undoClear(); throw new Error('Couldn\'t clear the list of viewed posts (its file can\'t be written), so the PIN is still set.'); }
     await cache.clear();
     lock.forgotReset();
     settings.flush();
