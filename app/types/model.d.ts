@@ -105,6 +105,8 @@ interface Settings {
   follows: Follow[];
   /** How often follows are checked, in hours (1 to 168). */
   followCheckHours: number;
+  /** Keyboard shortcuts the user changed: action id -> keys (renderer/shortcuts.js has the defaults). */
+  shortcuts: Record<string, string[]>;
 }
 
 /** Settings as the window sees them: the API key never leaves the main process, and

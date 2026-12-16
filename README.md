@@ -63,6 +63,7 @@ The full walkthrough, with screenshots, is in the **[user guide](docs/USER_GUIDE
 | Browse mode | Start from a post or tags; shows posts with any tag in the mix; every N posts add a related tag; **drift** sets how far afield it goes |
 | Reverse search | Drop a picture or video: exact match by MD5, else e621's IQDB similar-image search |
 | Compact | JPEG → lossless JPEG XL (~15% smaller, rebuilt and checked byte for byte), 7-Zip max compression (videos don't shrink), `_archive.json` listing contents with tags and post info |
+| Keyboard | Arrow keys move through the grid, Enter opens, Space selects, S saves; ? lists every shortcut; change any of them in Settings |
 | Gentle on e621 | One request a second, retries with backoff, descriptive User-Agent, 24-hour local cache |
 
 ### Run from source

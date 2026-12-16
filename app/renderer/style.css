@@ -188,3 +188,17 @@ button.follow.on { color: #ffd257; }
 .job .fails { max-height: 140px; overflow-y: auto; color: var(--muted); }
 
 .toast .toast-btn { margin-left: 8px; padding: 1px 8px; font-size: 12px; }
+
+/* Keyboard */
+.cell.focus { outline: 2px solid #ffd257; outline-offset: 1px; }
+kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--panel2); font: 12px Consolas, monospace; text-align: center; margin: 0 2px; }
+table.keys { border-collapse: collapse; width: 100%; margin-bottom: 8px; }
+table.keys td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.keys td:first-child { width: 190px; white-space: nowrap; }
+.dlg h3 { margin: 12px 0 4px; font-size: 14px; }
+.keys-edit { max-height: 300px; overflow-y: auto; }
+.keys-row { display: flex; gap: 8px; align-items: center; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.keys-row.rec { background: #262c3d; }
+.keys-label { flex: 1; }
+.keys-now { min-width: 140px; }
+.keys-row button { padding: 1px 8px; font-size: 12px; }

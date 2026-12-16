@@ -11,9 +11,11 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
 - [Artist, Tags, Pool, Set, Favorites, Post](#artist-tags-pool-set-favorites-post)
 - [Saving posts offline](#saving-posts-offline)
 - [Library](#library)
+- [Following](#following)
 - [Browse mode](#browse-mode)
 - [Reverse search](#reverse-search)
 - [Compact](#compact)
+- [Keyboard](#keyboard)
 - [Settings and blacklist](#settings-and-blacklist)
 - [How the app treats e621's servers](#how-the-app-treats-e621s-servers)
 - [Where things are stored](#where-things-are-stored)
@@ -199,6 +201,54 @@ A one-click "Decompress" is planned. Until then: open the archive with 7-Zip and
 ```
 
 If you upgraded from 0.1.0, the app folder is still `e6 desktop` in place of `F-e6-tch`.
+
+## Keyboard
+
+Press **?** for the list of shortcuts. In the grid, the arrow keys move a yellow focus ring, **Enter** opens the post, **Space** selects it, **Shift** with the arrows selects a range, and **S** saves. Shortcuts don't work while you're typing in a box.
+
+To change one, open **Settings → Shortcuts**, click **Change** and press the new key or combination (Esc cancels). A key can only do one thing in each place: if it's taken, change or reset the other one first. **Reset** puts one back, **Reset all shortcuts** puts them all back.
+
+<!-- shortcuts -->
+
+**Everywhere**
+
+| Keys | Does |
+|---|---|
+| <kbd>?</kbd> | Show keyboard shortcuts |
+
+**Post grid**
+
+| Keys | Does |
+|---|---|
+| <kbd>S</kbd> | Save (the selection, or the post in focus) |
+| <kbd>←</kbd> | Move left |
+| <kbd>→</kbd> | Move right |
+| <kbd>↑</kbd> | Move up |
+| <kbd>↓</kbd> | Move down |
+| <kbd>Shift+←</kbd> | Extend the selection left |
+| <kbd>Shift+→</kbd> | Extend the selection right |
+| <kbd>Shift+↑</kbd> | Extend the selection up |
+| <kbd>Shift+↓</kbd> | Extend the selection down |
+| <kbd>Home</kbd> | First post |
+| <kbd>End</kbd> | Last post loaded |
+| <kbd>Page Up</kbd> | Up a screen |
+| <kbd>Page Down</kbd> | Down a screen |
+| <kbd>Enter</kbd> | Open the post in focus |
+| <kbd>Space</kbd> | Select or unselect the post in focus |
+| <kbd>Esc</kbd> | Clear the selection |
+| <kbd>/</kbd> | Go to "Add a tag" |
+
+**Viewer**
+
+| Keys | Does |
+|---|---|
+| <kbd>S</kbd> | Save (the selection, or the post in focus) |
+| <kbd>→</kbd> or <kbd>D</kbd> | Next post |
+| <kbd>←</kbd> or <kbd>A</kbd> | Previous post |
+| <kbd>Space</kbd> | Select or unselect this post |
+| <kbd>Esc</kbd> | Close the viewer |
+
+<!-- /shortcuts -->
 
 ## Settings and blacklist
 

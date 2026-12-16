@@ -104,6 +104,7 @@ const S = {
   poolNames: new Map(),
   saved: new Set(),
   newIds: new Set(),           // posts marked "new" (opened from Following)
+  focusId: null,               // the post with the keyboard focus ring
   blRules: [], showHidden: false,
   cells: new Map(),
   view: { list: [], idx: -1, original: false },
@@ -360,6 +361,7 @@ function cellFor(p) {
 /** @param {HTMLElement} c @param {Post} p */
 function paintCell(c, p) {
   c.classList.toggle('sel', S.selected.has(p.id));
+  c.classList.toggle('focus', S.focusId === p.id);
   c.classList.toggle('bl', isHidden(p));
   const sv = c.querySelector('[data-saved]');
   if (!(sv instanceof HTMLElement)) return;
@@ -446,6 +448,7 @@ function onGridClick(e) {
     if (S.selected.has(id)) S.selected.delete(id); else S.selected.add(id);
     S.anchor = id;
   } else {
+    S.focusId = id;
     openViewer(id);
     return;
   }
@@ -669,14 +672,119 @@ function setupViewer() {
   $('#vSave').onclick = () => { const p = currentPost(); if (p) Dialogs.save([p.id]); };
   $('#vBrowse').onclick = () => { const p = currentPost(); if (p) Dialogs.browse(p); };
   $('#vStage').addEventListener('click', (e) => { if (e.target === $('#vStage')) closeViewer(); });
-  document.addEventListener('keydown', (e) => {
-    if ($('#viewer').classList.contains('hidden') || !$('#modal').classList.contains('hidden')) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName || '')) return;
-    if (e.key === 'Escape') closeViewer();
-    else if (e.key === 'ArrowRight' || e.key === 'd') stepViewer(1);
-    else if (e.key === 'ArrowLeft' || e.key === 'a') stepViewer(-1);
-    else if (e.key === ' ' && !document.querySelector('#vStage video')) { e.preventDefault(); $('#vSel').click(); }
-    else if (e.key === 's') $('#vSave').click();
+  Keys.addContext(() => ($('#viewer').classList.contains('hidden') ? null : 'viewer'));
+  Keys.on('viewer.close', () => closeViewer());
+  Keys.on('viewer.next', () => stepViewer(1));
+  Keys.on('viewer.prev', () => stepViewer(-1));
+  // Space plays and pauses a video instead.
+  Keys.on('viewer.select', () => (document.querySelector('#vStage video') ? false : $('#vSel').click()));
+}
+
+// ---------- keyboard: the grid ----------
+/** The thumbnails as shown (a post can appear in more than one group). */
+const gridCells = () => $$('#grid .cell');
+
+/** The cell with the focus ring, if it's still on screen. */
+function focusedCell() {
+  const c = /** @type {HTMLElement | null} */ (document.querySelector('#grid .cell.focus'));
+  if (c) return c;
+  return S.focusId === null ? null : gridCells().find((x) => Number(x.dataset.id) === S.focusId) || null;
+}
+
+/**
+ * Moves the focus ring.
+ * @param {HTMLElement | null} c
+ * @param {{ extend?: boolean }} [opts]  extend: select everything from the anchor to here
+ */
+function setFocus(c, { extend = false } = {}) {
+  if (!c) return;
+  for (const x of $$('#grid .cell.focus')) x.classList.remove('focus');
+  c.classList.add('focus');
+  const id = Number(c.dataset.id);
+  const prev = S.focusId;
+  S.focusId = id;
+  c.scrollIntoView({ block: 'nearest' });
+  if (extend) {
+    const order = visiblePosts().map((p) => p.id);
+    if (S.anchor === null) S.anchor = prev ?? id;
+    const a = order.indexOf(S.anchor), b = order.indexOf(id);
+    if (a >= 0 && b >= 0) for (let i = Math.min(a, b); i <= Math.max(a, b); i++) S.selected.add(order[i]);
+    repaint();
+  } else S.anchor = id;
+  if (sentinelVisible()) loadMore();
+}
+
+/**
+ * The cell next to `c` in a direction, by where cells sit on screen (so it works with
+ * any column count and with group headings in between).
+ * @param {HTMLElement} c
+ * @param {'left' | 'right' | 'up' | 'down'} dir
+ */
+function neighbour(c, dir) {
+  const cells = gridCells();
+  const i = cells.indexOf(c);
+  if (dir === 'left') return cells[i - 1] || null;
+  if (dir === 'right') return cells[i + 1] || null;
+  const r = c.getBoundingClientRect();
+  const cx = r.left + r.width / 2;
+  const rows = cells.map((x) => x.getBoundingClientRect()).map((b, k) => ({ k, b }))
+    .filter(({ b }) => (dir === 'down' ? b.top > r.top + 2 : b.top < r.top - 2));
+  if (!rows.length) return null;
+  const rowTop = dir === 'down' ? Math.min(...rows.map((x) => x.b.top)) : Math.max(...rows.map((x) => x.b.top));
+  const row = rows.filter((x) => Math.abs(x.b.top - rowTop) < 2);
+  row.sort((a, b) => Math.abs(a.b.left + a.b.width / 2 - cx) - Math.abs(b.b.left + b.b.width / 2 - cx));
+  return cells[row[0].k];
+}
+
+/** @param {'left' | 'right' | 'up' | 'down'} dir @param {boolean} extend */
+function moveFocus(dir, extend) {
+  const cur = focusedCell();
+  if (!cur) { setFocus(gridCells()[0] || null); return; }
+  setFocus(neighbour(cur, dir), { extend });
+}
+
+/** @param {number} sign 1 for Page Down, -1 for Page Up */
+function pageFocus(sign) {
+  let c = focusedCell();
+  if (!c) { setFocus(gridCells()[0] || null); return; }
+  const wrap = $('#gridWrap').getBoundingClientRect();
+  const start = c.getBoundingClientRect().top;
+  for (;;) {
+    const n = neighbour(c, sign > 0 ? 'down' : 'up');
+    if (!n || Math.abs(n.getBoundingClientRect().top - start) > wrap.height - c.offsetHeight) { if (n) c = n; break; }
+    c = n;
+  }
+  setFocus(c);
+}
+
+function setupGridKeys() {
+  Keys.on('grid.left', () => moveFocus('left', false));
+  Keys.on('grid.right', () => moveFocus('right', false));
+  Keys.on('grid.up', () => moveFocus('up', false));
+  Keys.on('grid.down', () => moveFocus('down', false));
+  Keys.on('grid.extendLeft', () => moveFocus('left', true));
+  Keys.on('grid.extendRight', () => moveFocus('right', true));
+  Keys.on('grid.extendUp', () => moveFocus('up', true));
+  Keys.on('grid.extendDown', () => moveFocus('down', true));
+  Keys.on('grid.first', () => setFocus(gridCells()[0] || null));
+  Keys.on('grid.last', () => setFocus(gridCells().at(-1) || null));
+  Keys.on('grid.pageUp', () => pageFocus(-1));
+  Keys.on('grid.pageDown', () => pageFocus(1));
+  Keys.on('grid.open', () => { const c = focusedCell(); if (!c) return false; openViewer(Number(c.dataset.id)); });
+  Keys.on('grid.toggle', () => {
+    const c = focusedCell(); if (!c) return false;
+    const id = Number(c.dataset.id);
+    if (S.selected.has(id)) S.selected.delete(id); else S.selected.add(id);
+    S.anchor = id; repaint();
+  });
+  Keys.on('grid.clear', () => { if (!S.selected.size) return false; S.selected.clear(); repaint(); });
+  Keys.on('grid.findTag', () => { $('#tagInput').focus(); });
+  Keys.on('save', () => {
+    if (Keys.context() === 'viewer') { $('#vSave').click(); return; }
+    const c = focusedCell();
+    const ids = S.selected.size ? [...S.selected] : c ? [Number(c.dataset.id)] : [];
+    if (!ids.length) return false;
+    Dialogs.save(ids);
   });
 }
 
@@ -712,6 +820,8 @@ async function init() {
   setupTagInput();
   setupViewer();
   setupStatus();
+  Keys.setup();
+  setupGridKeys();
   Follows.setup();
   Jobs.setup();
 

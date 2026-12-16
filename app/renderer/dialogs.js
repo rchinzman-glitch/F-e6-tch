@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, S, h, $, $$, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText */
+/* global e6, S, h, $, $$, Keys, setSource, reload, toast, openViewer, closeViewer, media, thumbOf, fmtBytes, fmtNum, prettyTag, applySettings, renderSidebar, renderGrid, updateCounts, repaint, refreshLibraryCount, resolveCats, catOf, isClientSource, Browse, errText */
 
 const Dialogs = (() => {
   /** @type {(() => void) | null} */
@@ -29,7 +29,8 @@ const Dialogs = (() => {
     if (onClose) { const f = onClose; onClose = null; f(); }
   }
   $('#modal').addEventListener('mousedown', (e) => { if (e.target === $('#modal') && !$('#dlg').dataset.busy) close(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden') && !$('#dlg').dataset.busy) close(); });
+  // preventDefault: the same Esc mustn't also close the viewer underneath (renderer/keys.js).
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden') && !$('#dlg').dataset.busy) { e.preventDefault(); close(); } });
 
   const cancelBtn = (label = 'Cancel') => h('button', { onclick: close }, label);
   /** @param {string} label @param {...Kid} el */
@@ -532,6 +533,9 @@ const Dialogs = (() => {
       h('fieldset', {}, h('legend', {}, 'Following'),
         row('Check every (hours)', followHours, h('span', { class: 'small' }, 'at least 1; also checked 30 seconds after the app starts'))),
       h('fieldset', {}, h('legend', {}, 'Compact'), row('7-Zip program', sz)),
+      h('fieldset', {}, h('legend', {}, 'Shortcuts'),
+        h('div', { class: 'note' }, 'Changes save straight away. A key can only do one thing in each place. Press ? anywhere for the list.'),
+        Keys.settingsSection()),
       h('fieldset', {}, h('legend', {}, 'Video'), h('div', { class: 'row' }, h('label', {}, autoplay, ' Autoplay'), h('label', {}, mute, ' Start muted'))),
     ], [cancelBtn(), saveBtn], { wide: true });
   }

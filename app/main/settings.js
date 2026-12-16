@@ -43,6 +43,7 @@ function defaults() {
     jxlDir: '',                // blank = find cjxl/djxl automatically (bundled copy first)
     keyReentrySkipped: false,  // Skip on "Sign in again"
     follows: [],               // see normalizeFollow; changed only through main/follows.js
+    shortcuts: {},             // action id -> keys, only where the user changed them
     followCheckHours: 4,
   };
 }
@@ -105,7 +106,29 @@ function normalize(s) {
     keyReentrySkipped: s.keyReentrySkipped === true,
     followCheckHours: Math.round(clamp(s.followCheckHours, 1, 168, 4)),
     follows: normalizeFollows(s.follows),
+    shortcuts: normalizeShortcuts(s.shortcuts),
   };
+}
+
+// ---------- keyboard shortcuts (the user's own keys; defaults live in renderer/shortcuts.js) ----------
+
+const SHORTCUT_ID = /^[a-z][A-Za-z]{0,20}(\.[a-z][A-Za-z]{0,30})?$/;
+// Ctrl+, Alt+, Shift+ (in that order), then one key: a letter or digit, a symbol, F1-F24 or a named key.
+const COMBO = /^(Ctrl\+)?(Alt\+)?(Shift\+)?([A-Z0-9]|[!-/:-@[-`{-~]|F([1-9]|1[0-9]|2[0-4])|Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown|Enter|Escape|Space|Tab|Backspace|Delete|Insert)$/;
+
+/**
+ * @param {unknown} v
+ * @returns {Record<string, string[]>}
+ */
+function normalizeShortcuts(v) {
+  /** @type {Record<string, string[]>} */
+  const out = {};
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  for (const [id, keys] of Object.entries(v).slice(0, 200)) {
+    if (!SHORTCUT_ID.test(id) || !Array.isArray(keys)) continue;
+    out[id] = [...new Set(keys.filter((k) => typeof k === 'string' && COMBO.test(k)))].slice(0, 4);
+  }
+  return out;
 }
 
 // ---------- follows ----------
@@ -317,6 +340,7 @@ function clean(patch) {
   for (const [k, v] of Object.entries(patch || {})) {
     // Follows change only through main/follows.js.
     if (!Object.hasOwn(base, k) || v === undefined || k === 'follows') continue;
+    if (k === 'shortcuts') { out.shortcuts = normalizeShortcuts(v); continue; }
     const want = base[k];
     if (typeof want === 'object' && want !== null) {
       if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
