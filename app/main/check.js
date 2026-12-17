@@ -22,6 +22,7 @@ const record = require('./record');
 const cache = require('./cache');
 const compact = require('./compact');
 const sevenzip = require('./sevenzip');
+const crypto = require('crypto');
 const { md5File, writeJsonAtomic, exists, withLock, parseMediaName, folderLockKey, errorMessage } = require('./util');
 
 const PRIO = 6;              // behind everything the user asked for
@@ -256,7 +257,7 @@ function redownloadJob(items) {
           if (file) {
             // Downloaded first, outside the folder's lock, so saves into that folder aren't held
             // up by a slow download; the lock is only taken to swap the files.
-            const tmp = `${file}.${process.pid}.part`;
+            const tmp = `${file}.${process.pid}${crypto.randomInt(1e6)}.part`;
             try {
               const cached = await cache.freshMedia(/** @type {string} */ (p.fileUrl));
               if (cached) await fsp.copyFile(cached.file, tmp);

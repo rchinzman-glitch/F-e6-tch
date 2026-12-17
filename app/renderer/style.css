@@ -90,7 +90,8 @@ a { color: var(--link); }
 /* Narrower windows drop the top bar's labels in stages (each button keeps its tooltip, and its
    name for screen readers): first the long words, then the six lookups, then the rest. */
 @media (max-width: 1560px) { .topbar .lbl-x { display: none; } }
-@media (max-width: 1320px) {
+/* Help made the bar wider: the lookups go to icons before anything wraps to a second row. */
+@media (max-width: 1480px) {
   .lookups .lk .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .lookups .lk::before { margin-right: 0; }
   .lookups .lk { padding: 5px 8px; }
@@ -149,7 +150,7 @@ a { color: var(--link); }
 /* Narrower windows: the hint goes (the Save button's tooltip says the same), then Slideshow and Select all/none show icons only.
    Read, History, Export CBZ, Remove and Save selected keep their text on purpose: it changes (counts) or is the only cue. */
 @media (max-width: 1400px) { .selhint { display: none; } }
-@media (max-width: 1180px) {
+@media (max-width: 1480px) {
   .selbar [data-ico] .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .selbar [data-ico]:has(.lbl)::before { margin-right: 0; }
 }
@@ -468,6 +469,7 @@ body.locked > :not(.lock-screen) { visibility: hidden; }
 .note-body.up { top: auto; bottom: 100%; margin: 0 0 4px; }
 .note-body.left { left: auto; right: 0; }
 .notes-chip:not(.on) { opacity: .6; text-decoration: line-through; }
+.notes-chip:not(.on)::after { content: " hidden"; }
 body.notes-off .notes-layer { display: none; }
 .notes-chip.on { border-color: var(--accent); }
 

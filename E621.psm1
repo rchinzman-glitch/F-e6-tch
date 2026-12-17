@@ -143,6 +143,15 @@ function Invoke-E621Retry {
     }
 }
 
+function Get-E621TimeoutArgs {
+    <# -TimeoutSec only limits connecting on PowerShell 7.4 and later; there,
+       -OperationTimeoutSeconds limits a request that stops sending. #>
+    param([int]$Seconds)
+    $a = @{ TimeoutSec = $Seconds }
+    if ((Get-Command Invoke-WebRequest).Parameters.ContainsKey('OperationTimeoutSeconds')) { $a['OperationTimeoutSeconds'] = $Seconds }
+    $a
+}
+
 function Invoke-E621Api {
     <# Calls an e621 JSON endpoint, holding to 1 request per second. #>
     [CmdletBinding()]
@@ -161,7 +170,8 @@ function Invoke-E621Api {
 
     try {
         Invoke-E621Retry -Session $Session -What "API call $Path" -Action {
-            Invoke-RestMethod -Uri $uri -Headers $Session.Headers -UserAgent $Session.UserAgent -TimeoutSec $Session.TimeoutSec
+            $t = Get-E621TimeoutArgs $Session.TimeoutSec
+            Invoke-RestMethod -Uri $uri -Headers $Session.Headers -UserAgent $Session.UserAgent @t
         }
     }
     finally {
@@ -313,7 +323,8 @@ function Save-E621Post {
         try {
             Invoke-E621Retry -Session $Session -What "Download of post $($post.id)" -Action {
                 # Big videos take a while: the time limit here is ten times the API's.
-                Invoke-WebRequest -Uri $info.Url -OutFile $tmp -UserAgent $Session.UserAgent -TimeoutSec ($Session.TimeoutSec * 10)
+                $t = Get-E621TimeoutArgs ($Session.TimeoutSec * 10)
+                Invoke-WebRequest -Uri $info.Url -OutFile $tmp -UserAgent $Session.UserAgent @t
             }
             $hash = (Get-FileHash -LiteralPath $tmp -Algorithm MD5).Hash
             if ($info.Md5 -and $hash -ne $info.Md5.ToUpperInvariant()) {

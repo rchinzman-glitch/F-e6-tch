@@ -16,4 +16,4 @@ declare function renderGrid(...a: any[]): any;
 declare function refreshLibraryCount(...a: any[]): any;
 interface Window { [key: string]: any }
 // querySelector results used as the inputs and pictures the tests know them to be.
-interface Element { value: any; complete: boolean; naturalWidth: number; dataset: DOMStringMap; click(): void; blur(): void }
+interface Element { value: any; selectedOptions: HTMLCollectionOf<HTMLOptionElement>; complete: boolean; naturalWidth: number; dataset: DOMStringMap; click(): void; blur(): void }
