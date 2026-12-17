@@ -5,8 +5,11 @@ const Dialogs = (() => {
   /** @type {(() => void) | null} */
   let onClose = null;
   /** A dialog put aside while another opens over it (Help), brought back when that one closes. */
-  /** @type {{ cls: string, nodes: Node[], onClose: (() => void) | null, busy: string | undefined, scroll: number } | null} */
+  /** @type {{ id: number, cls: string, nodes: Node[], onClose: (() => void) | null, busy: string | undefined, scroll: number } | null} */
   let under = null;
+  /** Each dialog shown gets a number, so its own close function closes it, even when it's under Help. */
+  let seq = 0;
+  let current = 0;
 
   /**
    * Opens the dialog.
@@ -19,7 +22,7 @@ const Dialogs = (() => {
   function show(title, body, buttons = [], { wide = false, cls = '', over = false, onClose: whenClosed } = {}) {
     const dlg = $('#dlg');
     if (over && !under && !$('#modal').classList.contains('hidden')) {
-      under = { cls: dlg.className, nodes: [...dlg.childNodes], onClose, busy: dlg.dataset.busy, scroll: dlg.scrollTop };
+      under = { id: current, cls: dlg.className, nodes: [...dlg.childNodes], onClose, busy: dlg.dataset.busy, scroll: dlg.scrollTop };
       delete dlg.dataset.busy;
       onClose = null;
     } else {
@@ -32,12 +35,20 @@ const Dialogs = (() => {
     $('#modal').classList.remove('hidden');
     const first = /** @type {HTMLElement | null} */ (dlg.querySelector('input:not([type=checkbox]):not([type=radio]), textarea'));
     if (first) setTimeout(() => first.focus(), 30);
-    return close;
+    const id = ++seq;
+    current = id;
+    return () => closeDialog(id);
   }
+  /**
+   * Closes the dialog on top (a dialog put aside under Help comes back). Code that closes
+   * its own dialog later, when work finishes, should use the function show() returned:
+   * that one closes the right dialog even while Help is over it.
+   */
   function close() {
     const f = onClose; onClose = null;
     if (under) {
       const u = under; under = null;
+      current = u.id;
       const dlg = $('#dlg');
       dlg.className = u.cls;
       dlg.replaceChildren(...u.nodes);
@@ -49,6 +60,15 @@ const Dialogs = (() => {
       $('#dlg').replaceChildren();
     }
     if (f) f();
+  }
+  /** Closes dialog id: the one on top, or the one under Help (Help stays open). @param {number} id */
+  function closeDialog(id) {
+    if ($('#modal').classList.contains('hidden')) return;
+    if (id === current) { close(); return; }
+    if (under && under.id === id) {
+      const f = under.onClose; under = null;
+      if (f) f();
+    }
   }
   $('#modal').addEventListener('mousedown', (e) => { if (e.target === $('#modal') && !$('#dlg').dataset.busy) close(); });
   // preventDefault: the same Esc mustn't also close the viewer underneath (renderer/keys.js).

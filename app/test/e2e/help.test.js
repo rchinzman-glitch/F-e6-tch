@@ -84,6 +84,15 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await win.keyboard.press('Escape');
   ok(await win.locator('#modal.hidden').count() === 1, 'and Esc then closes Settings');
 
+  // A dialog under the guide that closes itself (work finishing) goes; the guide stays.
+  await win.evaluate(() => { window.__closed = 0; window.__closeIt = Dialogs.show('Busy work', ['working'], [], { onClose: () => { window.__closed++; } }); });
+  await win.keyboard.press('F1');
+  await win.waitForSelector('#dlg.help');
+  await win.evaluate(() => window.__closeIt());
+  ok(await win.locator('#dlg.help').count() === 1 && await win.evaluate(() => window.__closed) === 1, 'a dialog closing itself under the guide leaves the guide open');
+  await win.keyboard.press('Escape');
+  ok(await win.locator('#modal.hidden').count() === 1, 'and closing the guide then closes everything');
+
   // The guide opens where it was left.
   await win.click('#helpBtn'); await win.waitForSelector('#dlg.help');
   await win.locator('#dlg .help-toc a', { hasText: 'Compact' }).first().click();

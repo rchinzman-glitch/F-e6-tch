@@ -346,7 +346,7 @@ Links:
 
 - An e621 post link (`e621.net/posts/<number>`) opens that post.
 - An e621 picture link (`static1.e621.net/...`), whether the full file, the sample or the thumbnail, is looked up by the MD5 in its name first. If no post has that file (it may have been deleted or replaced), the picture is downloaded and searched like any other link.
-- Any other link to a picture or video is downloaded (up to 200 MB) and searched the same way as a file. A link to a web page is refused: open the page and copy the picture's own address instead. Links to this PC or your local network are refused too. The downloaded copy is a temporary file, removed when the app closes (or at a later start, after a crash).
+- Any other link to a picture or video is downloaded (up to 200 MB) and searched the same way as a file. A link to a web page is refused: open the page and copy the picture's own address instead. Links to this PC or your local network are refused too. These downloads go straight to the site, not through a proxy set in Windows. The downloaded copy is a temporary file, removed when the app closes (or at a later start, after a crash).
 
 A link dragged into the box is filled in for you. e621 links are looked up at once; for any other site, press **Search** to download it.
 

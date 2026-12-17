@@ -18,14 +18,16 @@ const fsp = require('fs').promises;
 const fs = require('fs');
 const { Transform } = require('stream');
 const { pipeline } = require('stream/promises');
-const pkg = require('../package.json');
+const { appUserAgent } = require('./util');
 
 /** Largest picture or video taken from the web or a drop. */
 const MAX_BYTES = 200 * 1024 * 1024;
 /** Temporary files kept at once beyond those still in use (younger than KEEP_MS). */
 const KEEP = 8;
 const KEEP_MS = 10 * 60e3;
-const FETCH_TIMEOUT_MS = 60000;
+/** No answer at all in this long gives up; nor does a download that stops sending for STALL_MS. */
+const FIRST_MS = 30000;
+const STALL_MS = 60000;
 const MAX_REDIRECTS = 5;
 const DIR_PREFIX = 'f-e6-tch-lookup-';
 
@@ -139,7 +141,7 @@ function getOnce(u, signal) {
     if (net.isIP(host) && !isPublic(host)) { reject(new Error(PRIVATE)); return; }
     const mod = u.protocol === 'https:' ? https : http;
     const req = mod.get(u, {
-      headers: { 'User-Agent': `F-e6-tch/${pkg.version} (desktop app; https://github.com/rchinzman-glitch/F-e6-tch)`, Accept: 'image/*,video/*' },
+      headers: { 'User-Agent': appUserAgent(), Accept: 'image/*,video/*' },
       lookup: /** @type {any} */ (publicLookup),
       signal,
     }, resolve);
@@ -205,13 +207,31 @@ async function saveBytes(bytes, name, type) {
 
 /**
  * Fetches a picture or video from the web into a temporary file. Redirects are followed
- * (up to 5), each one checked like the link itself.
+ * (up to 5, never from https to http), each one checked like the link itself. Gives up
+ * after 30 s with no answer, or 60 s without data; a large video can take as long as it needs.
  * @param {string} raw
  * @returns {Promise<string>}
  */
 async function download(raw) {
-  let u = new URL(raw);
-  const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  const u = new URL(raw);
+  const ac = new AbortController();
+  const signal = ac.signal;
+  let timer = setTimeout(() => ac.abort(new Error('That site didn\'t answer in 30 s')), FIRST_MS);
+  const kick = () => { clearTimeout(timer); timer = setTimeout(() => ac.abort(new Error('The download stalled for 60 s')), STALL_MS); };
+  try {
+    return await fetchTo(u, signal, kick);
+  } catch (e) {
+    throw signal.aborted && signal.reason instanceof Error ? signal.reason : e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * @param {URL} u @param {AbortSignal} signal @param {() => void} kick  restarts the stall timer
+ * @returns {Promise<string>}
+ */
+async function fetchTo(u, signal, kick) {
   /** @type {import('http').IncomingMessage} */
   let res;
   for (let hop = 0; ; hop++) {
@@ -221,12 +241,15 @@ async function download(raw) {
     if (code >= 300 && code < 400 && res.headers.location) {
       res.resume();
       if (hop >= MAX_REDIRECTS) throw new Error('That link redirects too many times');
-      u = new URL(res.headers.location, u);
+      const next = new URL(res.headers.location, u);
+      if (u.protocol === 'https:' && next.protocol !== 'https:') throw new Error('That link redirects from a secure (https) address to an insecure one, which isn\'t followed');
+      u = next;
       continue;
     }
     if (code < 200 || code >= 300) { res.resume(); throw new Error(statusText(code)); }
     break;
   }
+  kick();
   const type = String(res.headers['content-type'] || '');
   if (!/^(image|video)\//i.test(type)) { res.resume(); throw new Error('That link isn\'t a picture or video (it may be a web page: open it and copy the picture\'s own address)'); }
   if (Number(res.headers['content-length']) > MAX_BYTES) { res.resume(); throw new Error('That file is over 200 MB'); }
@@ -234,6 +257,7 @@ async function download(raw) {
   let got = 0;
   const limit = new Transform({
     transform(chunk, _enc, done) {
+      kick();
       got += chunk.length;
       done(got > MAX_BYTES ? new Error('That file is over 200 MB') : null, chunk);
     },
