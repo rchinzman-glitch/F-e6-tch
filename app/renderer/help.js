@@ -37,14 +37,50 @@ const Help = (() => {
     s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, text, href) => {
       const u = href.replace(/&amp;/g, '&');
       if (u.startsWith('#')) return keep(`<a href="#" data-anchor="${esc(u.slice(1))}">`) + text + keep('</a>');
-      const ext = /^https?:\/\//i.test(u) ? u : /^[\w./-]+$/.test(u) ? new URL(u, REPO).toString() : null;
+      const ext = /^https:\/\//i.test(u) ? u : /^[\w./-]+$/.test(u) ? new URL(u, REPO).toString() : null;
       return ext ? keep(`<a href="#" data-href="${esc(ext)}" title="${esc(ext)}">`) + text + keep('</a>') : text;
     });
     s = s.replace(/&lt;kbd&gt;(.*?)&lt;\/kbd&gt;/g, '<kbd>$1</kbd>');
     s = s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
     s = s.replace(/(^|[\s(])[*_]([^*_\s][^*_]*?)[*_](?=[\s).,;:!?]|$)/g, '$1<i>$2</i>');
-    // eslint-disable-next-line no-control-regex
+    // eslint-disable-next-line no-control-regex -- \u0000 marks the kept pieces: it can't occur in the guide's text
     return s.replace(/\u0000(\d+)\u0000/g, (_m, i) => kept[Number(i)]);
+  }
+
+  // What the rendered guide may hold once it's in the page; anything else is shown as text.
+  const TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'UL', 'OL', 'LI', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD',
+    'PRE', 'CODE', 'A', 'IMG', 'B', 'I', 'KBD', 'BLOCKQUOTE', 'FIGURE']);
+  /** @type {Record<string, (v: string) => boolean>} */
+  const ATTRS = {
+    id: (v) => /^help-[\p{L}\p{N}_-]*$/u.test(v), href: (v) => v === '#', 'data-anchor': () => true,
+    'data-href': (v) => /^https:\/\//i.test(v), title: () => true, alt: () => true, loading: (v) => v === 'lazy',
+    src: (v) => /^e6media:\/\/help\/images\/[\w.-]+\.png$/.test(v),
+  };
+
+  /**
+   * The rendered guide as page nodes. Parsed inert (DOMParser runs no scripts and loads
+   * nothing), then copied over through the lists above, so even a mistake in render()
+   * can't put a script, a handler or an outside picture in the window.
+   * @param {string} html
+   * @returns {DocumentFragment}
+   */
+  function toNodes(html) {
+    const doc = new DOMParser().parseFromString(`<!doctype html><body>${html}`, 'text/html');
+    const frag = document.createDocumentFragment();
+    /** @param {Node} from @param {Node} to */
+    const copy = (from, to) => {
+      for (const n of from.childNodes) {
+        if (n.nodeType === Node.TEXT_NODE) { to.appendChild(document.createTextNode(n.textContent || '')); continue; }
+        if (!(n instanceof Element)) continue;
+        if (!TAGS.has(n.tagName)) { to.appendChild(document.createTextNode(n.textContent || '')); continue; }
+        const el = document.createElement(n.tagName.toLowerCase());
+        for (const a of n.attributes) if (Object.hasOwn(ATTRS, a.name) && ATTRS[a.name](a.value)) el.setAttribute(a.name, a.value);
+        copy(n, el);
+        to.appendChild(el);
+      }
+    };
+    copy(doc.body, frag);
+    return frag;
   }
 
   /** @param {string} line */
@@ -183,7 +219,7 @@ const Help = (() => {
     try { md = await load(); } catch (e) { toast('Couldn\'t open the user guide: ' + errText(e), 'err'); return; }
     const { html, sections } = render(md);
     const article = h('article', { class: 'help-doc', tabindex: '-1' });
-    article.innerHTML = html;
+    article.append(toNodes(html));
     const go = (/** @type {string} */ id) => {
       const el = article.querySelector(`#help-${CSS.escape(id)}`);
       if (el) { el.scrollIntoView({ block: 'start' }); lastScroll = article.scrollTop; }

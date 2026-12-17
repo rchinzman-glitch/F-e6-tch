@@ -22,5 +22,6 @@
     "**/*.js",
     "env.d.ts",
     "../types/model.d.ts"
-  ]
+  ],
+  "exclude": ["lint-canary"]
 }

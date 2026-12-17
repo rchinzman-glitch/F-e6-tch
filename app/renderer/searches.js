@@ -270,7 +270,7 @@ const Searches = (() => {
         done = true; Dialogs.close(); resolve(name);
       };
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok(); } });
-      Dialogs.show(title, [h('div', { class: 'row' }, h('label', {}, 'Name'), input), err],
+      Dialogs.show(title, [h('div', { class: 'row' }, labelFor('Name', [input]), input), err],
         [h('button', { onclick: () => Dialogs.close() }, 'Cancel'), h('button', { class: 'accent', onclick: ok }, 'Save')],
         { onClose: () => { if (!done) resolve(null); } });
       setTimeout(() => input.select(), 40);

@@ -39,7 +39,13 @@ for (const [f, ...args] of runs) {
   const ok = r.status === 0 && /ALL PASS/.test(out) && /^PASS /m.test(out) && !/^FAIL /m.test(out) && !/PAGEERROR/.test(out);
   if (!ok) failed++;
   console.log(`${ok ? 'pass' : 'FAIL'}  ${name}  (${Math.round((Date.now() - t0) / 1000)} s)`);
-  if (!ok) console.log(out.split(/\r?\n/).filter((l) => /FAIL|CRASH|PAGEERROR|Error/.test(l)).slice(0, 20).map((l) => '      ' + l).join('\n'));
+  if (!ok) {
+    const lines = out.split(/\r?\n/);
+    // The failures, and for a crash the lines after it (Playwright's call log says what it waited for).
+    const at = lines.findIndex((l) => /CRASH/.test(l));
+    const shown = lines.filter((l) => /FAIL|PAGEERROR|Error/.test(l)).slice(0, 20).concat(at >= 0 ? lines.slice(at, at + 12) : []);
+    console.log(shown.map((l) => '      ' + l).join('\n'));
+  }
 }
 console.log(failed ? `\n${failed} of ${total} failed` : `\nAll ${total} passed`);
 process.exit(failed ? 1 : 0);

@@ -9,6 +9,12 @@ const Dialogs = (() => {
   /** Each dialog shown gets a number, so its own close function closes it, even when it's under Help. */
   let seq = 0;
   let current = 0;
+  /** What had the focus before the first dialog opened, to give it back when the last one closes. @type {HTMLElement | null} */
+  let returnTo = null;
+  $('#dlg').setAttribute('role', 'dialog');
+  $('#dlg').setAttribute('aria-modal', 'true');
+  $('#dlg').setAttribute('aria-labelledby', 'dlgTitle');
+  $('#dlg').tabIndex = -1;
 
   /**
    * Opens the dialog.
@@ -20,6 +26,7 @@ const Dialogs = (() => {
    */
   function show(title, body, buttons = [], { wide = false, cls = '', over = false, onClose: whenClosed } = {}) {
     const dlg = $('#dlg');
+    if ($('#modal').classList.contains('hidden')) returnTo = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     if (over && !under && !$('#modal').classList.contains('hidden')) {
       under = { id: current, cls: dlg.className, nodes: [...dlg.childNodes], onClose, busy: dlg.dataset.busy, scroll: dlg.scrollTop };
       delete dlg.dataset.busy;
@@ -30,10 +37,11 @@ const Dialogs = (() => {
     }
     onClose = whenClosed || null;
     dlg.className = 'dlg' + (wide ? ' wide' : '') + (cls ? ' ' + cls : '');
-    dlg.replaceChildren(h('h2', {}, title), ...[body].flat().map((k) => (k instanceof Node ? k : k === null || k === undefined || k === false ? '' : String(k))), h('div', { class: 'btns' }, ...buttons));
+    dlg.replaceChildren(h('h2', { id: 'dlgTitle' }, title), ...[body].flat().map((k) => (k instanceof Node ? k : k === null || k === undefined || k === false ? '' : String(k))), h('div', { class: 'btns' }, ...buttons));
     $('#modal').classList.remove('hidden');
     const first = /** @type {HTMLElement | null} */ (dlg.querySelector('input:not([type=checkbox]):not([type=radio]), textarea'));
-    if (first) setTimeout(() => first.focus(), 30);
+    // The focus goes into the dialog: its first text field, else the dialog itself.
+    setTimeout(() => { if (!dlg.contains(document.activeElement)) (first || dlg).focus(); }, 30);
     const id = ++seq;
     current = id;
     return () => closeDialog(id);
@@ -57,6 +65,8 @@ const Dialogs = (() => {
     } else {
       $('#modal').classList.add('hidden');
       $('#dlg').replaceChildren();
+      const back = returnTo; returnTo = null;
+      if (back && back.isConnected && !document.body.classList.contains('locked')) back.focus({ preventScroll: true });
     }
     if (f) f();
   }
@@ -69,6 +79,19 @@ const Dialogs = (() => {
       if (f) f();
     }
   }
+  // Tab and Shift+Tab stay inside the dialog while it's open.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || $('#modal').classList.contains('hidden') || document.body.classList.contains('locked')) return;
+    const dlg = $('#dlg');
+    const all = $$('button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])', dlg)
+      .filter((x) => x instanceof HTMLElement && !x.hasAttribute('disabled') && x.getClientRects().length > 0);
+    if (!all.length) { e.preventDefault(); dlg.focus(); return; }
+    const firstEl = /** @type {HTMLElement} */ (all[0]), lastEl = /** @type {HTMLElement} */ (all[all.length - 1]);
+    const inside = dlg.contains(document.activeElement);
+    if (!inside) { e.preventDefault(); (e.shiftKey ? lastEl : firstEl).focus(); }
+    else if (e.shiftKey && (document.activeElement === firstEl || document.activeElement === dlg)) { e.preventDefault(); lastEl.focus(); }
+    else if (!e.shiftKey && document.activeElement === lastEl) { e.preventDefault(); firstEl.focus(); }
+  });
   $('#modal').addEventListener('mousedown', (e) => { if (e.target === $('#modal') && !$('#dlg').dataset.busy) close(); });
   // preventDefault: the same Esc mustn't also close the viewer underneath (renderer/keys.js).
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.body.classList.contains('locked') && !$('#modal').classList.contains('hidden') && !$('#dlg').dataset.busy) { e.preventDefault(); close(); } });
@@ -89,7 +112,7 @@ const Dialogs = (() => {
     });
   }
   /** @param {string} label @param {...Kid} el */
-  const row = (label, ...el) => h('div', { class: 'row' }, h('label', {}, label), ...el);
+  const row = (label, ...el) => h('div', { class: 'row' }, labelFor(label, el), ...el);
 
   /**
    * Puts a list of the fieldsets' names beside them, each jumping to its section (like Help's contents).
@@ -392,7 +415,7 @@ const Dialogs = (() => {
       const posts = e621All.map((x) => x.post);
       /** @param {{ post: Post, labels: string[] }} x */
       const postCard = (x) => h('div', { class: 'result', onclick: () => { close(); openFound(x.post, posts); } },
-        h('img', { src: thumbOf(x.post) || '' }), h('div', {}, h('span', {}, `#${x.post.id}`), h('b', {}, x.labels.join(' · '))));
+        h('img', { src: thumbOf(x.post) || '', alt: '' }), h('div', {}, h('span', {}, `#${x.post.id}`), h('b', {}, x.labels.join(' · '))));
       /** @param {FluffleHit} x */
       const extCard = (x) => {
         const host = new URL(x.url).hostname.replace(/^www\./, '');
@@ -455,7 +478,7 @@ const Dialogs = (() => {
         jpg = await toJpeg(`e6media://pick/${token}`, isVid);
         const objUrl = URL.createObjectURL(new Blob([/** @type {BlobPart} */ (jpg)], { type: 'image/jpeg' }));
         // Revoked once shown: the picture stays on screen, the blob doesn't stay in memory.
-        preview.append(h('img', { src: objUrl, onload: () => URL.revokeObjectURL(objUrl), onerror: () => URL.revokeObjectURL(objUrl), style: { maxHeight: '120px', borderRadius: '6px' } }));
+        preview.append(h('img', { src: objUrl, alt: 'The picture you chose', onload: () => URL.revokeObjectURL(objUrl), onerror: () => URL.revokeObjectURL(objUrl), style: { maxHeight: '120px', borderRadius: '6px' } }));
       } catch (e) { status.textContent = 'The similar-image search didn\'t work: ' + errText(e); return; }
       // Both at once; neither waits for the other.
       const [iq, fl] = await Promise.allSettled([
@@ -469,7 +492,7 @@ const Dialogs = (() => {
     /** @param {Post} p */
     function showExact(p) {
       results.replaceChildren(h('div', { class: 'results' }, h('div', { class: 'result', onclick: () => { close(); openFound(p, [p]); } },
-        h('img', { src: thumbOf(p) || '' }), h('div', {}, h('span', {}, `#${p.id}`), h('b', {}, 'exact')))));
+        h('img', { src: thumbOf(p) || '', alt: '' }), h('div', {}, h('span', {}, `#${p.id}`), h('b', {}, 'exact')))));
       status.append(' ', h('button', { onclick: () => e6.shell.open(`https://e621.net/posts/${p.id}`) }, 'Open on e621'));
     }
 
