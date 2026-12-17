@@ -527,3 +527,6 @@ body.notes-off .notes-layer { display: none; }
 
 /* Read by screen readers, not shown. */
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Notes stay out of sight while the app is locked (and out of the lock screen's way). */
+body.locked .toasts { display: none; }
