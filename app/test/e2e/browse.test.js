@@ -88,7 +88,8 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ requ
     ok(await until(async () => (await query()) !== before), 'waited for the page (browse:88)');
   }
   const loose = (await query()).split(' ').filter((t) => t.startsWith('~')).map((t) => t.slice(1));
-  ok(loose.length === 2 && loose.every((t) => /^loose(1[89]|20)$/.test(t)), `drift 100 picks from the bottom, and at 50% or more the starter can be dropped (${loose})`);
+  // Within 10% of the bottom of what's left: the 18th to 20th of 20, then of 19.
+  ok(loose.length === 2 && loose.every((t) => /^loose(1[7-9]|20)$/.test(t)), `drift 100 picks from the bottom, and at 50% or more the starter can be dropped (${loose})`);
 
   // ---------- no tag comes back, and a dry list says so ----------
   await win.evaluate(() => Browse.start(['start'], { every: 500, drift: 0, order: 'random', maxTags: 30 }));
