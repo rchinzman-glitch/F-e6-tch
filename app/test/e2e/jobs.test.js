@@ -78,7 +78,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ save
   // Open the drawer; cancel the second save once it is running.
   await win.click('#jobsBtn');
   await win.waitForFunction(() => window.__r.one !== 'pending', null, { timeout: 30000 });
-  ok(await until(win, async () => (await e6.jobs.list()).some((j) => j.label.includes('Tag/two') && j.state === 'running' && j.done >= 2)), 'waited for the page (jobs:81)');
+  ok(await until(win, async () => (await e6.jobs.list()).some((j) => j.label.includes('Tag/two') && j.state === 'running' && j.done >= 2)), 'the Tag/two job is running');
   await win.screenshot({ path: path.join(OUT, 'jobs-drawer.png') });
   const two = (await win.evaluate(() => e6.jobs.list())).find((j) => j.label.includes('Tag/two'));
   await win.evaluate((id) => e6.jobs.cancel(id), two.id);
@@ -102,7 +102,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ save
   ok(await win.locator('.job details summary', { hasText: '2 failed' }).count() === 1, 'drawer shows "2 failed"');
   const before = (await app.evaluate(() => globalThis.__dl.length));
   await win.locator('.job', { hasText: 'Tag/three' }).locator('button', { hasText: 'Retry failed' }).click();
-  ok(await until(win, async () => (await e6.jobs.list()).some((j) => j.label.startsWith('Retry 2 failed') && j.state !== 'queued' && j.state !== 'running')), 'waited for the page (jobs:105)');
+  ok(await until(win, async () => (await e6.jobs.list()).some((j) => j.label.startsWith('Retry 2 failed') && j.state !== 'queued' && j.state !== 'running')), 'the retry job finished');
   const dl = (await app.evaluate(() => globalThis.__dl)).slice(before).map((d) => d.id).sort();
   console.log('retry job:', JSON.stringify((await win.evaluate(() => e6.jobs.list())).find((j) => j.label.startsWith('Retry'))), 'all dl:', JSON.stringify((await app.evaluate(() => globalThis.__dl)).map((d) => d.id)));
   ok(dl.join() === '3003,3005', `Retry failed downloads only the failures (${dl})`);

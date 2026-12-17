@@ -53,12 +53,12 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ requ
   // ---------- every: one tag per 5 posts shown ----------
   await app.evaluate(() => { globalThis.__postq = []; });
   await win.evaluate(() => Browse.start(['start'], { every: 5, drift: 0, order: 'random', maxTags: 8 }));
-  ok(await until(async () => (await added()).length === 1), 'waited for the page (browse:56)');
+  ok(await until(async () => (await added()).length === 1), 'Browse added its first tag');
   const q1 = (await app.evaluate(() => globalThis.__postq)).filter((q) => /start/.test(q.tags || ''));
   ok(q1[0] && q1[0].limit === 5 && q1[0].tags === 'start order:random', `pages are as big as "every" (${JSON.stringify(q1[0])})`);
   ok((await added()).length === 1 && /every 5/.test(await panel()), `after 5 posts shown, one tag added (${await query()})`);
   await win.evaluate(() => loadMore());
-  ok(await until(async () => (await added()).length === 2), 'waited for the page (browse:61)');
+  ok(await until(async () => (await added()).length === 2), 'Browse added its second tag');
   ok((await added()).length === 2, `5 more posts, one more tag (${await query()})`);
   ok(/order:random$/.test(await query()) && (await query()).startsWith('~start ~'), 'the mix is searched as "any of"');
 
@@ -73,7 +73,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ requ
   for (let i = 0; i < 3; i++) {
     const before = await query();
     await win.click('#driftPanel button:has-text("Drift now")');
-    ok(await until(async () => (await query()) !== before), 'waited for the page (browse:76)');
+    ok(await until(async () => (await query()) !== before), 'the close-tag search moved on');
   }
   const capped = (await query()).split(' ').filter((t) => t.startsWith('~'));
   ok(capped.length === 2 && capped[0] === '~start', `never more than 2 tags, and the starter is kept (${capped})`);
@@ -85,10 +85,10 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ requ
   for (let i = 0; i < 2; i++) {
     const before = await query();
     await win.click('#driftPanel button:has-text("Drift now")');
-    ok(await until(async () => (await query()) !== before), 'waited for the page (browse:88)');
+    ok(await until(async () => (await query()) !== before), 'the loose-tag search moved on');
   }
   const loose = (await query()).split(' ').filter((t) => t.startsWith('~')).map((t) => t.slice(1));
-  // Within 10% of the bottom of what's left: the 18th to 20th of 20, then of 19.
+  // From the bottom of what's left: loose17 to loose20 (the second pick comes from the 19 left after the first).
   ok(loose.length === 2 && loose.every((t) => /^loose(1[7-9]|20)$/.test(t)), `drift 100 picks from the bottom, and at 50% or more the starter can be dropped (${loose})`);
 
   // ---------- no tag comes back, and a dry list says so ----------
@@ -97,7 +97,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ requ
   for (let i = 0; i < 25 && !/No further related tags/.test(await panel()); i++) {
     const before = await query();
     await win.click('#driftPanel button:has-text("Drift now")');
-    ok(await until(async () => (await query()) !== before || /No further related tags/.test(await panel()), 8000), 'waited for the page (browse:99)');
+    ok(await until(async () => (await query()) !== before || /No further related tags/.test(await panel()), 8000), 'Browse moved on or ran out of tags');
   }
   const all = (await query()).split(' ').filter((t) => t.startsWith('~'));
   ok(all.length === 21 && new Set(all).size === 21, `all 20 related tags added once each (${all.length - 1})`);

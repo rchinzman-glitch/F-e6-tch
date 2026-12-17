@@ -124,7 +124,7 @@ const until = async (f, ms = 30000) => { const end = Date.now() + ms; while (Dat
   await win.evaluate(async () => applySettings(await e6.settings.set({ fluffleNsfw: false })));
   await app.evaluate(() => { globalThis.__flMode = '503once'; });
   await win.keyboard.press('Escape');
-  await search(); ok(await until(async () => (await fl()).length >= 3, 40000), 'waited for the page (fluffle:127)'); await done();
+  await search(); ok(await until(async () => (await fl()).length >= 3, 40000), 'Fluffle answered with 3 or more matches'); await done();
   const calls = await fl();
   ok(calls.length === 3 && calls[1].at - calls[0].at >= 4900, `at most one search every 5 s (${calls[1] && calls[1].at - calls[0].at} ms)`);
   ok(calls[2].at - calls[1].at >= 9900, `503 retried after at least 10 s (${calls[2].at - calls[1].at} ms)`);
@@ -148,7 +148,7 @@ const until = async (f, ms = 30000) => { const end = Date.now() + ms; while (Dat
   await app.evaluate(() => { globalThis.__flMode = 'bad'; globalThis.__iqdbFail = true; });
   await win.keyboard.press('Escape');
   await win.waitForTimeout(5200);
-  await search(); ok(await until(async () => /Fluffle couldn't search/.test(await win.textContent('#dlg')), 60000), 'waited for the page (fluffle:151)');
+  await search(); ok(await until(async () => /Fluffle couldn't search/.test(await win.textContent('#dlg')), 60000), 'the bad-answer message shows');
   const txt = await win.textContent('#dlg');
   ok(/Fluffle couldn't search this picture: The file is corrupt\./.test(txt) && /e621's similar-image search didn't work/.test(txt), 'both failures reported');
   await app.evaluate(() => { globalThis.__flMode = 'ok'; globalThis.__iqdbFail = false; });
@@ -157,7 +157,7 @@ const until = async (f, ms = 30000) => { const end = Date.now() + ms; while (Dat
   await app.evaluate(() => { globalThis.__flMode = '503always'; globalThis.__fl = []; });
   await win.keyboard.press('Escape');
   await win.waitForTimeout(5200);
-  await search(); ok(await until(async () => /Fluffle is having trouble/.test(await win.textContent('#dlg')), 60000), 'waited for the page (fluffle:160)');
+  await search(); ok(await until(async () => /Fluffle is having trouble/.test(await win.textContent('#dlg')), 60000), 'the 503 message shows');
   const down = await fl();
   ok(down.length === 3 && /Fluffle is having trouble \(HTTP 503\)\. Try again later/.test(await win.textContent('#dlg')), `Fluffle down: tried 3 times, then says so (${down.length} calls)`);
   await app.evaluate(() => { globalThis.__flMode = 'ok'; });

@@ -81,7 +81,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ save
   await win.keyboard.press('ArrowDown'); await win.keyboard.press('ArrowDown');
   ok(await win.locator('#ac div.hl').count() === 1 && /wolf.girl/.test(await win.textContent('#ac div.hl')), 'arrow keys move the highlight');
   await win.keyboard.press('Enter');
-  ok(await until(() => win.evaluate(() => S.tagStates.has('wolf_girl')), 5000), 'waited for the page (grid:84)');
+  ok(await until(() => win.evaluate(() => S.tagStates.has('wolf_girl')), 5000), 'the tag list knows wolf_girl');
   ok(await win.evaluate(() => S.tagStates.get('wolf_girl')) === 'ex' && await win.inputValue('#tagInput') === '', 'Enter adds the highlighted tag, kept as an exclusion');
   await win.evaluate(() => { S.tagStates.clear(); renderSidebar(); reload(); });
   await win.waitForSelector('#grid .cell[data-id="7005"]');
@@ -89,17 +89,17 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ save
   // ---------- grouped sections ----------
   const sections = () => win.evaluate(() => [...document.querySelectorAll('#grid .group-h')].map((g) => `${g.childNodes[0].textContent}=${g.querySelector('.ct').textContent}`));
   await win.click('#groupBtns button[data-g="rating"]');
-  ok(await until(async () => (await sections()).length === 3, 5000), 'waited for the page (grid:92)');
+  ok(await until(async () => (await sections()).length === 3, 5000), 'three rating sections show');
   ok(JSON.stringify(await sections()) === '["Safe=3","Questionable=1","Explicit=1"]', `by rating: biggest first (${await sections()})`);
   await win.click('#groupBtns button[data-g="pool"]');
-  ok(await until(async () => (await sections()).some((s) => s.includes('Short Story'))), 'waited for the page (grid:95)');
+  ok(await until(async () => (await sections()).some((s) => s.includes('Short Story'))), 'the pool section shows its name');
   const byPool = await sections();
   ok(byPool[0] === 'Pool #55: Short Story=3' && byPool.at(-1) === '(not in a pool)=1' && byPool.length === 3, `by pool: names filled in, posts in no pool last (${byPool})`);
   await win.click('#grid .group-h:has-text("Short Story") button:text-is("Select")');
   ok(JSON.stringify(await win.evaluate(() => [...S.selected].sort())) === '[7001,7002,7003]', 'Select picks that section\'s posts');
   await win.evaluate(() => { S.selected.clear(); repaint(); });
   await win.click('#groupBtns button[data-g="artist"]');
-  ok(await until(async () => !(await sections()).some((s) => s.startsWith('(looking up'))), 'waited for the page (grid:102)');
+  ok(await until(async () => !(await sections()).some((s) => s.startsWith('(looking up'))), 'every artist section has its name');
   const byArtist = await sections();
   ok(JSON.stringify(byArtist) === '["ann=2","bo=1","(no artist tag)=2"]', `by artist: conditional_dnp isn't an artist (${byArtist})`);
   ok(await win.locator('#grid .cell[data-id="7001"]').count() === 1, 'each post shows once');

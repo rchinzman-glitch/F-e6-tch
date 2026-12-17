@@ -54,14 +54,14 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   const ar = (await req()).filter((r) => r.startsWith('/tag_aliases.json'));
   ok(ar.length === 1 && /search%5Bstatus%5D=active/.test(ar[0]) && /antecedent_name%5D=wolfy/.test(ar[0]), 'alias lookup asks for active aliases of wolfy');
   // hover
-  ok(await until(async () => /posts on e621/.test(await win.getAttribute('#activeSection .tag:has-text("wolf")', 'title') || '')), 'waited for the page (tagcheck:57)');
+  ok(await until(async () => /posts on e621/.test(await win.getAttribute('#activeSection .tag:has-text("wolf")', 'title') || '')), 'the tag got its e621 count');
   const tip = await win.getAttribute('#activeSection .tag:has-text("wolf")', 'title');
   ok(/(1,000|1.0k) posts on e621 · species/.test(tip || ''), `hover shows count and type (${(tip || '').split('\n')[1]})`);
 
   // 2. several at once: one alias lookup, one info lookup (batched)
   const n0 = (await req()).length;
   await type('-vulpine ~wolff ~badtag order:score wol*');
-  ok(await until(async () => (await win.locator('.tag-hint button').count()) > 0), 'waited for the page (tagcheck:64)');
+  ok(await until(async () => (await win.locator('.tag-hint button').count()) > 0), 'the tag hints show');
   const st2 = await states();
   ok(JSON.stringify(st2) === '[["wolf","on"],["fox","ex"],["wolff","any"],["badtag","any"],["order:score","on"],["wol*","on"]]', `typed batch keeps states, -vulpine → -fox (${JSON.stringify(st2)})`);
   const new2 = (await req()).slice(n0);

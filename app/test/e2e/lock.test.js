@@ -55,7 +55,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await win.waitForSelector('#slideshow');
   ok(/^1 of 4 · #4001/.test(await count()), `starts on the grid, skipping blacklisted and Flash posts (${await count()})`);
   ok(await win.locator('#ssStage img').count() === 1, 'shows the picture');
-  ok(await until(async () => /^2 of 4/.test(await count()), 4000), 'waited for the page (lock:58)');
+  ok(await until(async () => /^2 of 4/.test(await count()), 4000), 'the slideshow reached 2 of 4');
   ok(/^2 of 4 · #4002/.test(await count()), 'moves on after the interval (2 s here)');
   await win.keyboard.press('Space');
   ok(/paused/.test(await count()), 'Space pauses');
@@ -78,7 +78,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await win.evaluate(async () => { S.selected = new Set([4002, 4006]); applySettings(await e6.settings.set({ slideLoop: false })); });
   await win.click('#ssStart');
   ok(/^1 of 2 · #4002/.test(await count()), 'with a selection: only the selected posts');
-  ok(await until(async () => /End of the slideshow/.test(await win.textContent('#toasts')), 7000), 'waited for the page (lock:81)');
+  ok(await until(async () => /End of the slideshow/.test(await win.textContent('#toasts')), 7000), 'the end-of-slideshow toast shows');
   ok(/^2 of 2/.test(await count()) && /End of the slideshow/.test(await win.textContent('#toasts')), 'loop off: stops at the end');
   await win.keyboard.press('ArrowRight');
   ok(/^2 of 2/.test(await count()) && /last post/.test(await win.textContent('#toasts')), 'loop off: → stops at the end');
@@ -220,7 +220,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await win.waitForSelector('#lockScreen .lock-key');
   await win.fill('#lockScreen .lock-key', 'wrongwrongwrongwrongwrong');
   await win.press('#lockScreen .lock-key', 'Enter');
-  ok(await until(async () => /isn't the saved API key/.test(await win.textContent('#lockScreen')), 5000), 'waited for the page (lock:223)');
+  ok(await until(async () => /isn't the saved API key/.test(await win.textContent('#lockScreen')), 5000), 'the wrong-key message shows');
   ok(/isn't the saved API key/.test(await win.textContent('#lockScreen')) && (await win.evaluate(() => e6.lock.status())).hasPin, 'a wrong key: the PIN stays');
   await win.fill('#lockScreen .lock-key', KEY);
   await win.press('#lockScreen .lock-key', 'Enter');
