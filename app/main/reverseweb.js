@@ -102,7 +102,7 @@ function isPublic(ip) {
   return !blocked.check(ip, 'ipv4');
 }
 
-const PRIVATE = 'That link points to this PC or a local network, which isn\'t looked up';
+const PRIVATE = 'That link points to this computer or a local network, which isn\'t looked up';
 
 /**
  * dns.lookup that only answers with public addresses: the connection uses what it returns.

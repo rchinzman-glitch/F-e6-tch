@@ -264,8 +264,10 @@ const Slideshow = (() => {
       const p = list[idx];
       if (!p) return;
       if (document.fullscreenElement) document.exitFullscreen().catch(() => { /* already out */ });
+      const was = playing;
       pause();
-      Dialogs.save([p.id]);
+      // Carries on when the dialog closes, if it was playing before.
+      Dialogs.save([p.id], { onClose: () => { if (was && isOpen() && !playing) toggle(); } });
     });
     Keys.on('slideshow.favorite', () => { const p = list[idx]; if (p) Actions.favoritePost(p); });
     $('#ssStart').addEventListener('click', () => start());

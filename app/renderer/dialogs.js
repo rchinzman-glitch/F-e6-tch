@@ -91,6 +91,23 @@ const Dialogs = (() => {
   }
   /** @param {string} label @param {...Kid} el */
   const row = (label, ...el) => h('div', { class: 'row' }, h('label', {}, label), ...el);
+
+  /**
+   * Puts a list of the fieldsets' names beside them, each jumping to its section (like Help's contents).
+   * @param {(HTMLElement | null | false | undefined)[]} parts
+   */
+  function withJumpList(parts) {
+    const sets = /** @type {HTMLElement[]} */ (parts.filter((p) => p instanceof HTMLElement && p.tagName === 'FIELDSET'));
+    const nav = h('nav', { class: 'jump', 'aria-label': 'Sections' }, ...sets.map((f) => {
+      const name = (f.querySelector('legend')?.textContent || '').replace(/\s*\(.*\)$/, '');
+      return h('a', { href: '#', onclick: (/** @type {Event} */ e) => {
+        e.preventDefault();
+        f.scrollIntoView({ block: 'start' });
+        /** @type {HTMLElement | null} */ (f.querySelector('input, select, textarea, button'))?.focus({ preventScroll: true });
+      } }, name);
+    }));
+    return h('div', { class: 'with-jump' }, nav, h('div', { class: 'jump-main' }, ...parts));
+  }
   /** @param {HTMLElement} input @param {() => unknown} fn */
   const onEnter = (input, fn) => input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); fn(); } });
   /** @param {string} s */
@@ -128,7 +145,7 @@ const Dialogs = (() => {
   }
 
   function pool() {
-    const inp = h('input', { placeholder: 'pool ID, URL, or part of the name' });
+    const inp = h('input', { placeholder: 'pool number, link, or part of the name' });
     const list = h('div', { class: 'list hidden' });
     const go = async () => {
       if (!inp.value.trim()) return;
@@ -147,18 +164,18 @@ const Dialogs = (() => {
   }
 
   function set() {
-    const inp = h('input', { placeholder: 'set ID, URL or short name' });
+    const inp = h('input', { placeholder: 'set number, link or short name' });
     const go = async () => {
       if (!inp.value.trim()) return;
       try {
         const s = await e6.sets.find(inp.value);
-        if (!s) { toast('No set found with that name or ID.', 'err'); return; }
+        if (!s) { toast('No set found with that name or number.', 'err'); return; }
         close();
         setSource({ type: 'set', shortname: s.shortname, name: s.name });
       } catch (e) { toast('Couldn\'t look up the set: ' + errText(e), 'err'); }
     };
     onEnter(inp, go);
-    show('Post set', [row('Set', inp), h('div', { class: 'note' }, 'Use the set\'s ID, its URL, or its short name (shown on the set\'s page).')], [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Open')]);
+    show('Post set', [row('Set', inp), h('div', { class: 'note' }, 'Use the set\'s number, its link, or its short name (shown on the set\'s page).')], [cancelBtn(), h('button', { class: 'accent', onclick: go }, 'Open')]);
   }
 
   function fav() {
@@ -173,7 +190,7 @@ const Dialogs = (() => {
     const inp = h('input', { placeholder: 'https://e621.net/posts/123456 or 123456' });
     const go = () => {
       const m = inp.value.match(/posts\/(\d+)/) || inp.value.trim().match(/^#?(\d+)$/);
-      if (!m) { toast('That isn\'t a post URL or ID.', 'err'); return; }
+      if (!m) { toast('That isn\'t a post link or number.', 'err'); return; }
       close();
       setSource({ type: 'post', id: Number(m[1]) }, { keepTags: false });
     };
@@ -225,8 +242,8 @@ const Dialogs = (() => {
     return { mode: 'byArtist' };
   }
 
-  /** @param {number[]} ids */
-  function save(ids) {
+  /** @param {number[]} ids @param {{ onClose?: () => void }} [opts] onClose: runs when the dialog closes */
+  function save(ids, { onClose: whenClosed } = {}) {
     if (!ids.length) return;
     const d = defaultDest();
     const byArtist = h('input', { type: 'radio', name: 'dm', checked: d.mode === 'byArtist' });
@@ -276,7 +293,12 @@ const Dialogs = (() => {
       try {
         const r = await e6.library.save(ids, dest, ref, { allowRemoved: againBox.checked });
         if (!r) { log.append('Cancelled before it started.\n'); return; }
-        log.append(`Done. Saved ${r.saved}, already there ${r.already}${r.skipped ? `, skipped ${r.skipped} you removed before` : ''}${r.noUrl ? `, no file URL ${r.noUrl}` : ''}${r.failed ? `, failed ${r.failed}` : ''}.\n`);
+        const parts = [`${r.saved} saved`];
+        if (r.already) parts.push(`${r.already} ${r.already === 1 ? 'was' : 'were'} already there`);
+        if (r.skipped) parts.push(`${r.skipped} skipped (you removed ${r.skipped === 1 ? 'it' : 'them'} before)`);
+        if (r.noUrl) parts.push(`${r.noUrl} ${r.noUrl === 1 ? 'has' : 'have'} no file on e621 (sign in to see posts hidden from guests)`);
+        if (r.failed) parts.push(`${r.failed} couldn't be saved`);
+        log.append(`Done: ${parts.join(', ')}.\n`);
         for (const f of r.folders) log.append(h('a', { href: '#', onclick: (/** @type {Event} */ e) => { e.preventDefault(); e6.shell.openPath(f).catch((er) => toast(errText(er), 'err')); } }, f), '\n');
         toast(`Saved ${r.saved} post${r.saved === 1 ? '' : 's'}${r.already ? ` (${r.already} already there)` : ''}${r.failed ? `, ${r.failed} failed` : ''}.`, r.failed ? 'err' : 'ok');
         S.selected.clear();
@@ -295,7 +317,7 @@ const Dialogs = (() => {
       where, again,
       h('div', { class: 'note' }, 'Files are named <post id>.<ext> (pool pages 001_<post id>.<ext>) and checked against e621\'s MD5. Tags and post details go into a _posts.json file in the same folder.'),
       bar, log,
-    ], [closeBtn, goBtn]);
+    ], [closeBtn, goBtn], { onClose: whenClosed });
   }
 
   // ---------- reverse search ----------
@@ -633,7 +655,7 @@ const Dialogs = (() => {
         const ok = res.filter((r) => !r.error).reduce((a, r) => a + (r.packed || 0), 0);
         const savedBytes = res.reduce((a, r) => a + (r.saved || 0), 0);
         const bad = res.filter((r) => r.error);
-        log.append(`\nDone: ${ok} files packed, ${fmtBytes(Math.max(0, savedBytes))} saved${bad.length ? `, ${bad.length} folder(s) failed` : ''}.\n`);
+        log.append(`\nDone: ${ok} files packed, ${fmtBytes(Math.max(0, savedBytes))} saved${bad.length ? `; ${bad.length} folder${bad.length === 1 ? '' : 's'} couldn't be packed` : ''}.\n`);
         toast(`Compacted ${ok} files.`, bad.length ? 'err' : 'ok');
         refreshLibraryCount();
       } catch (e) { log.append('Couldn\'t compact: ' + errText(e) + '\n'); }
@@ -659,11 +681,23 @@ const Dialogs = (() => {
     bl.value = s.blacklist;
     /** @param {number} v @param {number} min @param {number} max */
     const num = (v, min, max) => h('input', { type: 'number', value: v, min, max, style: { width: '110px', flex: '0 0 auto' } });
-    const interval = num(s.requestIntervalMs, 500, 10000);
-    const dl = num(s.downloadDelayMs, 0, 10000);
+    /**
+     * A list of friendly choices; a value set some other way (an older version, a backup) is kept as an extra choice.
+     * @param {number[]} vals @param {number} cur @param {(v: number) => string} text
+     */
+    const units = (vals, cur, text) => {
+      const all = vals.includes(cur) ? vals : [...vals, cur].sort((a, b) => a - b);
+      return h('select', {}, ...all.map((v) => h('option', { value: String(v), selected: v === cur }, text(v))));
+    };
+    /** @param {number} ms */
+    const secs = (ms) => ms === 0 ? 'no pause' : `${ms / 1000} s`;
+    /** @param {number} mb */
+    const size = (mb) => mb >= 1024 ? `${Math.round(mb / 102.4) / 10} GB` : `${mb} MB`;
+    const interval = units([500, 1000, 2000, 3000, 5000], s.requestIntervalMs, secs);
+    const dl = units([0, 250, 500, 1000, 2000], s.downloadDelayMs, secs);
     const conc = num(s.mediaConcurrency, 1, 6);
-    const hours = num(s.cacheHours, 1, 24);
-    const maxMb = num(s.cacheMaxMB, 100, 100000);
+    const hours = units([1, 2, 4, 8, 12, 24], s.cacheHours, (v) => v === 1 ? '1 hour' : `${v} hours`);
+    const maxMb = units([256, 512, 1024, 2048, 4096, 8192, 16384], s.cacheMaxMB, size);
     const perPage = num(s.postsPerPage, 20, 320);
     const followHours = num(s.followCheckHours, 1, 168);
     const elsewhere = h('select', {}, h('option', { value: 'copy', selected: s.savedElsewhere !== 'skip' }, 'copy it here too'), h('option', { value: 'skip', selected: s.savedElsewhere === 'skip' }, 'skip it'));
@@ -730,7 +764,7 @@ const Dialogs = (() => {
     saveBtn.onclick = () => { saveSettings(); };
     backupHooks.saveFirst = () => saveSettings(true);
     const keysPart = Keys.settingsSection();
-    show('Settings', [
+    show('Settings', withJumpList([
       h('fieldset', {}, h('legend', {}, 'Appearance'),
         row('Theme', themeSel), row('Font', fontSel), row('Size', scaleSel, h('span', { class: 'small' }, 'applies when you save; bigger sizes may show some buttons as icons only')),
         h('div', { class: 'note' }, 'Theme and font change as you choose them; Cancel puts them back.')),
@@ -743,11 +777,11 @@ const Dialogs = (() => {
         h('div', { class: 'note' }, 'Hides posts on your side, everywhere in the app (Library and Browse mode too). A post is hidden when it has every term on any one line. Supports -tag, ~tag, rating:, score:<N, type:webm. Unlike excluding a tag, it never changes the search sent to e621.')),
       h('fieldset', {}, h('legend', {}, 'Default ratings'), h('div', { class: 'row' }, h('label', {}, rs.s, ' Safe'), h('label', {}, rs.q, ' Questionable'), h('label', {}, rs.e, ' Explicit'))),
       h('fieldset', {}, h('legend', {}, 'Network and cache'),
-        row('Wait between requests (ms)', interval, h('span', { class: 'small' }, 'at least 500; 1000 = one request per second')),
-        row('Download pause (ms)', dl, h('span', { class: 'small' }, 'between files when saving')),
+        row('Wait between requests', interval, h('span', { class: 'small' }, 'e621 asks for about one request a second')),
+        row('Pause between files', dl, h('span', { class: 'small' }, 'when saving')),
         row('Images loading at once', conc, h('span', { class: 'small' }, 'from e621\'s file server')),
-        row('Cache lifetime (h)', hours, h('span', { class: 'small' }, 'max 24')),
-        row('Cache size (MB)', maxMb),
+        row('Keep cached pages for', hours),
+        row('Cache size limit', maxMb),
         row('Posts per page', perPage),
         row('Cache', cacheInfo, h('button', { onclick: async () => { await e6.cache.clear(); cacheInfo.textContent = 'cleared'; } }, 'Clear cache')),
         h('div', { class: 'note' }, `User-Agent: ${info.userAgent || ''}`)),
@@ -774,7 +808,7 @@ const Dialogs = (() => {
         h('div', { class: 'note' }, 'Changes save straight away; Cancel below doesn\'t undo them. A key can only do one thing in each place. Press ? anywhere for the list.'),
         keysPart.el),
       h('fieldset', {}, h('legend', {}, 'Video'), h('div', { class: 'row' }, h('label', {}, autoplay, ' Autoplay'), h('label', {}, mute, ' Start muted'))),
-    ], [cancelBtn(), saveBtn], { wide: true, onClose: () => { keysPart.dispose(); if (!look.saved) e6.settings.appearance().then(applyAppearance).catch(() => { /* stays as previewed */ }); } });
+    ]), [cancelBtn(), saveBtn], { wide: true, cls: 'settings', onClose: () => { keysPart.dispose(); if (!look.saved) e6.settings.appearance().then(applyAppearance).catch(() => { /* stays as previewed */ }); } });
   }
 
   // First start without an API key: walk through getting one.
@@ -794,6 +828,7 @@ const Dialogs = (() => {
       if (again) e6.settings.set({ keyReentrySkipped: true }).then(applySettings).catch(() => { /* asked again next start */ });
     };
     if (again) user.value = S.settings.username || '';
+    const where = h('div', { class: 'note' });
     show(again ? 'Sign in again' : 'Welcome to F-e6-tch', [
       again
         ? h('div', { class: 'note' }, 'Your saved API key couldn\'t be read after the update (the app was renamed F-e6-tch, and your system keyring stores keys by app name). Paste it again to stay signed in, or skip to browse as a guest. If you skip, you won\'t be asked again; add the key any time in Settings.')
@@ -804,8 +839,14 @@ const Dialogs = (() => {
         h('li', {}, 'Click "Create" if you have no key yet, then copy the key.'),
         h('li', {}, 'Enter your username and paste the key here.')),
       row('Username', user), row('API key', key),
-      h('div', { class: 'note' }, 'The key is stored encrypted for your account only.'),
+      where,
     ], [h('button', { onclick: skip }, 'Skip for now'), h('button', { class: 'accent', onclick: go }, 'Save and connect')]);
+    // Says where the key will go: encrypted by the system, or (Linux without a keyring) in the settings file.
+    e6.app.info().then((info) => {
+      where.textContent = info.keyStorage === 'none'
+        ? 'No keyring was found, so the key is kept in your settings file, readable only by your user account.'
+        : 'The key is stored encrypted for your account.';
+    }).catch(() => { /* the note stays empty */ });
   }
 
   const table = { artist, tag: tagSearch, pool, set, fav, post, reverse, browse: () => browse(null), library, compact, settings };

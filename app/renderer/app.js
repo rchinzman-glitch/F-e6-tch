@@ -935,7 +935,7 @@ function setupGridKeys() {
 function setupStatus() {
   e6.onApiStatus((s) => {
     const paused = s.pausedUntil > Date.now();
-    $('#stApi').textContent = paused ? 'e621 asked us to slow down, waiting…' : s.queued ? `e621: ${s.queued} request${s.queued === 1 ? '' : 's'} waiting` : s.busy ? 'e621: loading' : 'e621: idle';
+    $('#stApi').textContent = paused ? 'e621 asked us to slow down, waiting…' : s.queued ? `e621: ${s.queued} request${s.queued === 1 ? '' : 's'} waiting` : s.busy ? 'e621: loading…' : 'e621: ready';
   });
   e6.library.onChanged(async (r) => {
     await refreshLibraryCount(r);

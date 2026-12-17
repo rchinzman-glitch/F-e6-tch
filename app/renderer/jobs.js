@@ -51,7 +51,7 @@ const Jobs = (() => {
         h('span', { class: 'small' }, STATE[j.state] + (j.total ? ` · ${j.done}/${j.total}` : ''))),
       h('div', { class: 'progress' }, h('div', { style: { width: `${pct.toFixed(1)}%` } })),
       h('div', { class: 'job-f' },
-        h('span', { class: 'small' }, j.error ? `Error: ${j.error}` : rateText(j)),
+        h('span', { class: 'small' }, j.error ? `Stopped: ${j.error}` : rateText(j)),
         h('span', { class: 'grow' }),
         j.state === 'queued' ? btn('Move up', 'Run this before the job queued ahead of it', () => e6.jobs.moveUp(j.id)) : null,
         isActive(j) ? btn('Cancel', j.state === 'running' ? 'Stop after the current file. What\'s saved stays saved.' : 'Don\'t run this', () => e6.jobs.cancel(j.id)) : null,

@@ -16,9 +16,9 @@
       <button data-open="artist" class="lk" title="Show one artist's posts" data-ico="artist"><span class="lbl">Artist</span></button>
       <button data-open="tag" class="lk" title="Type a whole e621 search, metatags included" data-ico="tags"><span class="lbl">Tags</span></button>
       <button data-open="pool" class="lk" title="Open an e621 pool (comic or series) in reading order" data-ico="pool"><span class="lbl">Pool</span></button>
-      <button data-open="set" class="lk" title="Open a post set by ID, URL or short name" data-ico="set"><span class="lbl">Set</span></button>
+      <button data-open="set" class="lk" title="Open a post set by its number, link or short name" data-ico="set"><span class="lbl">Set</span></button>
       <button data-open="fav" class="lk" title="Show someone's favorites (yours by default)" data-ico="fav"><span class="lbl">Favorites</span></button>
-      <button data-open="post" class="lk" title="Jump to a post by its URL or ID" data-ico="post"><span class="lbl">Post</span></button>
+      <button data-open="post" class="lk" title="Jump to a post by its link or number" data-ico="post"><span class="lbl">Post</span></button>
       <span class="sep"></span>
       <button data-open="reverse" title="Find where a picture or video is on e621" data-ico="reverse"><span class="lbl">Reverse<span class="lbl-x"> search</span></span></button>
       <button data-open="browse" class="accent" title="Start from a few tags and wander into related ones" data-ico="browse"><span class="lbl">Browse<span class="lbl-x"> mode</span></span></button>
@@ -28,7 +28,7 @@
       <button id="followingBtn" data-ico="following" title="What you follow, and their new posts"><span class="lbl">Following</span><span id="followBadge" class="badge hidden"></span></button>
       <button data-open="compact" title="Pack saved posts into archives to save disk space" data-ico="compact"><span class="lbl">Compact</span></button>
       <button data-open="settings" title="Account, save folders, blacklist and more. Press ? for keyboard shortcuts." data-ico="settings"><span class="lbl">Settings</span></button>
-      <button id="helpBtn" data-ico="info" data-key="guide" data-tip="The user guide, which works offline" title="The user guide, which works offline"><span class="lbl">Help</span></button>
+      <button id="helpBtn" data-ico="help" data-key="guide" data-tip="The user guide, which works offline" title="The user guide, which works offline"><span class="lbl">Help</span></button>
     </div>
   </header>
 
@@ -71,12 +71,12 @@
         <label class="small" title="Posts you've looked at for a second or more in the viewer or the Reader">Viewed <select id="viewedMode" aria-label="Posts you've viewed"><option value="show">Show</option><option value="dim">Dim</option><option value="hide">Hide</option></select></label>
         <input type="range" id="thumbSize" min="110" max="320" value="180" title="Thumbnail size" aria-label="Thumbnail size">
         <span class="selhint small">Ctrl+click to select · ? for shortcuts</span>
+        <button id="saveSel" class="accent" data-ico="save" disabled title="Select posts first: Ctrl+click, Shift+click for a range, or the circle in a thumbnail's corner">Save selected</button>
         <button id="ssStart" data-ico="play" data-key="slideshow.start" data-tip="Slideshow of the selected posts (2 or more), or of every post shown from the one in focus"><span class="lbl">Slideshow</span></button>
         <button id="selAll" data-ico="selall" title="Select every post shown (then Export CBZ, Save or Remove works on all of them)"><span class="lbl">Select all</span></button>
         <button id="selNone" data-ico="selnone" title="Clear the selection"><span class="lbl">Select none</span></button>
         <button id="cbzSel" class="hidden" data-ico="cbz" title="Export the selected posts as a comic archive (CBZ)">Export CBZ</button>
         <button id="removeSel" class="hidden" data-ico="remove" title="Move the selected saved posts to the trash and remember them as removed">Remove</button>
-        <button id="saveSel" class="accent" data-ico="save" disabled title="Select posts first: Ctrl+click, Shift+click for a range, or the circle in a thumbnail's corner">Save selected</button>
       </div>
     </div>
     <div id="artistPanel" class="artist-panel hidden" aria-live="polite"></div>

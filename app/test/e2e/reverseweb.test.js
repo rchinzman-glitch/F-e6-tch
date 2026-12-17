@@ -121,7 +121,7 @@ const server = http.createServer((req, res) => {
     [`${SITE}/to-lan.png`, 'a redirect to the LAN'], [`${SITE}/to-v6.png`, 'a redirect to an IPv4-mapped private address'], ['http://100.64.0.1/x.png', 'CGNAT'], ['http://[fd00::1]/x.png', 'IPv6 ULA']]) {
     await lookUp(link);
     await settled();
-    ok(/this PC or a local network/.test(await status()), `${what} is refused (${(await status()).slice(-70)})`);
+    ok(/this computer or a local network/.test(await status()), `${what} is refused (${(await status()).slice(-70)})`);
   }
   await lookUp(`${SITE}/loop0`);
   await settled();
