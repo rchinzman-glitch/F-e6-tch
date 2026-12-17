@@ -194,6 +194,11 @@ Artist pages are asked for at the lowest priority. The app uses a saved copy for
 
 ## Saving posts offline
 
+![Four pool pages selected](images/05b-pool-selected.png)
+
+![The save window](images/06a-save-dialog.png)
+
+![Saved](images/06b-save-done.png)
 
 Select posts with **Ctrl+click**, **Shift+click** for a range, or the circle in a thumbnail's corner. **Select all** takes everything on screen, and each group has its own **Select** button. Then click **Save selected**.
 
@@ -219,6 +224,9 @@ Saves, auto-saves from Following and Compact run as jobs. **Jobs (n)** at the ri
 
 ## Library
 
+![Choosing a Library folder](images/08a-library-dialog.png)
+
+![A saved pool in Library](images/08b-library.png)
 
 **Library** shows what you've saved, without needing the internet, either everything or one folder at a time. Two things in it do go online when they can: an artist folder's **Artist info** panel, and translation notes on posts saved before 0.3.0 (newer saves keep their notes). Both are asked for at a low priority, and offline the Library works the same, without them. The sidebar tags and ratings filter it. Posts packed by Compact show up here too, and open straight from their archive.
 
@@ -325,6 +333,7 @@ While it runs, the sidebar shows the tag mix (starter tags in green), a countdow
 
 ## Reverse search
 
+![Reverse search found the post](images/10-reverse-search.png)
 
 Open Reverse search, then drop a picture or video into the box, choose a file, or paste an image URL and press **Search**.
 
@@ -350,6 +359,9 @@ The best matches come first. Matches Fluffle calls *unlikely* are tucked behind 
 
 ## Compact
 
+![Compact, before](images/09a-compact-dialog.png)
+
+![Compact, done](images/09b-compact-done.png)
 
 Compact packs the media in your save folders into archives, to save space and tidy up. For each folder you tick:
 
