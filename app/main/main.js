@@ -34,6 +34,16 @@ const exported = new Set();
 // The folder from before the rename (%APPDATA%\e6-desktop) is moved into place on first start.
 app.setPath('userData', process.env.F_E6_TCH_PROFILE || process.env.E6_DESKTOP_PROFILE || profile.userDataDir(app.getPath('appData')));
 
+// One window per profile: starting the app again brings the open one to the front, so two
+// copies never write the same settings and library at once.
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+});
+
 media.registerScheme();
 
 /** @type {BrowserWindow | null} */

@@ -15,6 +15,10 @@ Both use the same folder layout, so posts saved from either one sit side by side
 
 Download `F-e6-tch-setup-<version>.exe` from the [Releases page](https://github.com/rchinzman-glitch/F-e6-tch/releases) and run it (or build it yourself, see below). It installs for your Windows account only, with no administrator prompt, adds a desktop shortcut, and brings everything it needs with it, including 7-Zip and the JPEG XL tools. A page in the installer walks you through getting an e621 API key. That's optional, but without one some posts are hidden.
 
+### Check your download
+
+Each release has a `SHA256SUMS.txt` listing the SHA-256 of every installer. To check one, compare it with the output of `Get-FileHash <file> -Algorithm SHA256` in PowerShell, or run `sha256sum -c SHA256SUMS.txt --ignore-missing` on Linux.
+
 ### Install on Linux (Debian, Ubuntu and similar)
 
 There are two packages on the [Releases page](https://github.com/rchinzman-glitch/F-e6-tch/releases): `f-e6-tch_<version>_amd64.deb` for most PCs and `f-e6-tch_<version>_arm64.deb` for ARM machines. Download and install the one that matches yours with apt, which also pulls in 7-Zip and the JPEG XL tools:
@@ -27,7 +31,7 @@ Then start **F-e6-tch** from your app menu, or run `f-e6-tch`. The app asks for 
 
 If you had the older `e6-desktop` package, this one replaces it, and your settings move across on first start.
 
-On older releases without a `7zip` package, `p7zip-full` works instead. If `libjxl-tools` isn't available, Compact still works but leaves JPEGs as they are.
+The package needs `7zip` (Debian 12, Ubuntu 22.04 and later). The older `p7zip-full` isn't used, because its last release (16.02) has known security holes. If `libjxl-tools` isn't available, Compact still works but leaves JPEGs as they are.
 
 ### Install on a Chromebook
 
