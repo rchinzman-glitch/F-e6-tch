@@ -24,7 +24,7 @@ Each release has a `SHA256SUMS.txt` listing the SHA-256 of every installer. To c
 There are two packages on the [Releases page](https://github.com/rchinzman-glitch/F-e6-tch/releases): `f-e6-tch_<version>_amd64.deb` for most PCs and `f-e6-tch_<version>_arm64.deb` for ARM machines. Download and install the one that matches yours with apt, which also pulls in 7-Zip and the JPEG XL tools:
 
 ```bash
-sudo apt install ./f-e6-tch_0.6.0_amd64.deb
+sudo apt install ./f-e6-tch_0.7.0_amd64.deb
 ```
 
 Then start **F-e6-tch** from your app menu, or run `f-e6-tch`. The app asks for your API key on first start. If your desktop has a keyring (GNOME Keyring or KWallet), the key is stored encrypted there. Otherwise it's kept in `~/.config/F-e6-tch/settings.json`, which only your user can read. Settings tells you which. Saves default to `~/Documents/F-e6-tch/<Category>`.
@@ -42,7 +42,7 @@ The package needs `7zip` (Debian 12, Ubuntu 22.04 and later). The older `p7zip-f
 
    ```bash
    sudo apt update
-   sudo apt install ./f-e6-tch_0.6.0_arm64.deb
+   sudo apt install ./f-e6-tch_0.7.0_arm64.deb
    ```
 
 5. Start **F-e6-tch** from the launcher, under **Linux apps**.

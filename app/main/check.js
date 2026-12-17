@@ -254,23 +254,29 @@ function redownloadJob(items) {
           if (record.isRemoved(id)) { fail('you removed it, so it isn\'t fetched again'); continue; }
           if (!p.fileUrl) { fail('hidden from guests: add your API key in Settings'); continue; }
           if (file) {
-            await withLock(folderLockKey(t.folder), async () => {
-              const tmp = file + '.part';
-              try {
-                const cached = await cache.freshMedia(/** @type {string} */ (p.fileUrl));
-                if (cached) await fsp.copyFile(cached.file, tmp);
-                else await library.download(/** @type {string} */ (p.fileUrl), tmp, p.size);
-                const got = await md5File(tmp);
-                if (p.md5 && got !== p.md5.toLowerCase()) throw new Error('the download didn\'t match e621\'s MD5 either; the old file was kept');
+            // Downloaded first, outside the folder's lock, so saves into that folder aren't held
+            // up by a slow download; the lock is only taken to swap the files.
+            const tmp = `${file}.${process.pid}.part`;
+            try {
+              const cached = await cache.freshMedia(/** @type {string} */ (p.fileUrl));
+              if (cached) await fsp.copyFile(cached.file, tmp);
+              else await library.download(/** @type {string} */ (p.fileUrl), tmp, p.size);
+              const want = p.md5 ? p.md5.toLowerCase() : null;
+              if (want && await md5File(tmp) !== want) throw new Error('the download didn\'t match e621\'s MD5 either; the old file was kept');
+              await withLock(folderLockKey(t.folder), async () => {
+                // Checked again now: the file may have been fixed or replaced since the check.
+                const now = await md5File(file).catch(() => null);
+                if (want && now === want) return;
+                if (now === null) { await fsp.rename(tmp, file); return; }
                 // Old one aside, new one in, then the old one to the trash: the name is never empty.
                 const old = file + '.damaged';
                 await fsp.rename(file, old);
                 try { await fsp.rename(tmp, file); } catch (e) { await fsp.rename(old, file).catch(() => { /* left as .damaged */ }); throw e; }
                 try { await shell.trashItem(old); } catch (e) { res.failed.push({ id, folder: it.folder, message: `fixed, but the damaged copy couldn't go to the trash (${path.basename(old)}): ${errorMessage(e)}` }); }
-                res.fixed++;
-                ctx.addBytes(p.size || 0);
-              } finally { await fsp.rm(tmp, { force: true }).catch(() => { /* gone */ }); }
-            });
+              });
+              res.fixed++;
+              ctx.addBytes(p.size || 0);
+            } finally { await fsp.rm(tmp, { force: true }).catch(() => { /* gone */ }); }
           } else {
             let state = '', message = '';
             await library.savePosts([id], destOf(t), (e) => { if (e.state) { state = e.state; message = e.message || ''; } }, { copyAnyway: true });

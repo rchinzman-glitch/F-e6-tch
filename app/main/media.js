@@ -26,7 +26,13 @@ const gate = new Semaphore(3);
 // Archived posts are unpacked by 7-Zip / djxl processes: at most two at a time, and
 // one unpack per entry however many requests ask for it.
 const unpackGate = new Semaphore(2);
-/** @type {Map<string, { p: Promise<string>, who: { keep: boolean } }>} keep: someone besides the Reader asked */
+/**
+ * Who is waiting for each unpack. keep: someone who can't say they've stopped waiting asked;
+ * signals: the grid's and viewer's requests (aborted when the picture leaves the screen);
+ * reader: the Reader's latest ask.
+ * @typedef {{ keep: boolean, signals: AbortSignal[], reader: { id: number, gen: number } | null }} UnpackWaiters
+ * @type {Map<string, { p: Promise<string>, who: UnpackWaiters }>}
+ */
 const unpacking = new Map();
 /**
  * The pages the Reader wants now (post ids), or null when it's closed. Chromium doesn't
@@ -128,23 +134,31 @@ async function fetchToCache(url) {
  * @param {string} zip
  * @param {string} entry
  * @param {{ id: number, gen: number } | null} reader  set when the Reader asks: the page's post id and its list number
+ * @param {AbortSignal} [signal]  a grid or viewer request's: once every such asker has gone (and the
+ *   Reader doesn't want the page), an unpack still waiting its turn is dropped
  * @returns {Promise<string>} the cached file
  */
-async function unpack(zip, entry, reader = null) {
+async function unpack(zip, entry, reader = null, signal) {
   const key = `archive:${zip}|${entry}`;
   const hit = await cache.freshMedia(key);
   if (hit) return hit.file;
+  /** @param {UnpackWaiters} w */
+  const join = (w) => {
+    if (reader) w.reader = reader;
+    else if (signal) w.signals.push(signal);
+    else w.keep = true;
+  };
   const running = unpacking.get(key);
-  if (running) {
-    if (reader === null) running.who.keep = true;
-    return running.p;
-  }
-  const who = { keep: reader === null };
+  if (running) { join(running.who); return running.p; }
+  /** @type {UnpackWaiters} */
+  const who = { keep: false, signals: [], reader: null };
+  join(who);
   const p = (async () => {
     await unpackGate.acquire();
     try {
-      // Only when nobody but the Reader asked, and a newer list from it leaves this page out.
-      if (!who.keep && reader && wantedGen > reader.gen && (!readerWanted || !readerWanted.has(reader.id))) throw new HttpError('no longer wanted', 499);
+      const r = who.reader;
+      const readerWants = !!r && !(wantedGen > r.gen && (!readerWanted || !readerWanted.has(r.id)));
+      if (!who.keep && !readerWants && !who.signals.some((s) => !s.aborted)) throw new HttpError('no longer wanted', 499);
       return await cache.writeMedia(key, async (tmp) => {
         if (!/\.jxl$/i.test(entry)) return extractEntry(zip, entry, tmp);
         // djxl picks its output format from the extension, so decode to .jpg, then move.
@@ -184,7 +198,7 @@ async function serveSaved(rec, req, reader = null) {
   if (rec.zip && rec.entry) {
     // Unpacked once into the media cache (24 h like everything else there), then served
     // from that file, so video seeking (Range) works and repeat requests cost nothing.
-    const file = await unpack(rec.zip, rec.entry, reader);
+    const file = await unpack(rec.zip, rec.entry, reader, req.signal);
     return serveFile(file, req, mimeOf(rec.ext));
   }
   return null;

@@ -425,8 +425,9 @@ async function cleanLeftovers() {
       let names;
       try { names = await fsp.readdir(t.folder); } catch { return; }
       for (const f of names) {
-        // Saves write <id>.<ext>.part or <nnn>_<id>.<ext>.part; Compact writes archive-NNN.(7z|zip).part and .list.
-        if (!/^(\d+_)?\d+\.[a-z0-9]{1,8}\.part$/i.test(f) && !/^archive-\d+\.(7z|zip)\.(part|list)$/i.test(f)) continue;
+        // Saves write <id>.<ext>.part or <nnn>_<id>.<ext>.part (repairs add .<pid> before .part);
+        // Compact writes archive-NNN.(7z|zip).part and .list.
+        if (!/^(\d+_)?\d+\.[a-z0-9]{1,8}(\.\d+)?\.part$/i.test(f) && !/^archive-\d+\.(7z|zip)\.(part|list)$/i.test(f)) continue;
         try { await fsp.unlink(path.join(t.folder, f)); n++; } catch { /* in use or gone: next start */ }
       }
     });
