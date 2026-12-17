@@ -102,7 +102,13 @@ Or double-click `app\Start F-e6-tch.cmd`, which installs dependencies on first r
 
 ### Checks and tests
 
-`npm run check` runs the linter and the type checks. `npm test` runs the end-to-end tests: each starts the app against a mocked e621 (nothing goes to the real site) and works in a folder under the system's temp folder. `npm test -- lock tidy` runs only those whose names start that way.
+`npm run check` runs the linter and the type checks. `npm test` runs the unit tests (plain Node, in `app/test/unit`), then the end-to-end tests: each starts the app against a mocked e621 (nothing goes to the real site) and works in a folder under the system's temp folder, removed when it passes. `npm test -- unit` runs only the unit tests, and `npm test -- lock tidy` only the end-to-end tests whose names start that way.
+
+The PowerShell module has its own tests, with e621 mocked too. They need Pester 5 or later (`Install-Module Pester -Scope CurrentUser`); from the repository folder:
+
+```powershell
+Invoke-Pester -Path tests
+```
 
 ### Build the installer
 
