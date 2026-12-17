@@ -30,6 +30,7 @@ module.exports = [
   {
     // The tests use http:// links on purpose: to check they're refused.
     files: ['test/**/*.js'],
+    ignores: ['test/lint-canary/**'],
     rules: { '@microsoft/sdl/no-insecure-url': 'off' },
   },
   {
