@@ -114,7 +114,9 @@ const Keys = (() => {
         h('td', {}, ...(keysOf(d).length ? keysOf(d).flatMap((k, i) => [i ? ' or ' : '', h('kbd', {}, keyLabel(k))]) : [h('span', { class: 'small' }, 'none')])),
         h('td', {}, d.label)))));
     }
-    Dialogs.show('Keyboard shortcuts', [h('div', { class: 'note' }, 'Change them under Settings → Shortcuts. They don\'t work while you\'re typing in a box.'), ...parts], [h('button', { class: 'accent', onclick: () => Dialogs.close() }, 'Close')], { wide: true });
+    const guide = SHORTCUTS.find((d) => d.id === 'guide');
+    const f1 = guide && keysOf(guide).length ? ` ${keysText(keysOf(guide))} opens the user guide.` : '';
+    Dialogs.show('Keyboard shortcuts', [h('div', { class: 'note' }, 'Change them under Settings → Shortcuts. They don\'t work while you\'re typing in a box.' + f1), ...parts], [h('button', { class: 'accent', onclick: () => Dialogs.close() }, 'Close')], { wide: true });
   }
 
   /** @param {string[]} keys */

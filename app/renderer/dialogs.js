@@ -4,18 +4,29 @@
 const Dialogs = (() => {
   /** @type {(() => void) | null} */
   let onClose = null;
+  /** A dialog put aside while another opens over it (Help), brought back when that one closes. */
+  /** @type {{ cls: string, nodes: Node[], onClose: (() => void) | null, busy: string | undefined, scroll: number } | null} */
+  let under = null;
 
   /**
    * Opens the dialog.
    * @param {string} title
    * @param {Kid | Kid[]} body
    * @param {Kid[]} [buttons]
-   * @param {{ wide?: boolean, cls?: string, onClose?: () => void }} [opts]  cls: extra classes for the box; onClose runs however it closes
+   * @param {{ wide?: boolean, cls?: string, over?: boolean, onClose?: () => void }} [opts]  cls: extra classes for the box;
+   *   over: put an open dialog aside (as it is, edits and all) and bring it back when this one closes; onClose runs however it closes
    */
-  function show(title, body, buttons = [], { wide = false, cls = '', onClose: whenClosed } = {}) {
-    if (!$('#modal').classList.contains('hidden')) close();
-    onClose = whenClosed || null;
+  function show(title, body, buttons = [], { wide = false, cls = '', over = false, onClose: whenClosed } = {}) {
     const dlg = $('#dlg');
+    if (over && !under && !$('#modal').classList.contains('hidden')) {
+      under = { cls: dlg.className, nodes: [...dlg.childNodes], onClose, busy: dlg.dataset.busy, scroll: dlg.scrollTop };
+      delete dlg.dataset.busy;
+      onClose = null;
+    } else {
+      // Closes everything open, including a dialog that was put aside.
+      while (!$('#modal').classList.contains('hidden')) close();
+    }
+    onClose = whenClosed || null;
     dlg.className = 'dlg' + (wide ? ' wide' : '') + (cls ? ' ' + cls : '');
     dlg.replaceChildren(h('h2', {}, title), ...[body].flat().map((k) => (k instanceof Node ? k : k === null || k === undefined || k === false ? '' : String(k))), h('div', { class: 'btns' }, ...buttons));
     $('#modal').classList.remove('hidden');
@@ -24,9 +35,20 @@ const Dialogs = (() => {
     return close;
   }
   function close() {
-    $('#modal').classList.add('hidden');
-    $('#dlg').replaceChildren();
-    if (onClose) { const f = onClose; onClose = null; f(); }
+    const f = onClose; onClose = null;
+    if (under) {
+      const u = under; under = null;
+      const dlg = $('#dlg');
+      dlg.className = u.cls;
+      dlg.replaceChildren(...u.nodes);
+      if (u.busy !== undefined) dlg.dataset.busy = u.busy;
+      dlg.scrollTop = u.scroll;
+      onClose = u.onClose;
+    } else {
+      $('#modal').classList.add('hidden');
+      $('#dlg').replaceChildren();
+    }
+    if (f) f();
   }
   $('#modal').addEventListener('mousedown', (e) => { if (e.target === $('#modal') && !$('#dlg').dataset.busy) close(); });
   // preventDefault: the same Esc mustn't also close the viewer underneath (renderer/keys.js).
@@ -259,7 +281,7 @@ const Dialogs = (() => {
   // ---------- reverse search ----------
   function reverse() {
     const drop = h('div', { class: 'drop' }, 'Drop a picture or video here, or ', h('button', { onclick: () => pick() }, 'choose a file'));
-    const url = h('input', { placeholder: 'or paste an image URL', style: { flex: 1 } });
+    const url = h('input', { placeholder: 'or paste a link (a picture, a video or an e621 post)', style: { flex: 1 } });
     const status = h('div', { class: 'note' });
     const results = h('div', { class: 'rev-results' });
     const preview = h('div', { style: { textAlign: 'center', marginTop: '8px' } });
@@ -281,7 +303,12 @@ const Dialogs = (() => {
           if (!/^https?:\/\//i.test(link)) { status.textContent = 'Couldn\'t open that file: ' + errText(err); return; }
         }
       }
-      if (/^https?:\/\//i.test(link)) { url.value = link; searchUrl(); }
+      if (!/^https?:\/\//i.test(link)) return;
+      // e621's own links are looked up at once; any other address waits for Search, so a
+      // page can't make the app fetch something just by being dragged.
+      url.value = link;
+      if (/^https?:\/\/(?:[\w-]+\.)*(?:e621|e926)\.net\//i.test(link)) searchUrl();
+      else { results.replaceChildren(); preview.replaceChildren(); status.textContent = 'Press Search to download that picture and look it up.'; url.focus(); }
     });
     const searchUrl = async () => {
       const u = url.value.trim();

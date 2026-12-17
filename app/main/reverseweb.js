@@ -2,20 +2,32 @@
 // Reverse search from the web: a pasted link, or a picture dragged in from a browser (which
 // isn't a file on disk). e621's own links are looked up directly; anything else is fetched
 // into a temporary file and then searched like a file the user picked.
+//
+// Fetching is limited to the public internet: a link (or any redirect on the way) that
+// leads to this PC, the local network or other private addresses is refused, and the
+// check is made on the address actually connected to, so a name can't change its answer
+// between the check and the connection.
 const path = require('path');
 const os = require('os');
+const net = require('net');
+const dns = require('dns');
+const http = require('http');
+const https = require('https');
 const crypto = require('crypto');
 const fsp = require('fs').promises;
 const fs = require('fs');
-const { Readable, Transform } = require('stream');
+const { Transform } = require('stream');
 const { pipeline } = require('stream/promises');
 const pkg = require('../package.json');
 
 /** Largest picture or video taken from the web or a drop. */
 const MAX_BYTES = 200 * 1024 * 1024;
-/** Temporary files kept at once; older ones are deleted as new ones arrive. */
+/** Temporary files kept at once beyond those still in use (younger than KEEP_MS). */
 const KEEP = 8;
+const KEEP_MS = 10 * 60e3;
 const FETCH_TIMEOUT_MS = 60000;
+const MAX_REDIRECTS = 5;
+const DIR_PREFIX = 'f-e6-tch-lookup-';
 
 const TYPE_EXT = /** @type {Record<string, string>} */ ({
   'image/jpeg': '.jpg', 'image/png': '.png', 'image/gif': '.gif', 'image/webp': '.webp', 'image/avif': '.avif', 'image/bmp': '.bmp',
@@ -50,20 +62,120 @@ function parseE621(raw) {
   return null;
 }
 
+// ---------- which addresses may be fetched ----------
+const blocked = new net.BlockList();
+for (const [a, bits] of /** @type {Array<[string, number]>} */ ([
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
+  ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24],
+  ['224.0.0.0', 4], ['240.0.0.0', 4],
+])) blocked.addSubnet(a, bits, 'ipv4');
+for (const [a, bits] of /** @type {Array<[string, number]>} */ ([
+  ['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8], ['2001:db8::', 32], ['100::', 64],
+])) blocked.addSubnet(a, bits, 'ipv6');
+/** Tests run a picture server on this PC; nothing else may reach loopback. */
+const allowLoopback = process.env.F_E6_TCH_TEST_LOOPBACK === '1';
+
+/**
+ * Whether an address is on the public internet (an IPv4 address inside IPv6, as in
+ * ::ffff:10.0.0.1 or 64:ff9b::a00:1, is judged by that IPv4 address).
+ * @param {string} ip
+ * @returns {boolean}
+ */
+function isPublic(ip) {
+  const fam = net.isIP(ip);
+  if (!fam) return false;
+  if (fam === 6) {
+    const low = ip.toLowerCase();
+    const m = low.match(/^(?:::ffff:(?:0:)?|64:ff9b::)(\d+\.\d+\.\d+\.\d+)$/);
+    if (m) return isPublic(m[1]);
+    const hex = low.match(/^(?:::ffff:(?:0:)?|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (hex) {
+      const hi = parseInt(hex[1], 16); const lo = parseInt(hex[2], 16);
+      return isPublic([hi >> 8, hi & 255, lo >> 8, lo & 255].join('.'));
+    }
+    if (low.startsWith('2002:')) return false; // 6to4 can wrap any IPv4 address
+    return !blocked.check(ip, 'ipv6');
+  }
+  if (allowLoopback && ip === '127.0.0.1') return true;
+  return !blocked.check(ip, 'ipv4');
+}
+
+const PRIVATE = 'That link points to this PC or a local network, which isn\'t looked up';
+
+/**
+ * dns.lookup that only answers with public addresses: the connection uses what it returns.
+ * @param {string} host @param {any} opts @param {any} cb
+ */
+function publicLookup(host, opts, cb) {
+  dns.lookup(host, { ...(opts || {}), all: true }, (err, addrs) => {
+    if (err) return cb(err);
+    const list = /** @type {dns.LookupAddress[]} */ (/** @type {unknown} */ (addrs));
+    if (!list.length || !list.every((a) => isPublic(a.address))) return cb(Object.assign(new Error(PRIVATE), { code: 'E_PRIVATE' }));
+    if (opts && opts.all) return cb(null, list);
+    cb(null, list[0].address, list[0].family);
+  });
+}
+
+/**
+ * Words for an HTTP status that stopped a download.
+ * @param {number} code
+ */
+function statusText(code) {
+  if (code === 404 || code === 410) return 'Nothing is at that link anymore';
+  if (code === 401 || code === 403) return 'That site doesn\'t let apps download this file. Save it, then drop the file in instead';
+  if (code === 429) return 'That site is busy (too many requests). Try again in a minute';
+  return `That site answered with an error (${code})`;
+}
+
+/**
+ * One GET, no redirects followed, to a public address only.
+ * @param {URL} u
+ * @param {AbortSignal} signal
+ * @returns {Promise<import('http').IncomingMessage>}
+ */
+function getOnce(u, signal) {
+  return new Promise((resolve, reject) => {
+    const host = u.hostname.replace(/^\[|\]$/g, '');
+    if (net.isIP(host) && !isPublic(host)) { reject(new Error(PRIVATE)); return; }
+    const mod = u.protocol === 'https:' ? https : http;
+    const req = mod.get(u, {
+      headers: { 'User-Agent': `F-e6-tch/${pkg.version} (desktop app; https://github.com/rchinzman-glitch/F-e6-tch)`, Accept: 'image/*,video/*' },
+      lookup: /** @type {any} */ (publicLookup),
+      signal,
+    }, resolve);
+    req.on('error', (e) => reject(/** @type {any} */ (e).code === 'E_PRIVATE' ? new Error(PRIVATE) : e));
+  });
+}
+
 /** @type {string | null} */
 let dir = null;
 async function tempDir() {
   if (!dir) {
-    dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'f-e6-tch-lookup-'));
+    await cleanStale();
+    dir = await fsp.mkdtemp(path.join(os.tmpdir(), DIR_PREFIX));
   }
   return dir;
 }
-/** @type {string[]} */
+/** @type {Array<{ file: string, at: number }>} */
 const made = [];
-/** @param {string} file */
+/** Keeps the newest files, and any made in the last few minutes (a search may still be reading them). @param {string} file */
 async function remember(file) {
-  made.push(file);
-  while (made.length > KEEP) await fsp.rm(/** @type {string} */ (made.shift()), { force: true }).catch(() => {});
+  made.push({ file, at: Date.now() });
+  while (made.length > KEEP && Date.now() - made[0].at > KEEP_MS) await fsp.rm(/** @type {{ file: string }} */ (made.shift()).file, { force: true }).catch(() => {});
+}
+
+/** Lookup folders a crash left behind (older than a day). */
+async function cleanStale() {
+  const tmp = os.tmpdir();
+  let names;
+  try { names = await fsp.readdir(tmp); } catch { return; }
+  for (const d of names) {
+    if (!d.startsWith(DIR_PREFIX)) continue;
+    try {
+      const st = await fsp.lstat(path.join(tmp, d));
+      if (st.isDirectory() && Date.now() - st.mtimeMs > 24 * 3600e3) await fsp.rm(path.join(tmp, d), { recursive: true, force: true });
+    } catch { /* in use or gone */ }
+  }
 }
 
 /**
@@ -92,23 +204,32 @@ async function saveBytes(bytes, name, type) {
 }
 
 /**
- * Fetches a picture or video from the web into a temporary file.
+ * Fetches a picture or video from the web into a temporary file. Redirects are followed
+ * (up to 5), each one checked like the link itself.
  * @param {string} raw
  * @returns {Promise<string>}
  */
 async function download(raw) {
-  const u = new URL(raw);
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('Only web links (http or https) can be looked up');
-  const res = await fetch(u, {
-    headers: { 'User-Agent': `F-e6-tch/${pkg.version} (desktop app; https://github.com/rchinzman-glitch/F-e6-tch)`, Accept: 'image/*,video/*' },
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    redirect: 'follow',
-  });
-  if (!res.ok || !res.body) throw new Error(`The link answered ${res.status}`);
-  const type = res.headers.get('content-type') || '';
-  if (!/^(image|video)\//i.test(type)) throw new Error('That link isn\'t a picture or video (it may be a web page: open it and copy the picture\'s own address)');
-  const len = Number(res.headers.get('content-length'));
-  if (len > MAX_BYTES) throw new Error('That file is over 200 MB');
+  let u = new URL(raw);
+  const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  /** @type {import('http').IncomingMessage} */
+  let res;
+  for (let hop = 0; ; hop++) {
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('Only web links (http or https) can be looked up');
+    res = await getOnce(u, signal);
+    const code = res.statusCode || 0;
+    if (code >= 300 && code < 400 && res.headers.location) {
+      res.resume();
+      if (hop >= MAX_REDIRECTS) throw new Error('That link redirects too many times');
+      u = new URL(res.headers.location, u);
+      continue;
+    }
+    if (code < 200 || code >= 300) { res.resume(); throw new Error(statusText(code)); }
+    break;
+  }
+  const type = String(res.headers['content-type'] || '');
+  if (!/^(image|video)\//i.test(type)) { res.resume(); throw new Error('That link isn\'t a picture or video (it may be a web page: open it and copy the picture\'s own address)'); }
+  if (Number(res.headers['content-length']) > MAX_BYTES) { res.resume(); throw new Error('That file is over 200 MB'); }
   const file = path.join(await tempDir(), fileName(path.basename(u.pathname), type));
   let got = 0;
   const limit = new Transform({
@@ -118,7 +239,7 @@ async function download(raw) {
     },
   });
   try {
-    await pipeline(Readable.fromWeb(/** @type {import('stream/web').ReadableStream} */ (res.body)), limit, fs.createWriteStream(file));
+    await pipeline(res, limit, fs.createWriteStream(file));
   } catch (e) {
     await fsp.rm(file, { force: true }).catch(() => {});
     throw e;
@@ -132,4 +253,4 @@ function cleanupSync() {
   if (dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ } }
 }
 
-module.exports = { parseE621, saveBytes, download, cleanupSync, MAX_BYTES };
+module.exports = { parseE621, saveBytes, download, cleanupSync, isPublic, MAX_BYTES };

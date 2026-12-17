@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, h, Dialogs, toast, errText */
+/* global e6, h, $, Dialogs, toast, errText */
 
 // Help: the user guide (docs/USER_GUIDE.md), bundled with the app and read offline through
 // e6media://help/. The Markdown is turned into HTML here: only what the guide uses
@@ -143,6 +143,25 @@ const Help = (() => {
     return { html: out.join('\n'), sections };
   }
 
+  // Where each dialog is explained, for F1 while it's open.
+  /** @type {Array<[RegExp, string]>} */
+  const SECTIONS = [
+    [/^Settings$/, 'settings-and-blacklist'], [/^Reverse search$/, 'reverse-search'], [/^Compact/, 'compact'],
+    [/^Offline library$/, 'library'], [/^(Browse mode|Start from a post)$/, 'browse-mode'], [/^Following$/, 'following'],
+    [/^Tidy up$/, 'tidy-up'], [/^Export as CBZ$/, 'export-as-cbz'], [/^(Back up|Restore a backup)$/, 'backup-and-restore'],
+    [/^Keyboard shortcuts$/, 'keyboard'], [/^(Artist|Tag search|Pool|Post set|Favorites|Post)$/, 'artist-tags-pool-set-favorites-post'],
+    [/^Save .* offline$/, 'saving-posts-offline'], [/^Welcome/, 'connecting-your-e621-account'], [/^Artist info/, 'artist-info'],
+    [/^PIN/, 'pin-lock'],
+  ];
+  /** The guide's section for the dialog that's open, if there is one. */
+  function sectionForDialog() {
+    if ($('#modal').classList.contains('hidden')) return undefined;
+    const title = ($('#dlg > h2')?.textContent || '').trim();
+    return SECTIONS.find(([re]) => re.test(title))?.[1];
+  }
+  /** Where the guide was left, so it opens there again while the app runs. */
+  let lastScroll = 0;
+
   /** @type {Promise<string> | null} */
   let loading = null;
   const load = () => {
@@ -154,10 +173,13 @@ const Help = (() => {
   };
 
   /**
-   * Opens the guide, at a section if one is named.
+   * Opens the guide over whatever is open (which comes back when it closes), at the section
+   * named, else at the open dialog's section, else where it was last left.
    * @param {string} [at] a heading's anchor, as in the guide's own links
    */
   async function open(at) {
+    if (document.querySelector('#modal:not(.hidden) #dlg.help')) return;
+    at ??= sectionForDialog();
     let md;
     try { md = await load(); } catch (e) { toast('Couldn\'t open the user guide: ' + errText(e), 'err'); return; }
     const { html, sections } = render(md);
@@ -165,8 +187,9 @@ const Help = (() => {
     article.innerHTML = html;
     const go = (/** @type {string} */ id) => {
       const el = article.querySelector(`#help-${CSS.escape(id)}`);
-      if (el) el.scrollIntoView({ block: 'start' });
+      if (el) { el.scrollIntoView({ block: 'start' }); lastScroll = article.scrollTop; }
     };
+    article.addEventListener('scroll', () => { if (article.isConnected) lastScroll = article.scrollTop; }, { passive: true });
     article.addEventListener('click', (e) => {
       const a = e.target instanceof Element ? e.target.closest('a') : null;
       if (!a) return;
@@ -175,7 +198,7 @@ const Help = (() => {
       else if (a.dataset.href) e6.shell.open(a.dataset.href).catch((err) => toast(errText(err), 'err'));
     });
     const toc = h('nav', { class: 'help-toc' });
-    const find = h('input', { type: 'search', placeholder: 'Find in the guide…', 'aria-label': 'Find in the guide' });
+    const find = h('input', { type: 'search', placeholder: 'Find a section…', 'aria-label': 'Find a section of the guide', title: 'Lists the sections that mention every word you type' });
     const drawToc = () => {
       const q = find.value.trim().toLowerCase();
       const words = q.split(/\s+/).filter(Boolean);
@@ -193,8 +216,8 @@ const Help = (() => {
     Dialogs.show('User guide', [h('div', { class: 'help-body' }, h('div', { class: 'help-side' }, find, toc), article)],
       [h('button', { title: 'The same guide on the web, in your browser', onclick: () => e6.shell.open(REPO + 'USER_GUIDE.md').catch((e) => toast(errText(e), 'err')) }, 'Open on GitHub'),
         h('button', { class: 'accent', onclick: () => Dialogs.close() }, 'Close')],
-      { cls: 'help' });
-    if (at) setTimeout(() => go(at), 0);
+      { cls: 'help', over: true });
+    setTimeout(() => { if (at) go(at); else article.scrollTop = lastScroll; }, 0);
   }
 
   return { open, render };

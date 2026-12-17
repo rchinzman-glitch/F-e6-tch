@@ -66,6 +66,35 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await win.keyboard.press('Escape');
   ok(/F1/.test(await win.getAttribute('#helpBtn', 'title') || ''), 'the button\'s tooltip names its key');
 
+  // F1 in Settings: the guide opens at Settings' section, and Settings comes back as it was left.
+  await win.evaluate(() => Dialogs.open('settings'));
+  await win.waitForSelector('#dlg h2:has-text("Settings")');
+  const box = win.locator('#dlg input[type=text], #dlg input:not([type])').first();
+  await box.fill('typed but not saved');
+  await box.focus();
+  await win.keyboard.press('F1');
+  await win.waitForSelector('#dlg.help');
+  const at = await win.evaluate(() => { const d = document.querySelector('#dlg .help-doc'); const t = document.querySelector('#help-settings-and-blacklist'); return Math.abs(t.getBoundingClientRect().top - d.getBoundingClientRect().top); });
+  ok(at < 40, `F1 in Settings opens the guide at its section (${Math.round(at)} px off)`);
+  await win.keyboard.press('F1');
+  ok(await win.locator('#dlg.help').count() === 1, 'F1 again leaves the guide open');
+  await win.keyboard.press('Escape');
+  ok(await win.locator('#dlg h2:has-text("Settings")').count() === 1 && await win.locator('#modal.hidden').count() === 0, 'closing the guide brings Settings back');
+  ok(await win.inputValue('#dlg input[type=text], #dlg input:not([type]) >> nth=0') === 'typed but not saved', 'with what was typed in it');
+  await win.keyboard.press('Escape');
+  ok(await win.locator('#modal.hidden').count() === 1, 'and Esc then closes Settings');
+
+  // The guide opens where it was left.
+  await win.click('#helpBtn'); await win.waitForSelector('#dlg.help');
+  await win.locator('#dlg .help-toc a', { hasText: 'Compact' }).first().click();
+  const left = await win.evaluate(() => document.querySelector('#dlg .help-doc').scrollTop);
+  await win.keyboard.press('Escape');
+  await win.click('#helpBtn'); await win.waitForSelector('#dlg.help');
+  await new Promise((r) => setTimeout(r, 200));
+  const back = await win.evaluate(() => document.querySelector('#dlg .help-doc').scrollTop);
+  ok(left > 0 && Math.abs(back - left) < 5, `it reopens where it was left (${left} / ${back})`);
+  await win.keyboard.press('Escape');
+
   ok(await app.evaluate(() => globalThis.__net.every((u) => /e621\.net\/posts\.json/.test(u))), 'the guide needed no network (only the grid tried e621)');
 
   // Markdown with HTML in it: shown as text, nothing runs or loads.

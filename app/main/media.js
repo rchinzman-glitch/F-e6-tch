@@ -213,7 +213,8 @@ const HELP_FILE = /^\/(?:USER_GUIDE\.md|images\/[\w.-]+\.png)$/;
  * @returns {Promise<Response>}
  */
 async function serveHelp(pathname) {
-  const p = decodeURIComponent(pathname);
+  let p;
+  try { p = decodeURIComponent(pathname); } catch { return new Response('not found', { status: 404 }); }
   if (!HELP_FILE.test(p)) return new Response('not found', { status: 404 });
   const file = path.join(helpDir(), ...p.slice(1).split('/'));
   try {
@@ -240,7 +241,7 @@ async function handle(req) {
       const r = rec && await serveSaved(rec, req, u.searchParams.has('r') && Number.isSafeInteger(gen) ? { id, gen } : null);
       return r || new Response('not saved', { status: 404 });
     }
-    if (u.host === 'help') return serveHelp(u.pathname);
+    if (u.host === 'help') return await serveHelp(u.pathname);
     if (u.host === 'pick') {
       const file = pickedFile(u.pathname.slice(1));
       // CORS header so the page can draw it on a canvas (to make the IQDB JPEG).
