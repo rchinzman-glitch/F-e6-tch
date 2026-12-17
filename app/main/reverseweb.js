@@ -70,10 +70,10 @@ for (const [a, bits] of /** @type {Array<[string, number]>} */ ([
   ['224.0.0.0', 4], ['240.0.0.0', 4],
 ])) blocked.addSubnet(a, bits, 'ipv4');
 for (const [a, bits] of /** @type {Array<[string, number]>} */ ([
-  ['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8], ['2001:db8::', 32], ['100::', 64],
+  ['::', 96], ['2001::', 32], ['64:ff9b:1::', 48], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8], ['2001:db8::', 32], ['100::', 64],
 ])) blocked.addSubnet(a, bits, 'ipv6');
 /** Tests run a picture server on this PC; nothing else may reach loopback. */
-const allowLoopback = process.env.F_E6_TCH_TEST_LOOPBACK === '1';
+const allowLoopback = process.env.F_E6_TCH_TEST_LOOPBACK === '1' && !require('electron').app.isPackaged;
 
 /**
  * Whether an address is on the public internet (an IPv4 address inside IPv6, as in
