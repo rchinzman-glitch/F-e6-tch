@@ -112,8 +112,7 @@ const Notes = (() => {
       };
       box.addEventListener('mouseenter', fit);
       box.addEventListener('focus', fit);
-      // Esc hides the text (and only that) until the pointer or focus leaves the box.
-      box.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !box.classList.contains('quiet')) { box.classList.add('quiet'); e.preventDefault(); e.stopPropagation(); } });
+      // Esc (see setup) hides the text until the pointer or focus leaves the box.
       box.addEventListener('mouseleave', () => box.classList.remove('quiet'));
       box.addEventListener('blur', () => box.classList.remove('quiet'));
       layer.append(box);
@@ -163,10 +162,10 @@ const Notes = (() => {
 
   function setup() {
     paint();
-    // Esc while pointing at a note (focus elsewhere) hides its text too.
+    // Esc hides the text of the note pointed at or in focus, and only that (WCAG 1.4.13).
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
-      const box = document.querySelector('.note-box:hover:not(.quiet)');
+      const box = document.querySelector('.note-box:is(:hover, :focus-within):not(.quiet)');
       if (box) { box.classList.add('quiet'); e.preventDefault(); e.stopPropagation(); }
     }, true);
     window.addEventListener('resize', () => {

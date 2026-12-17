@@ -45,6 +45,10 @@ function h(tag, attrs = {}, ...kids) {
   for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) el.append(k instanceof Node ? k : document.createTextNode(String(k)));
   return el;
 }
+/** Notes with a button kept on screen at once. */
+const TOASTS_KEPT = 3;
+/** A paused note stays at least this long after the pointer or focus leaves it. */
+const TOAST_MIN_REST_MS = 1500;
 let labelIds = 0;
 /**
  * A form row's label, tied to the first control in it, so screen readers name the control
@@ -120,7 +124,11 @@ function toast(msg, kind = '', ms = 4500) {
   // A note with a button (Undo, Show in folder…) stays until it's closed, so it can be reached
   // from the keyboard however slowly (WCAG 2.2.1); only the last few such notes are kept.
   const action = msg instanceof Element && !!msg.querySelector('button');
-  const t = h('div', { class: `toast ${kind}`, role: kind === 'err' ? 'alert' : null }, msg);
+  const t = h('div', { class: `toast ${kind}` }, msg);
+  // Errors are read out at once, from their own region (the notes region is polite); the
+  // note itself shows in the usual place.
+  if (kind === 'err' && !action) t.setAttribute('aria-hidden', 'true'); // read from #alerts instead
+  if (kind === 'err') { const a = $('#alerts'); a.textContent = ''; setTimeout(() => { a.textContent = t.textContent || ''; }, 50); }
   if (action) {
     t.classList.add('stays');
     t.append(h('button', { class: 'toast-x', title: 'Close this message', 'aria-label': 'Close this message', onclick: () => t.remove() }, '×'));
@@ -134,12 +142,11 @@ function toast(msg, kind = '', ms = 4500) {
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer = setTimeout(() => t.remove(), left);
   const pause = () => { if (timer === undefined) return; clearTimeout(timer); timer = undefined; left -= Date.now() - started; };
-  const resume = () => { if (timer !== undefined || t.matches(':hover, :focus-within')) return; started = Date.now(); timer = setTimeout(() => t.remove(), Math.max(left, 1500)); };
+  const resume = () => { if (timer !== undefined || t.matches(':hover, :focus-within')) return; started = Date.now(); timer = setTimeout(() => t.remove(), Math.max(left, TOAST_MIN_REST_MS)); };
   t.addEventListener('mouseenter', pause); t.addEventListener('focusin', pause);
   t.addEventListener('mouseleave', resume); t.addEventListener('focusout', () => setTimeout(resume, 0));
 }
-/** Notes with a button kept on screen at once. */
-const TOASTS_KEPT = 3;
+
 
 // ---------- state ----------
 const CAT_ORDER = ['artist', 'copyright', 'character', 'species', 'general', 'meta', 'lore', 'contributor', 'invalid'];
@@ -488,7 +495,7 @@ function cellFor(p) {
     S.newIds.has(p.id) ? h('span', { class: 'b new', title: 'New since you last opened this from Following' }, 'new') : null);
   const src = thumbOf(p);
   // A checkbox to screen readers: arrow keys move the focus to it, Space selects it, Enter opens it.
-  c = h('div', { class: 'cell', 'data-id': p.id, role: 'checkbox', tabindex: '-1', 'aria-label': postName(p), title: `#${p.id}  ${p.tags.slice(0, 30).join(' ')}` },
+  c = h('div', { class: 'cell', 'data-id': p.id, role: 'checkbox', tabindex: '-1', 'aria-label': postName(p), 'aria-description': 'Enter opens it, Space selects it', title: `#${p.id}  ${p.tags.slice(0, 30).join(' ')}` },
     src ? h('img', { src, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' }) : h('div', { class: 'empty', style: { padding: '30% 8px', fontSize: '12px' }, title: p.deleted ? 'This post was deleted on e621.' : 'e621 hides this post from guests. Add your username and API key in Settings to see it.' }, p.deleted ? 'Deleted' : 'Hidden from guests'),
     h('div', { class: 'chk' }), badges);
   S.cells.set(p.id, c);
@@ -882,6 +889,8 @@ function focusedCell() {
 function setFocus(c, { extend = false } = {}) {
   if (!c) return;
   for (const x of $$('#grid .cell.focus')) x.classList.remove('focus');
+  for (const x of $$('#grid .cell[tabindex="0"]')) x.tabIndex = -1;
+  c.tabIndex = 0;
   c.classList.add('focus');
   const id = Number(c.dataset.id);
   const prev = S.focusId;
@@ -1032,7 +1041,23 @@ function applySettings(s) {
 }
 
 // ---------- startup ----------
+/**
+ * Keeps one post in the grid reachable with Tab (the one in focus, else the first), so the
+ * grid is one stop in the Tab order and the arrow keys move inside it.
+ */
+function keepGridTabStop() {
+  const grid = $('#grid');
+  const want = focusedCell() || /** @type {HTMLElement | null} */ (grid.querySelector('.cell'));
+  for (const x of $$('#grid .cell[tabindex="0"]')) if (x !== want) x.tabIndex = -1;
+  if (want && want.tabIndex !== 0) want.tabIndex = 0;
+}
+
 async function init() {
+  new MutationObserver(debounce(keepGridTabStop, 50)).observe($('#grid'), { childList: true, subtree: true });
+  $('#grid').addEventListener('focusin', (e) => {
+    const c = e.target instanceof HTMLElement && e.target.classList.contains('cell') ? e.target : null;
+    if (c && !c.classList.contains('focus')) setFocus(c);
+  });
   // Theme and font first, so the lock screen uses them too (the size is the window's zoom).
   e6.settings.onAppearance(applyAppearance);
   await e6.settings.appearance().then(applyAppearance).catch(() => { /* the dark theme and default font */ });

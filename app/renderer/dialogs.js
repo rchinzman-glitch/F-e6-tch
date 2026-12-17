@@ -9,14 +9,12 @@ const Dialogs = (() => {
   /** Each dialog shown gets a number, so its own close function closes it, even when it's under Help. */
   let seq = 0;
   let current = 0;
-  /** What had the focus before the first dialog opened, to give it back when the last one closes. */
-  /** @type {HTMLElement | null} */
+  /** What had the focus before the first dialog opened, to give it back when the last one closes. @type {HTMLElement | null} */
   let returnTo = null;
-  const dlgEl = $('#dlg');
-  dlgEl.setAttribute('role', 'dialog');
-  dlgEl.setAttribute('aria-modal', 'true');
-  dlgEl.setAttribute('aria-labelledby', 'dlgTitle');
-  dlgEl.tabIndex = -1;
+  $('#dlg').setAttribute('role', 'dialog');
+  $('#dlg').setAttribute('aria-modal', 'true');
+  $('#dlg').setAttribute('aria-labelledby', 'dlgTitle');
+  $('#dlg').tabIndex = -1;
 
   /**
    * Opens the dialog.

@@ -47,7 +47,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firs
 
   /** Runs axe on the page as it is and reports what it found. */
   const check = async (screen, theme) => {
-    await win.waitForTimeout(300); // let fades and layout finish
+    await win.waitForTimeout(600); // let fades and layout finish
     const res = await win.evaluate(async () => {
       const r = await (/** @type {any} */ (window)).axe.run(document, {
         runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
@@ -116,6 +116,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firs
   ok(escaped === 0, `Tab and Shift+Tab stay inside the dialog (${escaped} escapes)`);
   await win.keyboard.press('Escape');
   ok(await win.waitForFunction(() => document.activeElement && document.activeElement.id === 'jobsBtn', null, { timeout: 3000 }).then(() => true, () => false), 'closing gives the focus back to what had it');
+  ok(await win.evaluate(() => document.querySelectorAll('#grid .cell[tabindex="0"]').length) === 1, 'one post in the grid is in the Tab order');
   await win.evaluate(() => { document.activeElement.blur(); S.focusId = null; });
   await win.keyboard.press('ArrowRight');
   const cell = await win.evaluate(() => { const a = document.activeElement; return a && a.classList.contains('cell') ? [a.getAttribute('role'), a.getAttribute('aria-checked'), a.getAttribute('aria-label')] : null; });
@@ -124,6 +125,8 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firs
   ok(await win.evaluate(() => document.activeElement.getAttribute('aria-checked')) === 'true', 'Space selects it, and that shows as checked');
   await win.keyboard.press('Space');
   ok(await win.evaluate(() => document.querySelector('#toasts').getAttribute('aria-live')) === 'polite', 'notes are announced');
+  await win.evaluate(() => toast('Couldn\'t do it: test', 'err'));
+  ok(await win.waitForFunction(() => document.querySelector('#alerts').textContent === 'Couldn\'t do it: test', null, { timeout: 3000 }).then(() => true, () => false), 'errors are read out at once, from their own region');
   await win.evaluate(() => toast(h('span', {}, 'Moved. ', h('button', { class: 'toast-btn' }, 'Undo'))));
   await win.waitForTimeout(5500);
   ok(await win.locator('#toasts .toast.stays').count() === 1, 'a note with a button stays past the usual time');
@@ -136,7 +139,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firs
   // Through Settings, as a person would: the app keeps at least 900 px of room, so it may zoom less.
   await win.evaluate(async () => applySettings(await e6.settings.set({ textScale: 150 })));
   await win.waitForFunction(() => visiblePosts().length === 4, null, { timeout: 20000 });
-  console.log('zoom', await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; return [w.webContents.getZoomFactor(), w.getContentSize()]; }));
+  ok(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor()) > 1.2, 'the window zooms for 150% text');
   await check('grid at 150%', 'light');
   await shot('a11y-150-grid.png');
   await win.evaluate(() => Dialogs.open('settings'));
