@@ -14,7 +14,7 @@ const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000
 const MD5 = crypto.createHash('md5').update(PNG).digest('hex');
 
 function seed(n, extra = {}) {
-  fs.rmSync(T, { recursive: true, force: true });
+  fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
   const roots = Object.fromEntries(['Artist', 'Tag', 'Pool', 'Favorites', 'Set'].map((c) => [c, path.join(T, 'saves', c)]));
   const follows = [];
@@ -184,10 +184,14 @@ const log = (app) => app.evaluate(() => globalThis.__log);
     const r = await win.evaluate(() => e6.follows.checkNow());
     ok(r.checked === 0 && /try again in 5 min/.test(r.stopped || ''), `Check now waits after a stopped round (${r.stopped})`);
     ok((await log(app)).filter((x) => x.page.startsWith('a')).length === 6, 'and sends nothing');
+    // art0 auto-saves its new posts: wait for at least one download, then check none came from another follow.
+    for (let i = 0; i < 100 && !(await log(app)).some((x) => x.host === 'static1.e621.net'); i++) await new Promise((r) => setTimeout(r, 100));
     L = (await log(app)).filter((x) => x.host === 'static1.e621.net');
-    ok(L.length === 0 || L.every((x) => /\/(105|106)\.png$/.test(x.path)), 'only art0 (auto-save) downloads');
+    ok(L.length >= 1 && L.every((x) => /\/(105|106)\.png$/.test(x.path)), `art0 (auto-save) downloads, and only it (${L.length})`);
     console.log('downloads:', L.map((x) => x.path).join(' ') || 'none');
   }
   await app.close();
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+  if (!fails && PHASE === 'B') fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  process.exitCode = fails ? 1 : 0;
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

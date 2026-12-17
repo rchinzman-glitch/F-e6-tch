@@ -262,4 +262,4 @@ function cleanupSync() {
   if (dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ } }
 }
 
-module.exports = { parseE621, saveBytes, download, cleanupSync, isPublic, MAX_BYTES };
+module.exports = { parseE621, saveBytes, download, cleanupSync, isPublic, publicLookup, MAX_BYTES };

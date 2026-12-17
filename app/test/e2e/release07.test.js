@@ -5,11 +5,11 @@ const { _electron } = require('playwright-core');
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
-const { APP, ELECTRON, OUT } = require('./common');
+const { APP, ELECTRON, OUT, ready } = require('./common');
 const T = path.join(OUT, 'release07');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return true; await new Promise((r) => setTimeout(r, 150)); } return false; };
 
@@ -32,7 +32,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   });
   const win = await app.firstWindow();
   win.on('pageerror', (e) => { console.log('PAGEERROR', e.message); fails++; });
-  await win.waitForSelector('#grid', { state: 'attached' });
+  await ready(win);
   await win.waitForFunction(() => typeof S !== 'undefined' && S.settings);
 
   // A fresh profile gets the welcome dialog; its note matches how the key would be stored.
@@ -119,6 +119,6 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   ok(!(await w3.locator('#modal:not(.hidden) #dlg h2').count()), 'and it isn\'t shown again');
   await app3.close();
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
-  if (!fails) fs.rmSync(T, { recursive: true, force: true });
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('CRASH', e); process.exit(1); });

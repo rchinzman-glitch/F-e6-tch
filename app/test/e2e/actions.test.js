@@ -6,7 +6,7 @@ const { APP, ELECTRON, OUT } = require('./common');
 const T = path.join(OUT, 'ac1');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ postsPerPage: 20, firstRun: false, blacklist: 'gore' }));
 
@@ -61,19 +61,16 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   // ---- hover zoom
   await win.hover('.cell[data-id="3001"] img');
   ok(await win.locator('.zoom-pop').count() === 0, 'no zoom straight away');
-  await win.waitForTimeout(550);
-  ok(await win.locator('.zoom-pop img').count() === 1, 'zoom after 0.4 s');
+  ok(await until(async () => (await win.locator('.zoom-pop img').count()) === 1, 5000), 'zoom after the delay');
   const zsrc = await win.locator('.zoom-pop img').getAttribute('src');
   ok(/sample/.test(zsrc), `zoom shows the sample (${zsrc})`);
   const box = await win.locator('.zoom-pop').boundingBox();
   const vp = await win.evaluate(() => [innerWidth, innerHeight]);
   ok(box.width <= vp[0] * 0.6 + 1 && box.height <= vp[1] * 0.6 + 1 && box.x >= 0 && box.y >= 0 && box.x + box.width <= vp[0] && box.y + box.height <= vp[1], `about 60% of the window, inside it (${Math.round(box.width)}x${Math.round(box.height)})`);
   await win.mouse.move(5, 5);
-  await win.waitForTimeout(100);
-  ok(await win.locator('.zoom-pop').count() === 0, 'goes on mouse-out');
+  ok(await until(async () => (await win.locator('.zoom-pop').count()) === 0, 5000), 'goes on mouse-out');
   await win.hover('.cell[data-id="3004"] img');
-  await win.waitForTimeout(550);
-  ok(await win.locator('.zoom-pop .zoom-play').count() === 1, 'video: still with ▶');
+  ok(await until(async () => (await win.locator('.zoom-pop .zoom-play').count()) === 1, 5000), 'video: still with ▶');
   await win.keyboard.press('Escape');
   ok(await win.locator('.zoom-pop').count() === 0, 'Esc closes it');
   await win.click('label:has-text("Show blacklisted") input');
@@ -85,9 +82,9 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   // Z on the focused post
   await win.evaluate(() => { S.focusId = 3001; });
   await win.keyboard.press('z');
-  ok(await win.locator('.zoom-pop').count() === 1, 'Z zooms the post in focus');
+  ok(await until(async () => (await win.locator('.zoom-pop').count()) === 1, 5000), 'Z zooms the post in focus');
   await win.keyboard.press('z');
-  ok(await win.locator('.zoom-pop').count() === 0, 'Z again closes it');
+  ok(await until(async () => (await win.locator('.zoom-pop').count()) === 0, 5000), 'Z again closes it');
   // off
   await win.evaluate(async () => applySettings(await e6.settings.set({ zoomDelay: 0 })));
   await win.hover('.cell[data-id="3002"] img');
@@ -106,7 +103,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   await win.hover('.cell[data-id="3001"]');
   await win.click('.cell[data-id="3001"] [data-act=fav]');
   ok(await win.locator('.cell[data-id="3001"] [data-act=fav].on').count() === 1, 'favorite shows at once');
-  await until(() => app.evaluate(() => globalThis.__w.length === 1));
+  ok(await until(() => app.evaluate(() => globalThis.__w.length === 1)), 'the favorite request was sent');
   const w1 = await app.evaluate(() => globalThis.__w[0]);
   ok(w1 === 'POST /favorites.json post_id=3001 auth', `POST /favorites.json with post_id, signed (${w1})`);
   ok(await win.evaluate(() => S.view.idx) < 0 && await win.evaluate(() => S.selected.size) === 0, 'the click neither opened nor selected the post');
@@ -119,14 +116,14 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   await app.evaluate(() => { globalThis.__fail['/favorites/3002.json'] = 403; });
   await win.keyboard.press('f');
   ok(/Favorite$/.test((await win.textContent('#vFav')).trim()), 'F: unfavorited at once');
-  await until(async () => /Check your API key/.test(await win.textContent('#toasts')));
+  ok(await until(async () => /Check your API key/.test(await win.textContent('#toasts'))), 'the API-key toast shows');
   ok(/Check your API key in Settings/.test(await win.textContent('#toasts')), `403: says to check the API key (${await win.textContent('#toasts')})`);
   ok(/Favorited/.test(await win.textContent('#vFav')), 'and puts it back');
   const w2 = await app.evaluate(() => globalThis.__w.filter((x) => x.startsWith('DELETE')));
   ok(w2.length === 1 && w2[0].startsWith('DELETE /favorites/3002.json'), `one DELETE, no retry (${w2.join(' | ')})`);
   await app.evaluate(() => { delete globalThis.__fail['/favorites/3002.json']; });
   await win.keyboard.press('f');
-  await until(() => app.evaluate(() => globalThis.__w.filter((x) => x.startsWith('DELETE')).length === 2));
+  ok(await until(() => app.evaluate(() => globalThis.__w.filter((x) => x.startsWith('DELETE')).length === 2)), 'both unfavorite requests were sent');
   await win.waitForTimeout(200);
   ok(/Favorite$/.test((await win.textContent('#vFav')).trim()), 'unfavorite works when e621 agrees');
 
@@ -134,13 +131,13 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   await app.evaluate(() => { globalThis.__w = []; });
   await win.keyboard.press('+');
   ok(await win.textContent('#vScore') === '6' && await win.locator('#vUp.on').count() === 1, 'vote up shows at once');
-  await until(() => app.evaluate(() => globalThis.__w.length === 1));
+  ok(await until(() => app.evaluate(() => globalThis.__w.length === 1)), 'the vote was sent');
   ok((await app.evaluate(() => globalThis.__w[0])) === 'POST /posts/3002/votes.json score=1&no_unvote=false auth', 'POST votes.json score=1, no_unvote=false');
   await win.waitForTimeout(200);
   ok(await win.textContent('#vScore') === '6', 'score from e621');
   await app.evaluate(() => { let r; globalThis.__hold = new Promise((x) => { r = x; }); globalThis.__release = r; });
   await win.keyboard.press('-');
-  await until(() => app.evaluate(() => globalThis.__w.length === 2));
+  ok(await until(() => app.evaluate(() => globalThis.__w.length === 2)), 'the second vote was sent');
   await win.keyboard.press('-');
   await win.waitForTimeout(1500);
   ok((await app.evaluate(() => globalThis.__w.length)) === 2, `a second press while one is on its way sends nothing (${await app.evaluate(() => globalThis.__w.join(' | '))})`);
@@ -149,7 +146,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   ok(await win.textContent('#vScore') === '4' && await win.locator('#vDown.on').count() === 1, 'vote down: e621 score shown');
   await app.evaluate(() => { globalThis.__fail['/posts/3002/votes.json'] = 422; });
   await win.click('#vUp');
-  await until(async () => /Couldn't vote/.test(await win.textContent('#toasts')));
+  ok(await until(async () => /Couldn't vote/.test(await win.textContent('#toasts'))), 'the failed-vote toast shows');
   await win.waitForTimeout(200);
   ok(await win.textContent('#vScore') === '4' && await win.locator('#vDown.on').count() === 1, 'a failed vote is put back');
   await win.keyboard.press('Escape');
@@ -167,7 +164,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   await app.evaluate(() => { globalThis.__fail['/favorites.json'] = { status: 422, msg: 'You can only keep up to 80000 favorites.' }; });
   await win.evaluate(() => openViewer(3004));
   await win.keyboard.press('f');
-  await until(async () => /80000 favorites/.test(await win.textContent('#toasts')));
+  ok(await until(async () => /80000 favorites/.test(await win.textContent('#toasts'))), 'the favorites-limit toast shows');
   await win.waitForTimeout(200);
   ok(/80000 favorites/.test(await win.textContent('#toasts')) && /Favorite$/.test((await win.textContent('#vFav')).trim()), 'favorites limit (422): put back, e621\'s message shown');
   await app.evaluate(() => { globalThis.__fail['/favorites.json'] = { status: 422, msg: 'You have already favorited this post' }; });
@@ -190,8 +187,14 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   await win.evaluate(() => { const t = document.querySelector('#thumbSize'); t.value = '180'; t.dispatchEvent(new Event('input')); });
   // compacted Library posts aren't zoomed
   await win.evaluate(async () => applySettings(await e6.settings.set({ zoomDelay: 400 })));
+  // The same post zooms with these settings while it isn't compacted, so the check below means something.
+  await win.mouse.move(5, 5);
+  await win.hover('.cell[data-id="3002"] img');
+  await win.waitForTimeout(600);
+  ok(await win.locator('.zoom-pop').count() === 1, 'the post zooms while it is not compacted');
   await win.evaluate(() => { S.posts.find((p) => p.id === 3002).compacted = true; });
   await win.mouse.move(5, 5);
+  await win.waitForTimeout(100);
   await win.hover('.cell[data-id="3002"] img');
   await win.waitForTimeout(600);
   ok(await win.locator('.zoom-pop').count() === 0, 'a compacted post is not zoomed');
@@ -205,4 +208,6 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   await win.screenshot({ path: path.join(OUT, 'actions.png') });
   await app.close();
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  process.exitCode = fails ? 1 : 0;
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

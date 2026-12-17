@@ -6,7 +6,7 @@ const { APP, ELECTRON, OUT } = require('./common');
 const T = path.join(OUT, 'kt1');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ postsPerPage: 40 }));
 
@@ -107,7 +107,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   await win.keyboard.press('Escape');
   await win.keyboard.press('?');
   const sheet = await win.locator('#dlg').textContent();
-  ok(/DSave/.test(sheet.replace(/\s+/g, '')) || sheet.includes('D'), 'cheat sheet shows D for Save');
+  ok(/DSave/.test(sheet.replace(/\s+/g, '')), 'cheat sheet shows D for Save');
   ok(await win.locator('#dlg tr', { hasText: 'Save (the selection' }).first().locator('kbd').allTextContents().then((t) => t.join() === 'D'), 'Save row shows D');
   await win.keyboard.press('Escape');
   // Bad overrides from the window are cleaned.
@@ -128,4 +128,6 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   // Reset all, after a restart
   await app.close();
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  process.exitCode = fails ? 1 : 0;
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

@@ -580,5 +580,6 @@ The lock hides the app from someone at your computer. It doesn't encrypt anythin
 - **"Hidden from guests" in place of a thumbnail**: e621 hides that post from guests. Add your API key in Settings.
 - **"e621 asked us to slow down, waiting…"**: e621 asked the app to slow down; it resumes by itself.
 - **Grouping shows "(looking up tags…)"**: tag types are still being looked up; give it a few seconds.
+- **"Your list of viewed posts couldn't be read" (or removed posts)**: the file was damaged or another program had it open. A damaged file is kept beside the new one, and **Restore** in Settings can bring the list back from a backup. If the file was only busy, it's left alone: restart the app to try again. **Open folder** shows where it is.
 - **Starting the app again just brings the window forward**: F-e6-tch runs once per user, so two copies never change the same settings and library at the same time.
 - **Compact on Linux says 7-Zip wasn't found, though p7zip is installed**: the app doesn't use p7zip, whose last release (16.02) has known security holes. Install the `7zip` package (`sudo apt install 7zip`).

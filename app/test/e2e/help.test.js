@@ -4,11 +4,11 @@
 const { _electron } = require('playwright-core');
 const path = require('path');
 const fs = require('fs');
-const { APP, ELECTRON, OUT } = require('./common');
+const { APP, ELECTRON, OUT, ready } = require('./common');
 const T = path.join(OUT, 'help1');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ postsPerPage: 40 }));
 const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return true; await new Promise((r) => setTimeout(r, 150)); } return false; };
@@ -23,7 +23,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   });
   const win = await app.firstWindow();
   win.on('pageerror', (e) => { console.log('PAGEERROR', e.message); fails++; });
-  await win.waitForSelector('#grid', { state: 'attached' });
+  await ready(win);
   await win.waitForFunction(() => typeof S !== 'undefined' && S.settings);
   if (await win.locator('#dlg h2').count()) await win.keyboard.press('Escape');
   await app.evaluate(() => { globalThis.__net = []; });
@@ -76,7 +76,10 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await box.focus();
   await win.keyboard.press('F1');
   await win.waitForSelector('#dlg.help');
-  const at = await win.evaluate(() => { const d = document.querySelector('#dlg .help-doc'); const t = document.querySelector('#help-settings-and-blacklist'); return Math.abs(t.getBoundingClientRect().top - d.getBoundingClientRect().top); });
+  // On a busy machine the guide may still be laying out when it scrolls: give it a moment to settle.
+  const offset = () => win.evaluate(() => { const d = document.querySelector('#dlg .help-doc'); const t = document.querySelector('#help-settings-and-blacklist'); return Math.abs(t.getBoundingClientRect().top - d.getBoundingClientRect().top); });
+  for (let i = 0; i < 20 && await offset() >= 40; i++) await win.waitForTimeout(150);
+  const at = await offset();
   ok(at < 40, `F1 in Settings opens the guide at its section (${Math.round(at)} px off)`);
   await win.keyboard.press('F1');
   ok(await win.locator('#dlg.help').count() === 1, 'F1 again leaves the guide open');
@@ -122,10 +125,11 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   ok(!/javascript:/.test(r) && /data-href="https:\/\/github\.com\/rchinzman-glitch\/F-e6-tch\/blob\/main\/README\.md"/.test(r) && /data-href="https:\/\/example\.com\/a\?b=1&amp;c=2"/.test(r), 'links: javascript: dropped, relative ones go to the repo');
 
   // Only the guide and its pictures are served, nothing else on disk.
-  const probe = await win.evaluate(async () => Promise.all(['e6media://help/USER_GUIDE.md', 'e6media://help/../README.md', 'e6media://help/images/..%2F..%2FREADME.md', 'e6media://help/images/x.exe'].map((u) => fetch(u).then((x) => x.status, () => 0))));
-  ok(probe[0] === 200 && probe.slice(1).every((s) => s === 404 || s === 0), `only the guide's files are served (${probe.join(',')})`);
+  const probe = await win.evaluate(async () => Promise.all(['e6media://help/USER_GUIDE.md', 'e6media://help/../README.md', 'e6media://help/images/..%2F..%2FREADME.md', 'e6media://help/images/x.exe',
+    'e6media://help/images/..%2F..%2F..%2Fsecret.png', 'e6media://help/images/..%5C..%5Csecret.png', 'e6media://help/%E0%A4%A'].map((u) => fetch(u).then((x) => x.status, () => 0))));
+  ok(probe[0] === 200 && probe.slice(1).every((s) => s === 404), `only the guide's files are served (${probe.join(',')})`);
 
   await app.close();
-  if (!fails) fs.rmSync(T, { recursive: true, force: true });
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

@@ -2,13 +2,21 @@
 const { _electron } = require('playwright-core');
 const path = require('path');
 const fs = require('fs');
-const { APP, ELECTRON, OUT } = require('./common');
+const { APP, ELECTRON, OUT, ready } = require('./common');
 // Electron can keep a window out of screen capture on Windows and macOS only.
 const CAPTURE = process.platform !== 'linux';
+// isContentProtected() can't be read on Linux, so every platform also records the calls the app makes.
+const spyProtection = (app) => app.evaluate(({ BrowserWindow }) => {
+  const w = BrowserWindow.getAllWindows()[0];
+  const orig = w.setContentProtection.bind(w);
+  globalThis.__cp = [];
+  w.setContentProtection = (v) => { globalThis.__cp.push(v); return orig(v); };
+});
+const protectionCalls = (app) => app.evaluate(() => globalThis.__cp);
 const T = path.join(OUT, 'lk1');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 const P = path.join(T, 'profile');
 fs.mkdirSync(P, { recursive: true });
 fs.writeFileSync(path.join(P, 'settings.json'), JSON.stringify({ firstRun: false, postsPerPage: 20, blacklist: 'gore', slideInterval: 2 }));
@@ -47,7 +55,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await win.waitForSelector('#slideshow');
   ok(/^1 of 4 · #4001/.test(await count()), `starts on the grid, skipping blacklisted and Flash posts (${await count()})`);
   ok(await win.locator('#ssStage img').count() === 1, 'shows the picture');
-  await until(async () => /^2 of 4/.test(await count()), 4000);
+  ok(await until(async () => /^2 of 4/.test(await count()), 4000), 'the slideshow reached 2 of 4');
   ok(/^2 of 4 · #4002/.test(await count()), 'moves on after the interval (2 s here)');
   await win.keyboard.press('Space');
   ok(/paused/.test(await count()), 'Space pauses');
@@ -70,7 +78,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await win.evaluate(async () => { S.selected = new Set([4002, 4006]); applySettings(await e6.settings.set({ slideLoop: false })); });
   await win.click('#ssStart');
   ok(/^1 of 2 · #4002/.test(await count()), 'with a selection: only the selected posts');
-  await until(async () => /End of the slideshow/.test(await win.textContent('#toasts')), 7000);
+  ok(await until(async () => /End of the slideshow/.test(await win.textContent('#toasts')), 7000), 'the end-of-slideshow toast shows');
   ok(/^2 of 2/.test(await count()) && /End of the slideshow/.test(await win.textContent('#toasts')), 'loop off: stops at the end');
   await win.keyboard.press('ArrowRight');
   ok(/^2 of 2/.test(await count()) && /last post/.test(await win.textContent('#toasts')), 'loop off: → stops at the end');
@@ -95,6 +103,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   // panic lock, with a dialog open: it stays open
   await win.evaluate(() => { openViewer(4001); Dialogs.open('settings'); });
   await win.waitForSelector('#dlg legend:has-text("PIN lock")');
+  await spyProtection(app);
   await win.keyboard.press('Control+Shift+L');
   await win.waitForSelector('#lockScreen');
   ok(await win.locator('#viewer').isHidden() || await win.evaluate(() => getComputedStyle(document.querySelector('#viewer')).visibility === 'hidden'), 'the app is hidden');
@@ -104,6 +113,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   ok(await win.title() === 'F-e6-tch', 'plain title');
   ok(/Locked\. Enter your PIN/.test(await win.textContent('#lockScreen')), 'the lock screen says it\'s locked');
   ok(await win.evaluate(async () => { try { await e6.lock.setPin('2468', '1111'); return false; } catch (e) { return e.status === 423 || /locked/i.test(e.message); } }), 'no PIN change while locked');
+  ok(JSON.stringify(await protectionCalls(app)) === '[true]', `locking asks for protection from screen capture (${JSON.stringify(await protectionCalls(app))})`);
   if (CAPTURE) ok(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isContentProtected()), 'protected from screen capture');
   await win.keyboard.press('p'); await win.keyboard.press('Escape');
   ok(await win.locator('#lockScreen').count() === 1 && await win.locator('#slideshow').count() === 0, 'other keys do nothing while locked');
@@ -144,10 +154,12 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   fs.writeFileSync(path.join(P, 'settings.json'), JSON.stringify(sj3));
   ({ app, win } = await launch());
   await win.waitForSelector('#lockScreen');
+  await spyProtection(app);
   await win.fill('#lockScreen input', '2468');
   await win.press('#lockScreen input', 'Enter');
   await win.waitForSelector('#grid .cell[data-id="4001"]');
   ok(await win.locator('#lockScreen').count() === 0, 'the right PIN unlocks, and the app loads');
+  ok((await protectionCalls(app)).at(-1) === false, 'unlocking lifts the protection');
   if (CAPTURE) ok(!(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isContentProtected())), 'capture allowed again');
   // unlock puts pictures back
   await win.keyboard.press('Control+Shift+L');
@@ -208,7 +220,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await win.waitForSelector('#lockScreen .lock-key');
   await win.fill('#lockScreen .lock-key', 'wrongwrongwrongwrongwrong');
   await win.press('#lockScreen .lock-key', 'Enter');
-  await win.waitForTimeout(500);
+  ok(await until(async () => /isn't the saved API key/.test(await win.textContent('#lockScreen')), 5000), 'the wrong-key message shows');
   ok(/isn't the saved API key/.test(await win.textContent('#lockScreen')) && (await win.evaluate(() => e6.lock.status())).hasPin, 'a wrong key: the PIN stays');
   await win.fill('#lockScreen .lock-key', KEY);
   await win.press('#lockScreen .lock-key', 'Enter');
@@ -219,7 +231,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await app.evaluate(({ app: a }) => { a.quit = globalThis.__quit; });
   await app.close();
   ({ app, win } = await launch());
-  await win.waitForSelector('#grid', { state: 'attached' });
+  await ready(win);
   await win.evaluate(() => e6.lock.setPin('', '2468'));
   await win.keyboard.press('Control+Shift+L');
   await win.waitForSelector('#lockScreen');
@@ -239,6 +251,8 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   ok(await win.evaluate(async () => { try { await e6.lock.forgotKey('x'); return false; } catch { return true; } }), 'no saved key: the key way is refused');
   await app.evaluate(({ app: a }) => { a.quit = globalThis.__quit; });
   await app.close();
-  fs.rmSync(T, { recursive: true, force: true });
+  fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  process.exitCode = fails ? 1 : 0;
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

@@ -38,6 +38,8 @@ desktop.ini
 # Test fixtures (made-up pictures)
 !app/test/fixtures/**/*.jpg
 
-# Local scratch output, not part of the repo
-Claude outputs/
+# The app's own art
 !app/renderer/art/*.png
+
+# Pester's results file (Invoke-Pester -CI)
+testResults.xml

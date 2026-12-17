@@ -4,7 +4,7 @@ const { _electron } = require('playwright-core');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const { APP, ELECTRON, OUT } = require('./common');
+const { APP, ELECTRON, OUT, ready } = require('./common');
 const yauzl = require(path.join(APP, 'node_modules', 'yauzl'));
 const T = path.join(OUT, 'cb1');
 let fails = 0;
@@ -33,7 +33,7 @@ const readZip = (file) => new Promise((resolve, reject) => {
   });
 });
 
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 const roots = Object.fromEntries(['Artist', 'Tag', 'Pool', 'Favorites', 'Set'].map((c) => [c, path.join(T, 'saves', c)]));
 // Pool 88: three loose pages, one a video, saved out of id order.
 const P = path.join(roots.Pool, '88 - Fox Tale');
@@ -90,7 +90,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firs
   const set = (k, v) => app.evaluate((_e, [k2, v2]) => { globalThis[k2] = v2; }, [k, v]);
   const win = await app.firstWindow();
   win.on('pageerror', (e) => { console.log('PAGEERROR', e.message); fails++; });
-  await win.waitForSelector('#grid', { state: 'attached' });
+  await ready(win);
   await win.evaluate(() => e6.library.scan());
 
   // 1. A pool folder from Library, through the dialog.
@@ -165,6 +165,6 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firs
   await set('__slow', 0);
 
   await app.close();
-  if (!fails) fs.rmSync(T, { recursive: true, force: true });
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

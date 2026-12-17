@@ -9,7 +9,7 @@ let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 const J = path.join(__dirname, '..', 'fixtures', 'jpgs');
 
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 const roots = Object.fromEntries(['Artist', 'Tag', 'Pool', 'Favorites', 'Set'].map((c) => [c, path.join(T, 'saves', c)]));
 fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firstRun: false, saveRoots: roots, requestIntervalMs: 50, downloadDelayMs: 0 }));
@@ -62,10 +62,12 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firs
   ok(/Notes \(2\)/.test(await win.textContent('#vInfo .notes-chip')), 'Notes (2) chip');
   const geo = await win.evaluate(() => { const l = document.querySelector('#vStage .notes-layer').getBoundingClientRect(); const i = document.querySelector('#vStage img').getBoundingClientRect(); const b = document.querySelector('#vStage .note-box').getBoundingClientRect(); return { l, i, b }; });
   ok(Math.abs(geo.l.height - geo.i.height) < 2 && Math.abs(geo.b.left - geo.l.left - geo.l.width * 0.1) < 2 && Math.abs(geo.b.width - geo.l.width * 0.5) < 2, `boxes scaled to the picture (${JSON.stringify(geo.b)})`);
-  await win.hover('#vStage .note-box >> nth=0');
+  // Under load the viewer may still be settling: wait for the box, then hover (retried once).
+  await win.waitForSelector('#vStage .note-box >> nth=0', { state: 'visible', timeout: 30000 });
+  await win.hover('#vStage .note-box >> nth=0', { timeout: 15000 }).catch(() => win.hover('#vStage .note-box >> nth=0', { force: true }));
   const body = await win.innerHTML('#vStage .note-box >> nth=0 >> .note-body');
   ok(/<b>Hello<\/b> there<br>line two /.test(body) && !/<img/.test(body), `DText [b] and line breaks; HTML dropped, never run (${body})`);
-  ok(await win.isVisible('#vStage .note-box >> nth=0 >> .note-body'), 'text shows on hover');
+  ok(await win.waitForSelector('#vStage .note-box >> nth=0 >> .note-body', { state: 'visible', timeout: 5000 }).then(() => true, () => false), 'text shows on hover');
   await win.screenshot({ path: path.join(OUT, 'notes-viewer.png') });
   await win.keyboard.press('n');
   ok(await win.isHidden('#vStage .notes-layer'), 'N hides them');
@@ -116,6 +118,6 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firs
   } else console.log('SKIP Compact: 7-Zip not found');
 
   await app.close();
-  if (!fails) fs.rmSync(T, { recursive: true, force: true });
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

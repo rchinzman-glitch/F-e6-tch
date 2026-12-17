@@ -518,6 +518,7 @@ function registerIpc() {
   handle('viewed:mark', (ids) => viewed.mark(ids));
   handle('viewed:clear', () => viewed.clear());
   handle('viewed:undoClear', () => viewed.undoClear());
+  handle('viewed:problem', () => viewed.takeProblem());
 
   handle('follows:list', () => follows.list());
   handle('follows:status', () => follows.status());

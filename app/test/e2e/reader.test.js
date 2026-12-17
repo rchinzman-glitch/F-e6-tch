@@ -19,7 +19,7 @@ const raw = (id) => {
     preview: { url: `https://static1.e621.net/data/preview/aa/bb/${md5Of(id)}.jpg` }, sample: { url: null, has: false }, flags: {}, relationships: {}, pools: [77] };
 };
 
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 const roots = Object.fromEntries(['Artist', 'Tag', 'Pool', 'Favorites', 'Set'].map((c) => [c, path.join(T, 'saves', c)]));
 fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({
@@ -73,9 +73,9 @@ const shownImg = (win) => win.evaluate(() => { const i = document.querySelector(
   await win.waitForSelector('#readBtn:not(.hidden)');
   await app.evaluate(() => { globalThis.__cdn = []; globalThis.__max = 0; });
   await win.click('#readBtn');
-  await until(win, () => /of 200/.test(document.querySelector('#rCount').textContent));
+  ok(await until(win, () => /of 200/.test(document.querySelector('#rCount').textContent)), 'the reader opened at 200 pages');
   ok((await cur(win)) === 'page 10 of 200', `opens at the first new page of a followed pool (${await cur(win)})`);
-  await until(win, () => { const i = document.querySelector('#rPage img.r-img'); return i && i.complete && i.naturalWidth > 0; });
+  ok(await until(win, () => { const i = document.querySelector('#rPage img.r-img'); return i && i.complete && i.naturalWidth > 0; }), 'the first page loaded');
   await win.waitForTimeout(1500);
   const first = await app.evaluate(() => [...globalThis.__cdn]);
   const near = [ORDER[9], ORDER[10], ORDER[11], ORDER[8]];
@@ -105,6 +105,7 @@ const shownImg = (win) => win.evaluate(() => { const i = document.querySelector(
   await win.waitForTimeout(2500);
   const flip = await app.evaluate(() => [...globalThis.__cdn]);
   ok((await app.evaluate(() => globalThis.__max)) <= 3, `flipping 40 pages: at most 3 at once (${await app.evaluate(() => globalThis.__max)}), ${flip.length} fetched`);
+  ok(flip.length < 40, `pages flipped past aren't all fetched (${flip.length} of 40)`);
   ok((await cur(win)) === 'page 52 of 200', 'arrived at page 52');
 
   // Blacklisted page 5, video page 6.
@@ -112,8 +113,7 @@ const shownImg = (win) => win.evaluate(() => { const i = document.querySelector(
   for (let i = 0; i < 4; i++) await win.keyboard.press('ArrowRight');
   ok(await win.locator('#rPage .r-hidden').count() === 1, 'a blacklisted page shows a blurred placeholder');
   await win.click('#rPage .r-hidden button');
-  await until(win, () => { const i = document.querySelector('#rPage img.r-img'); return i && i.complete && i.naturalWidth > 0; });
-  ok(true, 'Show anyway shows it');
+  ok(await until(win, () => { const i = document.querySelector('#rPage img.r-img'); return i && i.complete && i.naturalWidth > 0; }), 'Show anyway shows it');
   await win.keyboard.press('ArrowRight');
   ok(await win.locator('#rPage video').count() === 1, 'a video page plays inline');
   await win.screenshot({ path: path.join(OUT, 'reader-page.png') });
@@ -149,7 +149,7 @@ const shownImg = (win) => win.evaluate(() => { const i = document.querySelector(
   // From the viewer: Read pool from here
   await win.evaluate(() => openViewer(visiblePosts()[3].id));
   await win.click('text=Read pool from here');
-  await until(win, () => /of 200/.test(document.querySelector('#rCount').textContent));
+  ok(await until(win, () => /of 200/.test(document.querySelector('#rCount').textContent)), 'the reader opened again at 200 pages');
   ok((await cur(win)) === 'page 4 of 200', `Read pool from here starts at that post (${await cur(win)})`);
   ok(await win.evaluate(() => document.querySelector('#viewer').classList.contains('hidden')), 'the viewer closed');
   await win.keyboard.press('Escape');
@@ -166,22 +166,24 @@ const shownImg = (win) => win.evaluate(() => { const i = document.querySelector(
   await win.click('[data-open="library"]');
   await win.waitForSelector('#dlg .it button.mini');
   await win.click('#dlg .it button.mini');
-  await until(win, () => !!document.querySelector('.r-ask') || /page 1 of 200/.test(document.querySelector('#rCount').textContent));
+  ok(await until(win, () => !!document.querySelector('.r-ask') || /page 1 of 200/.test(document.querySelector('#rCount').textContent)), 'the reader asked or opened at page 1');
   console.log('  debug ask:', await win.locator('.r-ask').count(), await cur(win));
   if (await win.locator('.r-ask').count()) await win.click('text=Start over');
   ok((await cur(win)) === 'page 1 of 200', `a saved pool opens offline, 200 pages (${await cur(win)})`);
-  await until(win, () => { const i = document.querySelector('#rPage img.r-img'); return i && i.complete && i.naturalWidth > 0; });
+  ok(await until(win, () => { const i = document.querySelector('#rPage img.r-img'); return i && i.complete && i.naturalWidth > 0; }), 'the page loaded');
   const im = await shownImg(win);
   ok(im && im.src .startsWith(`e6media://post/${ORDER[0]}?r=`) && im.ok, `page 1 is the first in pool order, from disk (${im && im.src})`);
   await win.keyboard.press('End');
-  await until(win, () => { const i = document.querySelector('#rPage img.r-img'); return i && i.complete && i.naturalWidth > 0; });
+  ok(await until(win, () => { const i = document.querySelector('#rPage img.r-img'); return i && i.complete && i.naturalWidth > 0; }), 'the next page loaded');
   ok((await shownImg(win)).src .startsWith(`e6media://post/${ORDER[199]}?r=`), 'the last page too');
   await win.keyboard.press('Escape');
   await win.evaluate(() => e6.cache.clear());
   await win.evaluate(() => Reader.open({ poolId: 77 }));
-  await until(win, () => /of 200/.test(document.querySelector('#rCount').textContent) || !!document.querySelector('.r-ask'));
+  ok(await until(win, () => /of 200/.test(document.querySelector('#rCount').textContent) || !!document.querySelector('.r-ask')), 'the reader opened or asked');
   ok(await win.locator('.toast', { hasText: 'saved copy' }).count() > 0, 'online open with e621 down falls back to the saved copy');
   await win.screenshot({ path: path.join(OUT, 'reader-offline.png') });
   await app.close();
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  process.exitCode = fails ? 1 : 0;
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });
