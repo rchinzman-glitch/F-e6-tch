@@ -76,7 +76,10 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await box.focus();
   await win.keyboard.press('F1');
   await win.waitForSelector('#dlg.help');
-  const at = await win.evaluate(() => { const d = document.querySelector('#dlg .help-doc'); const t = document.querySelector('#help-settings-and-blacklist'); return Math.abs(t.getBoundingClientRect().top - d.getBoundingClientRect().top); });
+  // On a busy machine the guide may still be laying out when it scrolls: give it a moment to settle.
+  const offset = () => win.evaluate(() => { const d = document.querySelector('#dlg .help-doc'); const t = document.querySelector('#help-settings-and-blacklist'); return Math.abs(t.getBoundingClientRect().top - d.getBoundingClientRect().top); });
+  for (let i = 0; i < 20 && await offset() >= 40; i++) await win.waitForTimeout(150);
+  const at = await offset();
   ok(at < 40, `F1 in Settings opens the guide at its section (${Math.round(at)} px off)`);
   await win.keyboard.press('F1');
   ok(await win.locator('#dlg.help').count() === 1, 'F1 again leaves the guide open');
