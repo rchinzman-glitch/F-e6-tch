@@ -105,6 +105,11 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   ok(await until(async () => /What's new/.test(await w2.locator('#dlg h2').textContent().catch(() => ''))), 'closing the guide comes back to What\'s new');
   await w2.click('#dlg button:has-text("Got it")');
   ok(await until(() => w2.evaluate((v) => S.settings.lastVersion === v, version)), 'Got it remembers this version');
+  await w2.click('#helpBtn');
+  await w2.waitForSelector('#dlg.help');
+  await w2.click('#dlg .btns button:has-text("What\'s new")');
+  ok(await until(async () => /What's new/.test(await w2.locator('#dlg h2').textContent().catch(() => ''))), 'Help can show What\'s new again');
+  await w2.click('#dlg button:has-text("Got it")');
   await app2.close();
   const app3 = await _electron.launch({ executablePath: ELECTRON, args: [APP], env });
   await app3.evaluate(() => { globalThis.fetch = async () => { throw new TypeError('fetch failed'); }; });

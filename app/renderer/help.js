@@ -213,7 +213,8 @@ const Help = (() => {
     });
     drawToc();
     Dialogs.show('User guide', [h('div', { class: 'help-body' }, h('div', { class: 'help-side' }, find, toc), article)],
-      [h('button', { title: 'The same guide on the web, in your browser', onclick: () => e6.shell.open(REPO + 'USER_GUIDE.md').catch((e) => toast(errText(e), 'err')) }, 'Open on GitHub'),
+      [h('button', { title: 'What changed in this version', onclick: () => { Dialogs.close(); WhatsNew.open(); } }, 'What\'s new'),
+        h('button', { title: 'The same guide on the web, in your browser', onclick: () => e6.shell.open(REPO + 'USER_GUIDE.md').catch((e) => toast(errText(e), 'err')) }, 'Open on GitHub'),
         h('button', { class: 'accent', onclick: () => Dialogs.close() }, 'Close')],
       { cls: 'help', over: true });
     setTimeout(() => { if (at) go(at); else article.scrollTop = lastScroll; }, 0);
