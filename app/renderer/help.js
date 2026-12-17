@@ -37,13 +37,13 @@ const Help = (() => {
     s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, text, href) => {
       const u = href.replace(/&amp;/g, '&');
       if (u.startsWith('#')) return keep(`<a href="#" data-anchor="${esc(u.slice(1))}">`) + text + keep('</a>');
-      const ext = /^https?:\/\//i.test(u) ? u : /^[\w./-]+$/.test(u) ? new URL(u, REPO).toString() : null;
+      const ext = /^https:\/\//i.test(u) ? u : /^[\w./-]+$/.test(u) ? new URL(u, REPO).toString() : null;
       return ext ? keep(`<a href="#" data-href="${esc(ext)}" title="${esc(ext)}">`) + text + keep('</a>') : text;
     });
     s = s.replace(/&lt;kbd&gt;(.*?)&lt;\/kbd&gt;/g, '<kbd>$1</kbd>');
     s = s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
     s = s.replace(/(^|[\s(])[*_]([^*_\s][^*_]*?)[*_](?=[\s).,;:!?]|$)/g, '$1<i>$2</i>');
-    // eslint-disable-next-line no-control-regex
+    // eslint-disable-next-line no-control-regex -- \u0000 marks the kept pieces: it can't occur in the guide's text
     return s.replace(/\u0000(\d+)\u0000/g, (_m, i) => kept[Number(i)]);
   }
 

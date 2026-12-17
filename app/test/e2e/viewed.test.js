@@ -51,8 +51,8 @@ async function launch() {
   ok(await win.inputValue('#viewedMode') === 'dim', 'Dim is the default');
   ok(await win.evaluate(() => !Viewed.has(777) && Viewed.has(5003)), 'a 40-day-old entry is forgotten (default 30 days), a recent one kept');
   ok(await win.locator('.cell[data-id="5003"].viewed').count() === 1, 'post viewed in an earlier run is dimmed');
-  const op = await win.locator('.cell[data-id="5003"]').evaluate((c) => getComputedStyle(c).opacity);
-  ok(Math.abs(Number(op) - 0.45) < 0.01, `dimmed to .45 (${op})`);
+  const op = await win.locator('.cell[data-id="5003"]').evaluate((c) => [getComputedStyle(c.querySelector('img, .empty')).opacity, getComputedStyle(c).opacity, getComputedStyle(c.querySelector('.b')).opacity]);
+  ok(Math.abs(Number(op[0]) - 0.45) < 0.01 && op[1] === '1' && op[2] === '1', `the picture dims to .45, the badges don't (${op})`);
 
   // dwell
   // A second counts. Real timers, so the stay is twice that and the glance under a third.

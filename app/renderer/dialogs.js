@@ -9,6 +9,14 @@ const Dialogs = (() => {
   /** Each dialog shown gets a number, so its own close function closes it, even when it's under Help. */
   let seq = 0;
   let current = 0;
+  /** What had the focus before the first dialog opened, to give it back when the last one closes. */
+  /** @type {HTMLElement | null} */
+  let returnTo = null;
+  const dlgEl = $('#dlg');
+  dlgEl.setAttribute('role', 'dialog');
+  dlgEl.setAttribute('aria-modal', 'true');
+  dlgEl.setAttribute('aria-labelledby', 'dlgTitle');
+  dlgEl.tabIndex = -1;
 
   /**
    * Opens the dialog.
@@ -20,6 +28,7 @@ const Dialogs = (() => {
    */
   function show(title, body, buttons = [], { wide = false, cls = '', over = false, onClose: whenClosed } = {}) {
     const dlg = $('#dlg');
+    if ($('#modal').classList.contains('hidden')) returnTo = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     if (over && !under && !$('#modal').classList.contains('hidden')) {
       under = { id: current, cls: dlg.className, nodes: [...dlg.childNodes], onClose, busy: dlg.dataset.busy, scroll: dlg.scrollTop };
       delete dlg.dataset.busy;
@@ -30,10 +39,11 @@ const Dialogs = (() => {
     }
     onClose = whenClosed || null;
     dlg.className = 'dlg' + (wide ? ' wide' : '') + (cls ? ' ' + cls : '');
-    dlg.replaceChildren(h('h2', {}, title), ...[body].flat().map((k) => (k instanceof Node ? k : k === null || k === undefined || k === false ? '' : String(k))), h('div', { class: 'btns' }, ...buttons));
+    dlg.replaceChildren(h('h2', { id: 'dlgTitle' }, title), ...[body].flat().map((k) => (k instanceof Node ? k : k === null || k === undefined || k === false ? '' : String(k))), h('div', { class: 'btns' }, ...buttons));
     $('#modal').classList.remove('hidden');
     const first = /** @type {HTMLElement | null} */ (dlg.querySelector('input:not([type=checkbox]):not([type=radio]), textarea'));
-    if (first) setTimeout(() => first.focus(), 30);
+    // The focus goes into the dialog: its first text field, else the dialog itself.
+    setTimeout(() => { if (!dlg.contains(document.activeElement)) (first || dlg).focus(); }, 30);
     const id = ++seq;
     current = id;
     return () => closeDialog(id);
@@ -57,6 +67,8 @@ const Dialogs = (() => {
     } else {
       $('#modal').classList.add('hidden');
       $('#dlg').replaceChildren();
+      const back = returnTo; returnTo = null;
+      if (back && back.isConnected && !document.body.classList.contains('locked')) back.focus({ preventScroll: true });
     }
     if (f) f();
   }
@@ -69,6 +81,19 @@ const Dialogs = (() => {
       if (f) f();
     }
   }
+  // Tab and Shift+Tab stay inside the dialog while it's open.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || $('#modal').classList.contains('hidden') || document.body.classList.contains('locked')) return;
+    const dlg = $('#dlg');
+    const all = $$('button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])', dlg)
+      .filter((x) => x instanceof HTMLElement && !x.hasAttribute('disabled') && x.getClientRects().length > 0);
+    if (!all.length) { e.preventDefault(); dlg.focus(); return; }
+    const firstEl = /** @type {HTMLElement} */ (all[0]), lastEl = /** @type {HTMLElement} */ (all[all.length - 1]);
+    const inside = dlg.contains(document.activeElement);
+    if (!inside) { e.preventDefault(); (e.shiftKey ? lastEl : firstEl).focus(); }
+    else if (e.shiftKey && (document.activeElement === firstEl || document.activeElement === dlg)) { e.preventDefault(); lastEl.focus(); }
+    else if (!e.shiftKey && document.activeElement === lastEl) { e.preventDefault(); firstEl.focus(); }
+  });
   $('#modal').addEventListener('mousedown', (e) => { if (e.target === $('#modal') && !$('#dlg').dataset.busy) close(); });
   // preventDefault: the same Esc mustn't also close the viewer underneath (renderer/keys.js).
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.body.classList.contains('locked') && !$('#modal').classList.contains('hidden') && !$('#dlg').dataset.busy) { e.preventDefault(); close(); } });

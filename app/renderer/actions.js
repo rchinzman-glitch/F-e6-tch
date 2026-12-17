@@ -192,7 +192,12 @@ const Actions = (() => {
     grid.addEventListener('mouseleave', () => { overId = 0; closeZoom(); });
     $('#gridWrap').addEventListener('scroll', closeZoom, { passive: true });
     window.addEventListener('blur', closeZoom);
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pop) { e.preventDefault(); e.stopPropagation(); closeZoom(); } }, true);
+    // Esc closes the zoom, or stops one that's about to open; it comes back only on another post.
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (pop) { e.preventDefault(); e.stopPropagation(); }
+      closeZoom();
+    }, true);
     $('#vFav').addEventListener('click', () => { const p = currentPost(); if (p) toggleFav(p); });
     $('#vUp').addEventListener('click', () => { const p = currentPost(); if (p) vote(p, 1); });
     $('#vDown').addEventListener('click', () => { const p = currentPost(); if (p) vote(p, -1); });

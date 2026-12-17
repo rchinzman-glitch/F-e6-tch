@@ -64,6 +64,16 @@ function labelFor(text, parts) {
   }
   return l;
 }
+/**
+ * What a post is called to screen readers: its number, artists, rating, and if it's a video.
+ * @param {Post} p
+ */
+function postName(p) {
+  const artists = p.tags.filter((t) => catOf(t, p) === 'artist' && !S.notArtists.has(t)).slice(0, 3);
+  const by = artists.length ? `, by ${artists.join(', ').replace(/_/g, ' ')}` : '';
+  const rating = { s: 'safe', q: 'questionable', e: 'explicit' }[p.rating] || '';
+  return `Post #${p.id}${by}${rating ? `, ${rating}` : ''}${isVideo(p) ? ', video' : ''}`;
+}
 /** @param {number} n */
 const fmtNum = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
 /** @param {number} b */
@@ -107,10 +117,29 @@ function sampleOf(p) {
 
 /** @param {string | Node} msg @param {string} [kind] @param {number} [ms] */
 function toast(msg, kind = '', ms = 4500) {
-  const t = h('div', { class: `toast ${kind}` }, msg);
+  // A note with a button (Undo, Show in folder…) stays until it's closed, so it can be reached
+  // from the keyboard however slowly (WCAG 2.2.1); only the last few such notes are kept.
+  const action = msg instanceof Element && !!msg.querySelector('button');
+  const t = h('div', { class: `toast ${kind}`, role: kind === 'err' ? 'alert' : null }, msg);
+  if (action) {
+    t.classList.add('stays');
+    t.append(h('button', { class: 'toast-x', title: 'Close this message', 'aria-label': 'Close this message', onclick: () => t.remove() }, '×'));
+    const kept = $$('#toasts .toast.stays');
+    for (const old of kept.slice(0, Math.max(0, kept.length - (TOASTS_KEPT - 1)))) old.remove();
+  }
   $('#toasts').append(t);
-  setTimeout(() => t.remove(), ms);
+  if (action) return;
+  // Plain notes go after a while, but not while they're pointed at or have the focus.
+  let left = ms, started = Date.now();
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer = setTimeout(() => t.remove(), left);
+  const pause = () => { if (timer === undefined) return; clearTimeout(timer); timer = undefined; left -= Date.now() - started; };
+  const resume = () => { if (timer !== undefined || t.matches(':hover, :focus-within')) return; started = Date.now(); timer = setTimeout(() => t.remove(), Math.max(left, 1500)); };
+  t.addEventListener('mouseenter', pause); t.addEventListener('focusin', pause);
+  t.addEventListener('mouseleave', resume); t.addEventListener('focusout', () => setTimeout(resume, 0));
 }
+/** Notes with a button kept on screen at once. */
+const TOASTS_KEPT = 3;
 
 // ---------- state ----------
 const CAT_ORDER = ['artist', 'copyright', 'character', 'species', 'general', 'meta', 'lore', 'contributor', 'invalid'];
@@ -245,7 +274,7 @@ function reload() {
   Viewed.newView();
   S.posts = []; S.postIds = new Set(); S.done = false; S.loading = false; S.emptyPages = 0; S.viewedEmpty = 0; S.viewedPaused = false;
   S.cells.clear();
-  $('#grid').innerHTML = '';
+  $('#grid').replaceChildren();
   $('#endNote').textContent = '';
   $('#gridWrap').scrollTop = 0;
   $('#sourceLabel').textContent = sourceLabel();
@@ -458,8 +487,9 @@ function cellFor(p) {
     h('span', { class: 'b removed', 'data-removed': '1', title: 'You removed this from your library before' }, 'removed'),
     S.newIds.has(p.id) ? h('span', { class: 'b new', title: 'New since you last opened this from Following' }, 'new') : null);
   const src = thumbOf(p);
-  c = h('div', { class: 'cell', 'data-id': p.id, title: `#${p.id}  ${p.tags.slice(0, 30).join(' ')}` },
-    src ? h('img', { src, alt: `Post #${p.id}`, loading: 'lazy', decoding: 'async', draggable: 'false' }) : h('div', { class: 'empty', style: { padding: '30% 8px', fontSize: '12px' }, title: p.deleted ? 'This post was deleted on e621.' : 'e621 hides this post from guests. Add your username and API key in Settings to see it.' }, p.deleted ? 'Deleted' : 'Hidden from guests'),
+  // A checkbox to screen readers: arrow keys move the focus to it, Space selects it, Enter opens it.
+  c = h('div', { class: 'cell', 'data-id': p.id, role: 'checkbox', tabindex: '-1', 'aria-label': postName(p), title: `#${p.id}  ${p.tags.slice(0, 30).join(' ')}` },
+    src ? h('img', { src, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' }) : h('div', { class: 'empty', style: { padding: '30% 8px', fontSize: '12px' }, title: p.deleted ? 'This post was deleted on e621.' : 'e621 hides this post from guests. Add your username and API key in Settings to see it.' }, p.deleted ? 'Deleted' : 'Hidden from guests'),
     h('div', { class: 'chk' }), badges);
   S.cells.set(p.id, c);
   return c;
@@ -467,6 +497,7 @@ function cellFor(p) {
 /** @param {HTMLElement} c @param {Post} p */
 function paintCell(c, p) {
   c.classList.toggle('sel', S.selected.has(p.id));
+  c.setAttribute('aria-checked', String(S.selected.has(p.id)));
   c.classList.toggle('focus', S.focusId === p.id);
   c.classList.toggle('bl', isHidden(p));
   c.classList.toggle('viewed', Viewed.dimmed(p.id));
@@ -750,7 +781,7 @@ async function renderViewer() {
     v.muted = !!s.muteVideo;
     stage.replaceChildren(v);
   } else {
-    const img = h('img', { src: fullOf(p, S.view.original), alt: `Post #${p.id}`, title: S.view.original ? 'Original' : 'Click for the original file' });
+    const img = h('img', { src: fullOf(p, S.view.original), alt: postName(p), title: S.view.original ? 'Original' : 'Click for the original file' });
     img.addEventListener('click', () => { if (!S.view.original && !p.local) { S.view.original = true; renderViewer(); } });
     stage.replaceChildren(img);
     Notes.attach(/** @type {HTMLImageElement} */ (img), p, (n) => { if (currentPost() !== p) return; const c = $('#vInfo .notes-chip'); if (c) { c.textContent = `Notes (${n})`; c.classList.toggle('hidden', !n); } });
@@ -856,6 +887,8 @@ function setFocus(c, { extend = false } = {}) {
   const prev = S.focusId;
   S.focusId = id;
   c.scrollIntoView({ block: 'nearest' });
+  // The real focus moves too (not only the ring), so screen readers follow it.
+  if (!c.contains(document.activeElement)) c.focus({ preventScroll: true });
   if (extend) {
     const order = gridCells().map((x) => Number(x.dataset.id));
     if (S.anchor === null) S.anchor = prev ?? id;

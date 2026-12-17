@@ -53,11 +53,27 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firs
         runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
         resultTypes: ['violations'],
       });
-      return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 3).map((n) => n.target.join(' ') + (v.id === 'color-contrast' ? ` [${(n.any[0]?.message || '').slice(0, 140)}]` : '')), count: v.nodes.length }));
+      // target-size: axe counts a target partly scrolled under the edge of its box (a dialog's
+      // own footer, say) as small. Only targets that show whole are judged here.
+      const whole = (/** @type {any} */ n) => {
+        const el = document.querySelector(n.target[0]);
+        if (!el) return true;
+        const b = el.getBoundingClientRect();
+        return [[b.left + 2, b.top + 2], [b.right - 2, b.bottom - 2]].every(([x, y]) => { const at = document.elementFromPoint(x, y); return !!at && (at === el || el.contains(at)); });
+      };
+      for (const v of r.violations) if (v.id === 'target-size') v.nodes = v.nodes.filter(whole);
+      r.violations = r.violations.filter((/** @type {any} */ v) => v.nodes.length);
+      return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 3).map((n) => n.target.join(' ') + (v.id === 'color-contrast' ? ` [${(n.any[0]?.message || '').slice(0, 140)}]` : ` ${n.html.slice(0, 90)}`)), count: v.nodes.length }));
     });
     const bad = res.filter((v) => v.impact === 'serious' || v.impact === 'critical');
     for (const v of res) console.log(`  ${bad.includes(v) ? 'X' : '-'} [${v.impact}] ${v.id} (${v.count}): ${v.help}; ${v.nodes.join(' | ')}`);
     ok(bad.length === 0, `${screen}, ${theme}: no serious or critical problems${bad.length ? ` (${bad.map((v) => v.id).join(', ')})` : ''}`);
+    // Every button that shows is at least 24 x 24 px (WCAG 2.5.8).
+    const small = await win.evaluate(() => [...document.querySelectorAll('button, [role="button"]')]
+      .filter((b) => b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden')
+      .map((b) => ({ b, r: b.getBoundingClientRect() })).filter(({ r }) => r.width > 0 && (r.width < 23.5 || r.height < 23.5))
+      .map(({ b, r }) => `${(b.textContent || b.getAttribute('aria-label') || b.id || '?').trim().slice(0, 20)} ${Math.round(r.width)}x${Math.round(r.height)}`));
+    ok(small.length === 0, `${screen}, ${theme}: buttons are 24 px or more${small.length ? ` (${small.slice(0, 8).join('; ')})` : ''}`);
   };
 
   for (const theme of ['dark', 'light']) {
@@ -87,6 +103,50 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firs
       await win.evaluate(() => Dialogs.close());
     }
   }
+
+  // Keyboard and screen-reader behaviour axe can't see.
+  await win.focus('#jobsBtn');
+  await win.evaluate(() => Dialogs.open('settings'));
+  await win.waitForSelector('#dlg legend');
+  ok(await win.evaluate(() => { const d = document.querySelector('#dlg'); return d.getAttribute('role') === 'dialog' && d.getAttribute('aria-modal') === 'true' && document.getElementById(d.getAttribute('aria-labelledby')).textContent === 'Settings'; }), 'a dialog is a labelled modal dialog');
+  ok(await win.waitForFunction(() => document.querySelector('#dlg').contains(document.activeElement), null, { timeout: 3000 }).then(() => true, () => false), 'the focus goes into the dialog');
+  let escaped = 0;
+  for (let i = 0; i < 80; i++) { await win.keyboard.press(i % 2 ? 'Shift+Tab' : 'Tab'); if (i % 7 === 0) await win.keyboard.press('Tab'); if (!await win.evaluate(() => document.querySelector('#dlg').contains(document.activeElement))) escaped++; }
+  for (let i = 0; i < 60; i++) { await win.keyboard.press('Tab'); if (!await win.evaluate(() => document.querySelector('#dlg').contains(document.activeElement))) escaped++; }
+  ok(escaped === 0, `Tab and Shift+Tab stay inside the dialog (${escaped} escapes)`);
+  await win.keyboard.press('Escape');
+  ok(await win.waitForFunction(() => document.activeElement && document.activeElement.id === 'jobsBtn', null, { timeout: 3000 }).then(() => true, () => false), 'closing gives the focus back to what had it');
+  await win.evaluate(() => { document.activeElement.blur(); S.focusId = null; });
+  await win.keyboard.press('ArrowRight');
+  const cell = await win.evaluate(() => { const a = document.activeElement; return a && a.classList.contains('cell') ? [a.getAttribute('role'), a.getAttribute('aria-checked'), a.getAttribute('aria-label')] : null; });
+  ok(!!cell && cell[0] === 'checkbox' && cell[1] === 'false' && /^Post #800\d, by ann, safe$/.test(cell[2]), `an arrow key moves the real focus to a post, named for screen readers (${cell})`);
+  await win.keyboard.press('Space');
+  ok(await win.evaluate(() => document.activeElement.getAttribute('aria-checked')) === 'true', 'Space selects it, and that shows as checked');
+  await win.keyboard.press('Space');
+  ok(await win.evaluate(() => document.querySelector('#toasts').getAttribute('aria-live')) === 'polite', 'notes are announced');
+  await win.evaluate(() => toast(h('span', {}, 'Moved. ', h('button', { class: 'toast-btn' }, 'Undo'))));
+  await win.waitForTimeout(5500);
+  ok(await win.locator('#toasts .toast.stays').count() === 1, 'a note with a button stays past the usual time');
+  await win.click('#toasts .toast.stays .toast-x');
+  ok(await win.locator('#toasts .toast.stays').count() === 0, 'and closes with its × button');
+
+  // Text at 150%: nothing serious, and screenshots to look at.
+  // Electron's own capture: Playwright's crops a zoomed window.
+  const shot = async (/** @type {string} */ name) => fs.writeFileSync(path.join(OUT, name), Buffer.from(await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64')), 'base64'));
+  // Through Settings, as a person would: the app keeps at least 900 px of room, so it may zoom less.
+  await win.evaluate(async () => applySettings(await e6.settings.set({ textScale: 150 })));
+  await win.waitForFunction(() => visiblePosts().length === 4, null, { timeout: 20000 });
+  console.log('zoom', await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; return [w.webContents.getZoomFactor(), w.getContentSize()]; }));
+  await check('grid at 150%', 'light');
+  await shot('a11y-150-grid.png');
+  await win.evaluate(() => Dialogs.open('settings'));
+  await win.waitForSelector('#dlg legend');
+  // From the top, as it opens: axe misjudges buttons scrolled out of view above the box.
+  await win.evaluate(() => { for (const el of document.querySelectorAll('#dlg, #dlg *')) if (el.scrollTop) el.scrollTop = 0; });
+  await check('Settings at 150%', 'light');
+  await shot('a11y-150-settings.png');
+  await win.evaluate(() => Dialogs.close());
+  await win.evaluate(async () => applySettings(await e6.settings.set({ textScale: 100 })));
 
   // The lock screen (it follows the theme too): light now, then dark.
   await win.evaluate(() => e6.lock.setPin('', '2468'));

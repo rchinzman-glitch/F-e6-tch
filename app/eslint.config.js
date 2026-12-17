@@ -1,6 +1,9 @@
 'use strict';
 // Lint rules: ESLint's recommended set plus prefer-const and eqeqeq, and Microsoft's SDL
 // rules (common, node, electron): see docs/review/security.md.
+// The SDL plugin is pinned to 1.1.0 and, through "overrides" in package.json, allowed onto
+// ESLint 10 although it lists ESLint ^9 as its peer. test/unit/lint-canary.test.js checks its
+// rules still fire. Drop the override (and loosen the pin) once a release lists ESLint 10.
 // npm run lint checks everything; npm run typecheck runs the JSDoc type checks.
 const js = require('@eslint/js');
 const globals = require('globals');
@@ -44,7 +47,7 @@ module.exports = [
         COMBO_RE: 'writable', CONTEXT_NAMES: 'writable', currentPost: 'writable', Dialogs: 'writable',
         errText: 'writable', fmtBytes: 'writable', fmtNum: 'writable', Follows: 'writable',
         fullOf: 'writable', h: 'writable', Help: 'writable', isClientSource: 'writable',
-        isHidden: 'writable', labelFor: 'writable', isVideo: 'writable', Jobs: 'writable', keyLabel: 'writable', Keys: 'writable',
+        isHidden: 'writable', isVideo: 'writable', Jobs: 'writable', keyLabel: 'writable', Keys: 'writable', labelFor: 'writable',
         loadMore: 'writable', media: 'writable', Notes: 'writable', openViewer: 'writable',
         parseToken: 'writable', PinLock: 'writable', prettyTag: 'writable', queryString: 'writable',
         Reader: 'writable', refreshLibraryCount: 'writable', reload: 'writable', renderGrid: 'writable',
