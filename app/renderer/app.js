@@ -1,5 +1,5 @@
 'use strict';
-/* global e6, Blacklist, Dialogs, Browse, TagCheck, Viewed, Actions, Slideshow, PinLock, Cbz, ArtistCard, Notes */
+/* global e6, Blacklist, Dialogs, Browse, TagCheck, Viewed, Actions, Slideshow, PinLock, Cbz, ArtistCard, Notes, Help */
 
 // ---------- small helpers ----------
 /** The message of anything thrown. @param {unknown} e */
@@ -1037,6 +1037,8 @@ async function init() {
     Tidy.remove(S.posts.filter((p) => ids.has(p.id)));
   };
   for (const b of $$('[data-open]')) b.addEventListener('click', () => Dialogs.open(b.dataset.open));
+  $('#helpBtn').addEventListener('click', () => Help.open());
+  Keys.on('guide', () => { Help.open(); });
 
   new IntersectionObserver((ents) => { if (ents.some((e) => e.isIntersecting)) loadMore(); }, { root: $('#gridWrap'), rootMargin: '600px' }).observe($('#sentinel'));
 

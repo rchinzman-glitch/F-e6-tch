@@ -57,6 +57,14 @@
       {
         "from": "../THIRD_PARTY_NOTICES.md",
         "to": "THIRD_PARTY_NOTICES.md"
+      },
+      {
+        "from": "../docs",
+        "to": "docs",
+        "filter": [
+          "USER_GUIDE.md",
+          "images/*.png"
+        ]
       }
     ],
     "win": {

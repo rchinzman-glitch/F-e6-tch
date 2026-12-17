@@ -77,10 +77,11 @@ The full walkthrough, with screenshots, is in the **[user guide](docs/USER_GUIDE
 | Following | Follow an artist, search, pool, set or favorites; checked every few hours (one request each); new posts badged; optional auto-save per follow |
 | Artist info | Other names, group, links and post count from the artist's e621 page, above artist searches and artist folders and from the viewer; Do Not Post notice |
 | Browse mode | Start from a post or tags; shows posts with any tag in the mix; every N posts add a related tag; **drift** sets how far afield it goes |
-| Reverse search | Drop a picture or video: exact match by MD5, else e621's IQDB similar-image search, plus Fluffle (other art sites; off until you turn it on) |
+| Reverse search | Drop a picture or video (from your files or straight from a browser), or paste a link: exact match by MD5, else e621's IQDB similar-image search, plus Fluffle (other art sites; off until you turn it on). e621 links are looked up without downloading |
 | Compact | JPEG → lossless JPEG XL (~15% smaller, rebuilt and checked byte for byte), 7-Zip max compression (videos don't shrink), `_archive.json` listing contents with tags and post info |
 | Keyboard | Arrow keys move through the grid, Enter opens, Space selects, S saves; ? lists every shortcut; change any of them in Settings |
 | Appearance | Dark by default, or light, or the same as your system; Cascadia Code, Atkinson Hyperlegible or the dyslexia-friendly OpenDyslexic; text size 90% to 150% |
+| Help | The user guide is built in (Help button or F1), with its screenshots, and reads offline |
 | Gentle on e621 | One request a second, retries with backoff, descriptive User-Agent, 24-hour local cache |
 
 ### Run from source

@@ -115,7 +115,10 @@ interface E6Bridge {
   reverse: {
     /** Both give a token; the file itself stays in the main process (e6media://pick/<token>). */
     pick(): Promise<PickedFile | null>;
+    /** A dropped file: by its path, or its bytes when it isn't on disk (dragged from a browser). */
     fromDrop(file: File): Promise<PickedFile>;
+    /** A link: an e621 post found by number or MD5, or else the picture fetched and handed back as a pick. */
+    url(url: string): Promise<{ post: Post | null; local: boolean; pick: PickedFile | null }>;
     md5(token: string): Promise<Md5Result>;
     iqdb(args: IqdbArgs): Promise<IqdbHit[]>;
     /** Fluffle (only when turned on in Settings): the picture as PNG or JPEG bytes. */

@@ -1,0 +1,201 @@
+'use strict';
+/* global e6, h, Dialogs, toast, errText */
+
+// Help: the user guide (docs/USER_GUIDE.md), bundled with the app and read offline through
+// e6media://help/. The Markdown is turned into HTML here: only what the guide uses
+// (headings, paragraphs, lists, tables, code, links, pictures, bold, italics and <kbd>),
+// with every other bit of HTML in it shown as text.
+
+const Help = (() => {
+  const BASE = 'e6media://help/';
+  const REPO = 'https://github.com/rchinzman-glitch/F-e6-tch/blob/main/docs/';
+
+  /** @param {string} s */
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+  /**
+   * GitHub's anchor for a heading, so the guide's own contents links work.
+   * @param {string} text
+   */
+  function slug(text) {
+    return text.toLowerCase().replace(/<[^>]*>/g, '').replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-');
+  }
+
+  /**
+   * One line's inline Markdown, as safe HTML.
+   * @param {string} raw
+   */
+  function inline(raw) {
+    /** @type {string[]} */
+    const kept = [];
+    const keep = (/** @type {string} */ html) => `\u0000${kept.push(html) - 1}\u0000`;
+    let s = raw.replace(/`([^`]+)`/g, (_m, c) => keep(`<code>${esc(c)}</code>`));
+    s = esc(s);
+    s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt, src) => {
+      const u = src.replace(/&amp;/g, '&');
+      return /^images\/[\w.-]+\.png$/.test(u) ? keep(`<img src="${esc(BASE + u)}" alt="${alt}" loading="lazy">`) : alt;
+    });
+    s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, text, href) => {
+      const u = href.replace(/&amp;/g, '&');
+      if (u.startsWith('#')) return keep(`<a href="#" data-anchor="${esc(u.slice(1))}">`) + text + keep('</a>');
+      const ext = /^https?:\/\//i.test(u) ? u : /^[\w./-]+$/.test(u) ? new URL(u, REPO).toString() : null;
+      return ext ? keep(`<a href="#" data-href="${esc(ext)}" title="${esc(ext)}">`) + text + keep('</a>') : text;
+    });
+    s = s.replace(/&lt;kbd&gt;(.*?)&lt;\/kbd&gt;/g, '<kbd>$1</kbd>');
+    s = s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    s = s.replace(/(^|[\s(])[*_]([^*_\s][^*_]*?)[*_](?=[\s).,;:!?]|$)/g, '$1<i>$2</i>');
+    // eslint-disable-next-line no-control-regex
+    return s.replace(/\u0000(\d+)\u0000/g, (_m, i) => kept[Number(i)]);
+  }
+
+  /** @param {string} line */
+  const cells = (line) => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => inline(c.trim().replace(/\\\|/g, '|')));
+
+  /**
+   * The guide as HTML, and its sections (for the contents list and search).
+   * @param {string} md
+   * @returns {{ html: string, sections: Array<{ id: string, title: string, level: number, text: string }> }}
+   */
+  function render(md) {
+    const lines = md.replace(/\r\n?/g, '\n').split('\n');
+    /** @type {string[]} */
+    const out = [];
+    /** @type {Array<{ id: string, title: string, level: number, text: string }>} */
+    const sections = [];
+    /** @type {Set<string>} */
+    const ids = new Set();
+    /** @type {string[]} */
+    let para = [];
+    const flush = () => { if (para.length) { out.push(`<p>${inline(para.join(' '))}</p>`); para = []; } };
+    const note = (/** @type {string} */ t) => { if (sections.length) sections[sections.length - 1].text += ' ' + t.toLowerCase(); };
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (/^```/.test(line)) {
+        flush();
+        const code = [];
+        for (i++; i < lines.length && !/^```/.test(lines[i]); i++) code.push(lines[i]);
+        i++;
+        out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
+        note(code.join(' '));
+        continue;
+      }
+      const hd = line.match(/^(#{1,6})\s+(.*)$/);
+      if (hd) {
+        flush();
+        const level = hd[1].length;
+        let id = slug(hd[2]);
+        for (let n = 1; ids.has(id); n++) id = `${slug(hd[2])}-${n}`;
+        ids.add(id);
+        out.push(`<h${level} id="help-${esc(id)}">${inline(hd[2])}</h${level}>`);
+        sections.push({ id, title: hd[2].replace(/[*`]/g, ''), level, text: hd[2].toLowerCase() });
+        i++;
+        continue;
+      }
+      if (/^\s*\|/.test(line) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
+        flush();
+        const head = cells(line);
+        const rows = [];
+        for (i += 2; i < lines.length && /^\s*\|/.test(lines[i]); i++) { rows.push(cells(lines[i])); note(lines[i]); }
+        out.push(`<table><thead><tr>${head.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+        continue;
+      }
+      if (/^\s*([-*]|\d+\.)\s+/.test(line)) {
+        flush();
+        // A list, nested by indent; indented lines that aren't items carry on the item above.
+        /** @type {Array<{ indent: number, tag: string }>} */
+        const stack = [];
+        let html = '';
+        while (i < lines.length) {
+          const m = lines[i].match(/^(\s*)([-*]|\d+\.)\s+(.*)$/);
+          if (!m) {
+            if (/^\s+\S/.test(lines[i]) && stack.length) { html += ' ' + inline(lines[i].trim()); note(lines[i]); i++; continue; }
+            break;
+          }
+          const indent = m[1].length;
+          const tag = /\d/.test(m[2]) ? 'ol' : 'ul';
+          while (stack.length && indent < stack[stack.length - 1].indent) html += `</li></${/** @type {{ tag: string }} */ (stack.pop()).tag}>`;
+          if (!stack.length || indent > stack[stack.length - 1].indent) { html += `<${tag}>`; stack.push({ indent, tag }); }
+          else html += '</li>';
+          html += `<li>${inline(m[3])}`;
+          note(m[3]);
+          i++;
+        }
+        while (stack.length) html += `</li></${/** @type {{ tag: string }} */ (stack.pop()).tag}>`;
+        out.push(html);
+        continue;
+      }
+      if (/^>\s?/.test(line)) {
+        flush();
+        const q = [];
+        for (; i < lines.length && /^>\s?/.test(lines[i]); i++) q.push(lines[i].replace(/^>\s?/, ''));
+        out.push(`<blockquote>${inline(q.join(' '))}</blockquote>`);
+        note(q.join(' '));
+        continue;
+      }
+      if (!line.trim()) { flush(); i++; continue; }
+      if (/^\s*!\[[^\]]*\]\([^)]+\)\s*$/.test(line)) { flush(); out.push(`<figure>${inline(line.trim())}</figure>`); i++; continue; }
+      para.push(line.trim());
+      note(line);
+      i++;
+    }
+    flush();
+    return { html: out.join('\n'), sections };
+  }
+
+  /** @type {Promise<string> | null} */
+  let loading = null;
+  const load = () => {
+    loading ??= fetch(BASE + 'USER_GUIDE.md').then((r) => {
+      if (!r.ok) throw new Error('the user guide isn\'t with this copy of the app');
+      return r.text();
+    }).catch((e) => { loading = null; throw e; });
+    return loading;
+  };
+
+  /**
+   * Opens the guide, at a section if one is named.
+   * @param {string} [at] a heading's anchor, as in the guide's own links
+   */
+  async function open(at) {
+    let md;
+    try { md = await load(); } catch (e) { toast('Couldn\'t open the user guide: ' + errText(e), 'err'); return; }
+    const { html, sections } = render(md);
+    const article = h('article', { class: 'help-doc', tabindex: '-1' });
+    article.innerHTML = html;
+    const go = (/** @type {string} */ id) => {
+      const el = article.querySelector(`#help-${CSS.escape(id)}`);
+      if (el) el.scrollIntoView({ block: 'start' });
+    };
+    article.addEventListener('click', (e) => {
+      const a = e.target instanceof Element ? e.target.closest('a') : null;
+      if (!a) return;
+      e.preventDefault();
+      if (a.dataset.anchor) go(a.dataset.anchor);
+      else if (a.dataset.href) e6.shell.open(a.dataset.href).catch((err) => toast(errText(err), 'err'));
+    });
+    const toc = h('nav', { class: 'help-toc' });
+    const find = h('input', { type: 'search', placeholder: 'Find in the guide…', 'aria-label': 'Find in the guide' });
+    const drawToc = () => {
+      const q = find.value.trim().toLowerCase();
+      const words = q.split(/\s+/).filter(Boolean);
+      const shown = sections.filter((s) => s.level >= 2 && s.level <= 3 && words.every((w) => s.text.includes(w)));
+      toc.replaceChildren(...(shown.length ? shown.map((s) => h('a', { href: '#', class: 'lvl' + s.level, onclick: (/** @type {Event} */ e) => { e.preventDefault(); go(s.id); } }, s.title))
+        : [h('div', { class: 'small' }, 'Nothing in the guide matches that.')]));
+    };
+    find.addEventListener('input', drawToc);
+    find.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      const first = /** @type {HTMLElement | null} */ (toc.querySelector('a'));
+      if (first) first.click();
+    });
+    drawToc();
+    Dialogs.show('User guide', [h('div', { class: 'help-body' }, h('div', { class: 'help-side' }, find, toc), article)],
+      [h('button', { title: 'The same guide on the web, in your browser', onclick: () => e6.shell.open(REPO + 'USER_GUIDE.md').catch((e) => toast(errText(e), 'err')) }, 'Open on GitHub'),
+        h('button', { class: 'accent', onclick: () => Dialogs.close() }, 'Close')],
+      { cls: 'help' });
+    if (at) setTimeout(() => go(at), 0);
+  }
+
+  return { open, render };
+})();

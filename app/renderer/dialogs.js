@@ -10,13 +10,13 @@ const Dialogs = (() => {
    * @param {string} title
    * @param {Kid | Kid[]} body
    * @param {Kid[]} [buttons]
-   * @param {{ wide?: boolean, onClose?: () => void }} [opts]  onClose runs however it closes
+   * @param {{ wide?: boolean, cls?: string, onClose?: () => void }} [opts]  cls: extra classes for the box; onClose runs however it closes
    */
-  function show(title, body, buttons = [], { wide = false, onClose: whenClosed } = {}) {
+  function show(title, body, buttons = [], { wide = false, cls = '', onClose: whenClosed } = {}) {
     if (!$('#modal').classList.contains('hidden')) close();
     onClose = whenClosed || null;
     const dlg = $('#dlg');
-    dlg.className = 'dlg' + (wide ? ' wide' : '');
+    dlg.className = 'dlg' + (wide ? ' wide' : '') + (cls ? ' ' + cls : '');
     dlg.replaceChildren(h('h2', {}, title), ...[body].flat().map((k) => (k instanceof Node ? k : k === null || k === undefined || k === false ? '' : String(k))), h('div', { class: 'btns' }, ...buttons));
     $('#modal').classList.remove('hidden');
     const first = /** @type {HTMLElement | null} */ (dlg.querySelector('input:not([type=checkbox]):not([type=radio]), textarea'));
@@ -271,19 +271,30 @@ const Dialogs = (() => {
     drop.addEventListener('dragleave', () => drop.classList.remove('over'));
     drop.addEventListener('drop', async (e) => {
       e.preventDefault(); drop.classList.remove('over');
-      const f = e.dataTransfer?.files[0];
-      if (!f) return;
-      try { run(await e6.reverse.fromDrop(f)); } catch (err) { status.textContent = 'Couldn\'t open that file: ' + errText(err); }
+      const dt = e.dataTransfer;
+      const f = dt?.files[0];
+      // A picture dragged from a browser may come as a file (with no path on disk), only as
+      // its address, or both: a file is used when there is one, else the address.
+      const link = (dt?.getData('text/uri-list') || '').split(/\r?\n/).find((l) => l && !l.startsWith('#')) || dt?.getData('text/plain')?.trim() || '';
+      if (f) {
+        try { run(await e6.reverse.fromDrop(f)); return; } catch (err) {
+          if (!/^https?:\/\//i.test(link)) { status.textContent = 'Couldn\'t open that file: ' + errText(err); return; }
+        }
+      }
+      if (/^https?:\/\//i.test(link)) { url.value = link; searchUrl(); }
     });
     const searchUrl = async () => {
-      if (!url.value.trim()) return;
-      status.textContent = 'Searching e621 for similar images…'; results.replaceChildren();
-      try { showHits(await e6.reverse.iqdb({ url: url.value.trim() })); } catch (e) { status.textContent = 'The similar-image search didn\'t work: ' + errText(e); }
+      const u = url.value.trim();
+      if (!u) return;
+      results.replaceChildren(); preview.replaceChildren();
+      status.textContent = 'Looking up that link…';
+      try {
+        const r = await e6.reverse.url(u);
+        if (r.post) { status.textContent = `Exact match: post #${r.post.id}${r.local ? ' (already in your library)' : ''}.`; showExact(r.post); return; }
+        if (r.pick) run(r.pick);
+      } catch (e) { status.textContent = 'Couldn\'t look up that link: ' + errText(e); }
     };
     onEnter(url, searchUrl);
-
-    /** @param {IqdbHit[]} hits */
-    function showHits(hits) { showMerged(hits, null, null, null); }
 
     const MATCH = { exact: 'exact', probable: 'probable', unlikely: 'unlikely' };
     /**
@@ -394,7 +405,7 @@ const Dialogs = (() => {
       status.append(' ', h('button', { onclick: () => e6.shell.open(`https://e621.net/posts/${p.id}`) }, 'Open on e621'));
     }
 
-    show('Reverse search', [h('div', { class: 'note' }, 'First looks for an exact copy of the file. If there isn\'t one, the picture (or one frame of a video) goes to e621\'s similar-image search (IQDB)' + (S.settings.fluffleEnabled ? ', and a small copy to Fluffle, which also searches other art sites. A pasted URL only goes to IQDB.' : '. Fluffle can search other art sites too: turn it on in Settings.')),
+    show('Reverse search', [h('div', { class: 'note' }, 'First looks for an exact copy of the file. If there isn\'t one, the picture (or one frame of a video) goes to e621\'s similar-image search (IQDB)' + (S.settings.fluffleEnabled ? ', and a small copy to Fluffle, which also searches other art sites.' : '. Fluffle can search other art sites too: turn it on in Settings.')),
       drop, h('div', { class: 'row' }, url, h('button', { onclick: searchUrl }, 'Search')), status, preview, results], [cancelBtn('Close')], { wide: true });
   }
 
