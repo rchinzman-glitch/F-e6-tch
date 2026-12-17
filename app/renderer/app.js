@@ -47,8 +47,6 @@ function h(tag, attrs = {}, ...kids) {
 }
 /** Notes with a button kept on screen at once. */
 const TOASTS_KEPT = 3;
-/** A paused note stays at least this long after the pointer or focus leaves it. */
-const TOAST_MIN_REST_MS = 1500;
 let labelIds = 0;
 /**
  * A form row's label, tied to the first control in it, so screen readers name the control
@@ -137,14 +135,9 @@ function toast(msg, kind = '', ms = 4500) {
   }
   $('#toasts').append(t);
   if (action) return;
-  // Plain notes go after a while, but not while they're pointed at or have the focus.
-  let left = ms, started = Date.now();
-  /** @type {ReturnType<typeof setTimeout> | undefined} */
-  let timer = setTimeout(() => t.remove(), left);
-  const pause = () => { if (timer === undefined) return; clearTimeout(timer); timer = undefined; left -= Date.now() - started; };
-  const resume = () => { if (timer !== undefined || t.matches(':hover, :focus-within')) return; started = Date.now(); timer = setTimeout(() => t.remove(), Math.max(left, TOAST_MIN_REST_MS)); };
-  t.addEventListener('mouseenter', pause); t.addEventListener('focusin', pause);
-  t.addEventListener('mouseleave', resume); t.addEventListener('focusout', () => setTimeout(resume, 0));
+  // Plain notes (nothing to press) just go after a while. They don't wait while pointed at:
+  // one left under a resting pointer would sit over whatever it covers.
+  setTimeout(() => t.remove(), ms);
 }
 
 
