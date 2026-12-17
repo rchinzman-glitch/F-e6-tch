@@ -98,9 +98,9 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   w2.on('pageerror', (e) => { console.log('PAGEERROR', e.message); fails++; });
   ok(await until(async () => (await w2.locator('#dlg h2').textContent().catch(() => '')) === `What's new in F-e6-tch ${version}`), 'after an update, What\'s new shows');
   ok(await w2.locator('#dlg ul.whatsnew li').count() >= 6, 'with what changed');
-  await w2.locator('#dlg ul.whatsnew li', { hasText: 'Your first five minutes' }).locator('button').click();
+  await w2.locator('#dlg ul.whatsnew li button').first().click();
   await w2.waitForSelector('#dlg.help');
-  ok(await until(() => w2.evaluate(() => { const d = document.querySelector('#dlg .help-doc'); const t = document.querySelector('#help-your-first-five-minutes'); return !!d && !!t && Math.abs(t.getBoundingClientRect().top - d.getBoundingClientRect().top) < 40; })), 'Show me opens the guide at that section');
+  ok(await until(() => w2.evaluate(() => { const d = document.querySelector('#dlg .help-doc'); const t = document.querySelector('#help-keyboard'); return !!d && !!t && Math.abs(t.getBoundingClientRect().top - d.getBoundingClientRect().top) < 40; })), 'Show me opens the guide at that section');
   await w2.keyboard.press('Escape');
   ok(await until(async () => /What's new/.test(await w2.locator('#dlg h2').textContent().catch(() => ''))), 'closing the guide comes back to What\'s new');
   await w2.click('#dlg button:has-text("Got it")');

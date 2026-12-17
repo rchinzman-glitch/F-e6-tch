@@ -7,13 +7,13 @@ const WhatsNew = (() => {
   /** @typedef {{ text: string, guide?: string }} Item  guide: a section of the user guide */
   /** @type {Item[]} This version's changes. */
   const NOW = [
-    { text: 'Settings has a list of its sections on the left: click one to jump there.', guide: 'settings-and-blacklist' },
-    { text: 'Waits, cache time and cache size are picked from plain choices (1 s, 4 hours, 2 GB).', guide: 'settings-and-blacklist' },
-    { text: 'The guide starts with "Your first five minutes", and Help has its own icon.', guide: 'your-first-five-minutes' },
-    { text: 'Starting the app a second time brings its window forward instead of opening another.' },
-    { text: 'The slideshow carries on after you save a post from it with S.', guide: 'slideshow' },
-    { text: 'Pictures and videos are only downloaded from e621\'s own file server.' },
-    { text: 'Linux: Compact uses only the current 7-Zip. If it says 7-Zip wasn\'t found, install the 7zip package (sudo apt install 7zip).', guide: 'compact' },
+    { text: 'Screen readers: posts, dialogs and notes are named and announced, and the arrow keys move the real focus in the grid (Tab reaches it too).', guide: 'keyboard' },
+    { text: 'Notes with a button, like Undo or Show in folder, stay until you close them with ×.' },
+    { text: 'Esc hides the hover zoom, and the text of a translation note.', guide: 'hover-zoom' },
+    { text: 'Viewed posts dim only the picture, so their badges stay easy to read.', guide: 'viewed-posts' },
+    { text: 'Buttons are at least 24 pixels, and the list of Settings sections scrolls when the text is large.', guide: 'settings-and-blacklist' },
+    { text: 'If the list of viewed posts can\'t be read, the app tells you, and Restore can bring it back.', guide: 'troubleshooting' },
+    { text: 'Similar-image lookups always wait 4 seconds after the last one, as e621 asks.', guide: 'reverse-search' },
   ];
   /** @type {Item[]} Added since 0.2, for anyone coming from an older version. */
   const EARLIER = [
