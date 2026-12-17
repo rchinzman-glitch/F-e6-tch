@@ -164,6 +164,20 @@ Describe 'E621.psm1' {
             }
         }
 
+        Context 'API key' {
+            It 'warns about a key typed as plain text' {
+                $out = @(New-E621Session -Username tester -ApiKey 'AbCdEf123' 3>&1)
+                @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }) -join ' ' | Should -BeLike '*plain text stays in your command history*'
+                ($out | Where-Object { $_.PSObject.TypeNames -contains 'E621.Session' }).LoggedIn | Should -BeTrue
+            }
+
+            It 'takes a SecureString without a warning' {
+                $out = @(New-E621Session -Username tester -ApiKey (ConvertTo-SecureString 'AbCdEf123' -AsPlainText -Force) 3>&1)
+                @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Count | Should -Be 0
+                $out[0].Headers.Authorization | Should -Be ('Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('tester:AbCdEf123')))
+            }
+        }
+
         Context 'Retries' {
             BeforeAll {
                 function New-HttpError([int]$Status) {

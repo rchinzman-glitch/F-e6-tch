@@ -67,7 +67,12 @@ fs.mkdirSync(TRASH);
       preview: { url: null }, sample: { url: null }, flags: { deleted: id === 6007 }, relationships: {}, pools: [] });
     globalThis.fetch = async (url) => {
       const u = new URL(String(url));
-      if (u.host === 'static1.e621.net') return new Response(byMd5.get(u.pathname.match(/([0-9a-f]{32})/)[1]) || b1, { status: 200 });
+      if (u.host === 'static1.e621.net') {
+        const m = u.pathname.match(/([0-9a-f]{32})/)[1];
+        // __badMd5: e621's server sends the wrong bytes for this file.
+        if (globalThis.__badMd5 === m) return new Response(Buffer.from('also wrong'), { status: 200 });
+        return new Response(byMd5.get(m) || b1, { status: 200 });
+      }
       if (u.pathname === '/posts.json') {
         const tags = u.searchParams.get('tags') || '';
         const m = tags.match(/id:([\d,]+)/);
@@ -126,6 +131,21 @@ fs.mkdirSync(TRASH);
   // A file next to the folder (a real, absolute path on any system) is refused, and says why.
   const outside = await win.evaluate((x) => e6.check.redownload([{ folder: x.f, id: 6001, file: x.p }]), { f: A, p: path.join(path.dirname(A), '6001.png') });
   ok(outside.fixed === 0 && outside.failed.length === 1 && /isn't in the folder/.test(outside.failed[0].message), `a file outside the folder is refused (${JSON.stringify(outside.failed)})`);
+
+  // T3: the new download fails its MD5 too: the old file stays, nothing goes to the trash.
+  const trashBefore = fs.readdirSync(TRASH).length;
+  fs.writeFileSync(path.join(A, '6001.png'), Buffer.from('damaged later'));
+  await app.evaluate((_e, m) => { globalThis.__badMd5 = m; }, md5(fileOf(6001)));
+  const bad = await win.evaluate((x) => e6.check.redownload([{ folder: x.f, id: 6001, file: x.p }]), { f: A, p: path.join(A, '6001.png') });
+  ok(bad.fixed === 0 && bad.failed.length === 1 && /didn't match e621's MD5 either; the old file was kept/.test(bad.failed[0].message), `a download that fails its MD5 too is reported (${JSON.stringify(bad)})`);
+  ok(fs.readFileSync(path.join(A, '6001.png'), 'utf8') === 'damaged later' && fs.readdirSync(TRASH).length === trashBefore, 'the original stays and nothing goes to the trash');
+  ok(!fs.readdirSync(A).some((f) => f.endsWith('.part') || f.endsWith('.damaged')), 'no temp files left');
+  // Fixed by something else before the repair swaps it in: left alone, trash untouched.
+  await app.evaluate(() => { globalThis.__badMd5 = null; });
+  fs.writeFileSync(path.join(A, '6001.png'), fileOf(6001));
+  const mt = fs.statSync(path.join(A, '6001.png')).mtimeMs;
+  const again = await win.evaluate((x) => e6.check.redownload([{ folder: x.f, id: 6001, file: x.p }]), { f: A, p: path.join(A, '6001.png') });
+  ok(again.failed.length === 0 && md5(fs.readFileSync(path.join(A, '6001.png'))) === md5(fileOf(6001)) && fs.statSync(path.join(A, '6001.png')).mtimeMs === mt && fs.readdirSync(TRASH).length === trashBefore, `a file already good again is left alone, nothing trashed (${JSON.stringify(again)})`);
 
   const un = r.issues.filter((i) => i.kind === 'unlisted' && i.id !== 6031).map((i) => ({ folder: i.folderPath, id: i.id, file: i.file }));
   un.push({ folder: TU, id: 6020, file: path.join(TU, '6020.png') }); // _posts.json there is broken

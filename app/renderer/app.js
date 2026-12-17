@@ -950,7 +950,7 @@ function setupStatus() {
 function recordProblem() {
   for (const ask of [e6.record.problem, e6.viewed.problem]) {
     ask().then((p) => {
-      if (p) toast(h('span', {}, p.message + ' ', h('button', { class: 'mini', onclick: () => e6.shell.openPath(p.folder).catch(() => { /* shown in the folder dialog */ }) }, 'Open folder')), 'err', 20000);
+      if (p) toast(h('span', {}, p.message + ' ', h('button', { class: 'toast-btn', onclick: () => e6.shell.openPath(p.folder).catch(() => { /* shown in the folder dialog */ }) }, 'Open folder')), 'err', 20000);
     }).catch(() => { /* nothing to show */ });
   }
 }

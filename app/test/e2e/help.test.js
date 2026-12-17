@@ -122,7 +122,8 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   ok(!/javascript:/.test(r) && /data-href="https:\/\/github\.com\/rchinzman-glitch\/F-e6-tch\/blob\/main\/README\.md"/.test(r) && /data-href="https:\/\/example\.com\/a\?b=1&amp;c=2"/.test(r), 'links: javascript: dropped, relative ones go to the repo');
 
   // Only the guide and its pictures are served, nothing else on disk.
-  const probe = await win.evaluate(async () => Promise.all(['e6media://help/USER_GUIDE.md', 'e6media://help/../README.md', 'e6media://help/images/..%2F..%2FREADME.md', 'e6media://help/images/x.exe'].map((u) => fetch(u).then((x) => x.status, () => 0))));
+  const probe = await win.evaluate(async () => Promise.all(['e6media://help/USER_GUIDE.md', 'e6media://help/../README.md', 'e6media://help/images/..%2F..%2FREADME.md', 'e6media://help/images/x.exe',
+    'e6media://help/images/..%2F..%2F..%2Fsecret.png', 'e6media://help/images/..%5C..%5Csecret.png', 'e6media://help/%E0%A4%A'].map((u) => fetch(u).then((x) => x.status, () => 0))));
   ok(probe[0] === 200 && probe.slice(1).every((s) => s === 404), `only the guide's files are served (${probe.join(',')})`);
 
   await app.close();

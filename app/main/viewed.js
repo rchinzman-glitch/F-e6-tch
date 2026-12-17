@@ -72,7 +72,7 @@ function load() {
     const r = await readJsonFile(file);
     const folder = path.dirname(file);
     // Told to the window once, like the removed list (record.json).
-    if (r.status === 'corrupt') problem = { message: `Your list of viewed posts couldn't be read, so it starts empty. The old file was kept as ${path.basename(r.bad || '')}.`, folder };
+    if (r.status === 'corrupt') problem = { message: `Your list of viewed posts couldn't be read, so it starts empty: posts you've seen aren't faded any more. The old file was kept as ${path.basename(r.bad || '')}; Restore in Settings can bring the list back from a backup.`, folder };
     else if (r.status === 'stuck') problem = { message: 'Your list of viewed posts couldn\'t be read, and the file couldn\'t be moved aside, so it\'s left as it is: posts you view this session are forgotten when you quit.', folder };
     else if (r.status === 'error') problem = { message: `Your list of viewed posts couldn't be opened (${errorMessage(r.error)}). It's left as it is: posts you view this session are forgotten when you quit. Restart the app to try again.`, folder };
     const early = seen; // marked while loading
