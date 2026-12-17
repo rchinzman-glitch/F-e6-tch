@@ -136,7 +136,7 @@ Get-E6 -Set https://e621.net/post_sets/12345
 
 Posts you removed in the app are skipped: Get-E6 reads the app's `record.json` (`%APPDATA%\F-e6-tch\record.json`, or `~/.config/F-e6-tch/record.json` on Linux) and logs "skipped (removed in F-e6-tch)". Point it elsewhere with `-RecordPath`, or pass `-RecordPath ''` to skip nothing.
 
-Or use the wrapper in each folder, for example `.\Artist\Get-E621Artist.ps1 srvn`. Credentials come from `-Username` / `-ApiKey` or the `E621_USERNAME` / `E621_API_KEY` environment variables. Run `Get-Help Get-E6 -Full` for every option.
+Or use the wrapper in each folder, for example `.\Artist\Get-E621Artist.ps1 srvn`. Credentials come from the `E621_USERNAME` / `E621_API_KEY` environment variables (best, since the key stays out of your command history), or from `-Username` with `-ApiKey (Read-Host 'API key' -AsSecureString)`. A plain-text `-ApiKey` still works, with a warning. Downloads give up on a request after `-TimeoutSec` seconds (60; ten times that for a file). Don't run the module and the app on the same folder at the same time, since both rewrite its `_posts.json`. Run `Get-Help Get-E6 -Full` for every option.
 
 ## Folder layout
 

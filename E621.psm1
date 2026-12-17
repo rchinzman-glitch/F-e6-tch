@@ -20,7 +20,13 @@
 
     The Get-E621*.ps1 scripts in each category folder are thin wrappers around Get-E6.
 
-    Credentials: pass -Username/-ApiKey, or set E621_USERNAME and E621_API_KEY.
+    Credentials: set E621_USERNAME and E621_API_KEY (best: the key stays out of your command
+    history), or pass -Username with -ApiKey as a SecureString, e.g.
+        Get-E6 -Artist x -Username me -ApiKey (Read-Host 'API key' -AsSecureString)
+    A plain-text -ApiKey still works, with a warning.
+
+    Don't run this module and the F-e6-tch app on the same folder at the same time: both
+    rewrite its _posts.json.
 #>
 
 Set-StrictMode -Version Latest
@@ -63,10 +69,18 @@ function New-E621Session {
     [OutputType('E621.Session')]
     param(
         [string]$Username,
-        [string]$ApiKey,
-        [ValidateRange(1, 10)][int]$MaxRetries = 4
+        # A SecureString (Read-Host -AsSecureString), or plain text with a warning.
+        [object]$ApiKey,
+        [ValidateRange(1, 10)][int]$MaxRetries = 4,
+        # How long one request may take before it's given up (and retried).
+        [ValidateRange(5, 3600)][int]$TimeoutSec = 60
     )
     if (-not $Username) { $Username = $env:E621_USERNAME }
+    if ($ApiKey -is [securestring]) { $ApiKey = [System.Net.NetworkCredential]::new('', $ApiKey).Password }
+    elseif ($ApiKey) {
+        $ApiKey = [string]$ApiKey
+        Write-Warning 'An API key typed as plain text stays in your command history. Set $env:E621_API_KEY instead, or pass -ApiKey (Read-Host ''API key'' -AsSecureString).'
+    }
     if (-not $ApiKey) { $ApiKey = $env:E621_API_KEY }
 
     $headers = @{}
@@ -86,6 +100,7 @@ function New-E621Session {
         Headers    = $headers
         UserAgent  = "Get-E621/2.0 (by $who on e621)"
         MaxRetries = $MaxRetries
+        TimeoutSec = $TimeoutSec
         LastApi    = [datetime]::MinValue
     }
 }
@@ -146,7 +161,7 @@ function Invoke-E621Api {
 
     try {
         Invoke-E621Retry -Session $Session -What "API call $Path" -Action {
-            Invoke-RestMethod -Uri $uri -Headers $Session.Headers -UserAgent $Session.UserAgent
+            Invoke-RestMethod -Uri $uri -Headers $Session.Headers -UserAgent $Session.UserAgent -TimeoutSec $Session.TimeoutSec
         }
     }
     finally {
@@ -217,11 +232,12 @@ function Get-E621Value {
 }
 
 function Get-E621FileInfo {
-    <# Pulls ext / md5 / url out of a post in either API format. #>
+    <# Pulls ext / md5 / url out of a post in either API format. Files only come from e621's
+       own server: any other address is dropped (the post then counts as having no file). #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param([Parameter(Mandatory)]$Post)
-    if (Get-E621Value $Post 'files') {
+    $info = if (Get-E621Value $Post 'files') {
         [pscustomobject]@{
             Ext = Get-E621Value $Post 'files', 'meta', 'ext'
             Md5 = Get-E621Value $Post 'files', 'meta', 'md5'
@@ -235,6 +251,8 @@ function Get-E621FileInfo {
             Url = Get-E621Value $Post 'file', 'url'
         }
     }
+    if ($info.Url -and -not ([string]$info.Url).StartsWith('https://static1.e621.net/', [StringComparison]::Ordinal)) { $info.Url = $null }
+    $info
 }
 
 function Save-E621Post {
@@ -294,7 +312,8 @@ function Save-E621Post {
         $tmp = "$dest.part"
         try {
             Invoke-E621Retry -Session $Session -What "Download of post $($post.id)" -Action {
-                Invoke-WebRequest -Uri $info.Url -OutFile $tmp -UserAgent $Session.UserAgent
+                # Big videos take a while: the time limit here is ten times the API's.
+                Invoke-WebRequest -Uri $info.Url -OutFile $tmp -UserAgent $Session.UserAgent -TimeoutSec ($Session.TimeoutSec * 10)
             }
             $hash = (Get-FileHash -LiteralPath $tmp -Algorithm MD5).Hash
             if ($info.Md5 -and $hash -ne $info.Md5.ToUpperInvariant()) {
@@ -344,6 +363,12 @@ function Save-E621PostsJson {
     if (Test-Path -LiteralPath $file) {
         try {
             $old = @(Get-Content -LiteralPath $file -Raw -Encoding utf8 | ConvertFrom-Json -Depth 64)
+            # Translation notes the app saved stay with a post whose newer copy has none.
+            $oldById = @{}
+            foreach ($o in $old) { if ($o -is [pscustomobject] -and $o.PSObject.Properties['id'] -and $o.PSObject.Properties['_notes']) { $oldById[[long]$o.id] = $o._notes } }
+            foreach ($p in $list) {
+                if ($oldById.ContainsKey([long]$p.id) -and -not $p.PSObject.Properties['_notes']) { $p | Add-Member -NotePropertyName '_notes' -NotePropertyValue $oldById[[long]$p.id] }
+            }
             $extra = @($old | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties['id'] -and -not $seen.Contains([long]$_.id) } |
                 Sort-Object { [long]$_.id } -Descending)
             if ($extra.Count) { $list.AddRange([object[]]$extra) }
@@ -536,9 +561,13 @@ function Get-E6 {
         [switch]$NoCategoryFolder,
 
         [string]$Username,
-        [string]$ApiKey,
+        # Best left out: set $env:E621_API_KEY. Or a SecureString (Read-Host -AsSecureString).
+        [object]$ApiKey,
 
         [ValidateRange(0, 10000)][int]$DownloadDelayMs = 250,
+
+        # Seconds one API request may take (a file download gets ten times as long).
+        [ValidateRange(5, 3600)][int]$TimeoutSec = 60,
 
         # The F-e6-tch app's record.json: posts removed there are skipped. '' to skip nothing.
         [string]$RecordPath = (Get-E6DefaultRecordPath),
@@ -551,7 +580,7 @@ function Get-E6 {
     $ErrorActionPreference = 'Stop'
     $category = $PSCmdlet.ParameterSetName
     $root = if ($NoCategoryFolder) { $OutputRoot } else { Join-Path $OutputRoot $category }
-    $session = New-E621Session -Username $Username -ApiKey $ApiKey
+    $session = New-E621Session -Username $Username -ApiKey $ApiKey -TimeoutSec $TimeoutSec
     $script:RemovedIds = Read-E6RemovedIds -Path $RecordPath
     if ($script:RemovedIds.Count) { Write-Host "Skipping $($script:RemovedIds.Count) posts removed in F-e6-tch ($RecordPath)." -ForegroundColor DarkGray }
 
