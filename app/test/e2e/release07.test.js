@@ -79,7 +79,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   ok(await until(() => win.evaluate(() => S.settings.requestIntervalMs === 1500)), 'and saving leaves it as it was');
 
   // A second start with the same profile hands over to this window and quits.
-  const second = spawn(ELECTRON, [APP], { env, stdio: 'ignore' });
+  const second = spawn(ELECTRON, [APP, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])], { env, stdio: 'ignore' });
   const code = await new Promise((r) => { const t = setTimeout(() => { second.kill(); r('still running'); }, 20000); second.on('exit', (c) => { clearTimeout(t); r(c); }); });
   ok(code === 0, `a second copy quits straight away (${code})`);
   ok(await win.evaluate(() => !!document.querySelector('#grid')), 'and the first one carries on');

@@ -5,6 +5,8 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
+const { Readable, Transform } = require('stream');
+const { pipeline } = require('stream/promises');
 
 /** HTTP statuses worth retrying: rate limits and transient server or CDN errors. */
 const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504, 520, 521, 522, 524]);
@@ -350,14 +352,12 @@ const NET_CODES = new Set(['ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ECONNREFUSED', '
  *   tooBig: the error message past maxBytes; onData: called on every chunk (to restart a stall timer)
  */
 async function streamToFile(body, file, { maxBytes = Infinity, tooBig = 'The file is larger than expected', onData } = {}) {
-  const { Transform } = require('stream');
-  const { pipeline } = require('stream/promises');
   let got = 0;
   const cap = new Transform({
     transform(chunk, _enc, done) {
       onData?.();
       got += chunk.length;
-      done(got > maxBytes ? new Error(tooBig) : null, chunk);
+      done(got > maxBytes ? Object.assign(new Error(tooBig), { code: 'E_TOO_BIG' }) : null, chunk);
     },
   });
   try { await pipeline(body, cap, fs.createWriteStream(file)); }
@@ -377,7 +377,6 @@ async function streamToFile(body, file, { maxBytes = Infinity, tooBig = 'The fil
  * @param {{ headers?: Record<string, string>, maxBytes?: number, tooBig?: string, firstMs?: number, stallMs?: number }} [opts]
  */
 async function fetchToFile(url, file, { headers = {}, maxBytes = Infinity, tooBig, firstMs = 30000, stallMs = 60000 } = {}) {
-  const { Readable } = require('stream');
   // A server that never answers, or stops sending, gives up instead of holding things forever.
   const ac = new AbortController();
   let timer = setTimeout(() => ac.abort(new Error(`no answer in ${firstMs / 1000} s`)), firstMs);
@@ -397,7 +396,7 @@ async function fetchToFile(url, file, { headers = {}, maxBytes = Infinity, tooBi
       const code = /** @type {{ code?: unknown }} */ (e).code;
       const network = typeof code === 'string' && (NET_CODES.has(code) || code.startsWith('UND_ERR'));
       const local = typeof code === 'string' && /^E[A-Z]+$/.test(code) && !network;
-      const capped = errorMessage(e) === (tooBig || 'The file is larger than expected');
+      const capped = code === 'E_TOO_BIG';
       throw (local || capped) ? e : new HttpError(`Network error: ${errorMessage(ac.signal.aborted ? ac.signal.reason : e)}`, 0);
     }
   } finally { clearTimeout(timer); }
