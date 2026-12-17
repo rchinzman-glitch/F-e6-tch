@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, S, h, $, toast, loadMore, errText, visiblePosts, currentPost, closeViewer, fullOf, isVideo, isHidden, Viewed, Keys, Actions, Dialogs, applySettings */
 
 // Slideshow: the selected posts (or the whole grid), full-window. Pictures stay for the
 // interval in Settings (2 to 60 s, 6 by default); GIFs at least their length when e621 gives
@@ -264,8 +263,10 @@ const Slideshow = (() => {
       const p = list[idx];
       if (!p) return;
       if (document.fullscreenElement) document.exitFullscreen().catch(() => { /* already out */ });
+      const was = playing;
       pause();
-      Dialogs.save([p.id]);
+      // Carries on when the dialog closes, if it was playing before.
+      Dialogs.save([p.id], { onClose: () => { if (was && isOpen() && !playing) toggle(); } });
     });
     Keys.on('slideshow.favorite', () => { const p = list[idx]; if (p) Actions.favoritePost(p); });
     $('#ssStart').addEventListener('click', () => start());

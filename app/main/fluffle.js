@@ -125,8 +125,8 @@ async function thumb(u) {
  * @returns {Promise<FluffleHit[]>}
  */
 function search(buf) {
-  if (!settings.get().fluffleEnabled) return Promise.reject(new Error('Fluffle is off. Turn it on in Settings → Reverse search.'));
-  if (waiting >= 2) return Promise.reject(new Error('Two Fluffle searches are already waiting. Try again in a moment.'));
+  if (!settings.get().fluffleEnabled) return Promise.reject(new Error('Fluffle is off. Turn it on in Settings → Reverse search'));
+  if (waiting >= 2) return Promise.reject(new Error('Two Fluffle searches are already waiting. Try again in a moment'));
   waiting++;
   const run = chain.then(() => searchNow(buf)).finally(() => { waiting--; });
   chain = run.catch(() => { /* the next one runs anyway */ });
@@ -136,7 +136,7 @@ function search(buf) {
 /** @param {Buffer} buf @returns {Promise<FluffleHit[]>} */
 async function searchNow(buf) {
   const s = settings.get();
-  if (!s.fluffleEnabled) throw new Error('Fluffle is off. Turn it on in Settings → Reverse search.');
+  if (!s.fluffleEnabled) throw new Error('Fluffle is off. Turn it on in Settings → Reverse search');
   {
     const wait = lastCall + MIN_GAP_MS - Date.now();
     if (wait > 0) await sleep(wait);

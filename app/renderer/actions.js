@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, S, h, $, toast, errText, isHidden, isVideo, thumbOf, sampleOf, fmtNum, currentPost, renderViewer */
 
 // Hover zoom on thumbnails, and favorite / vote on your e621 account (signed in only).
 //

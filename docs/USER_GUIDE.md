@@ -4,6 +4,9 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
 
 This guide also comes with the app: click **Help** at the top right, or press <kbd>F1</kbd>. It opens without the internet. Pressed in a window such as Settings, <kbd>F1</kbd> opens the guide at that window's section, and the window comes back, as you left it, when you close the guide. **Find a section** lists the sections that mention every word you type.
 
+After an update, a **What's new** window shows once with what changed; its **Show me** buttons open this guide at the right section. Tick **Don't show this after updates** to stop it. **What's new** at the bottom of Help shows it again.
+
+- [Your first five minutes](#your-first-five-minutes)
 - [Installing](#installing)
 - [Connecting your e621 account](#connecting-your-e621-account)
 - [The main window](#the-main-window)
@@ -20,9 +23,10 @@ This guide also comes with the app: click **Help** at the top right, or press <k
 - [Artist, Tags, Pool, Set, Favorites, Post](#artist-tags-pool-set-favorites-post)
   - [Artist info](#artist-info)
 - [Saving posts offline](#saving-posts-offline)
+  - [Jobs](#jobs)
 - [Library](#library)
-  - [Removing posts](#removing-posts)
   - [Library stats](#library-stats)
+  - [Removing posts](#removing-posts)
   - [Tidy up](#tidy-up)
     - [Check and repair](#check-and-repair)
 - [Following](#following)
@@ -32,6 +36,7 @@ This guide also comes with the app: click **Help** at the top right, or press <k
 - [Reverse search](#reverse-search)
   - [Fluffle (optional)](#fluffle-optional)
 - [Compact](#compact)
+  - [Getting files back](#getting-files-back)
 - [Keyboard](#keyboard)
 - [Settings and blacklist](#settings-and-blacklist)
   - [Backup and restore](#backup-and-restore)
@@ -40,6 +45,14 @@ This guide also comes with the app: click **Help** at the top right, or press <k
 - [Where things are stored](#where-things-are-stored)
 - [Questions](#questions)
 - [Troubleshooting](#troubleshooting)
+
+## Your first five minutes
+
+1. Type a tag in the box at the top of the left sidebar, such as `wolf`, and press <kbd>Enter</kbd>.
+2. Click a thumbnail to view the post. <kbd>←</kbd> and <kbd>→</kbd> move between posts; <kbd>Esc</kbd> goes back to the grid.
+3. <kbd>Ctrl</kbd>+click a few thumbnails to select them, then click **Save selected** to keep them in a folder on your computer.
+4. Click **Library** to see what you've saved. It works without the internet.
+5. Press <kbd>F1</kbd> any time, in any window, to open this guide at the part you need.
 
 ## Installing
 
@@ -75,7 +88,7 @@ You can change or remove the key at any time in **Settings**. It's stored encryp
 
 ![Main window](images/01-main.png)
 
-- **Top bar**: the current view (here "Latest posts"), the lookup buttons, **Reverse search**, **Browse mode**, **Library**, **Compact** and **Settings**. Click the **F-e6-tch** logo to go back to the newest posts. In a narrow window the top bar shows only icons; rest the mouse on one to see what it does.
+- **Top bar**: the current view (here "Latest posts"), the lookup buttons, **Reverse search**, **Browse mode**, **Library**, **Compact**, **Settings** and **Help**. Click the **F-e6-tch** logo to go back to the newest posts. In a narrow window the top bar shows only icons; rest the mouse on one to see what it does.
 - **Left sidebar**: add tags, choose ratings, and see every tag in the posts on screen, grouped by type (artist, copyright, character, species, general, meta) with how many posts on screen carry it.
 - **Toolbar**: the exact search sent to e621, the **Group** buttons, **Show blacklisted**, a thumbnail size slider, and selection buttons.
 - **Grid**: with nothing selected it shows the most recent posts. Scroll down to load more. Badges show the rating (S/Q/E), score, video length, GIF, and **saved** for posts you already have offline.
@@ -346,7 +359,7 @@ Links:
 
 - An e621 post link (`e621.net/posts/<number>`) opens that post.
 - An e621 picture link (`static1.e621.net/...`), whether the full file, the sample or the thumbnail, is looked up by the MD5 in its name first. If no post has that file (it may have been deleted or replaced), the picture is downloaded and searched like any other link.
-- Any other link to a picture or video is downloaded (up to 200 MB) and searched the same way as a file. A link to a web page is refused: open the page and copy the picture's own address instead. Links to this PC or your local network are refused too. These downloads go straight to the site, not through a proxy set in Windows. The downloaded copy is a temporary file, removed when the app closes (or at a later start, after a crash).
+- Any other link to a picture or video is downloaded (up to 200 MB) and searched the same way as a file. A link to a web page is refused: open the page and copy the picture's own address instead. Links to this computer or your local network are refused too. These downloads go straight to the site, not through a proxy set in Windows. The downloaded copy is a temporary file, removed when the app closes (or at a later start, after a crash).
 
 A link dragged into the box is filled in for you. e621 links are looked up at once; for any other site, press **Search** to download it.
 
@@ -485,12 +498,15 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 
 ![Settings](images/12-settings.png)
 
+The list on the left of Settings jumps to each section.
+
+
 - **Appearance**: **Theme** (dark, the default; light; or the same as your system), **Font** (Cascadia Code; Atkinson Hyperlegible, which makes similar letters easier to tell apart; or OpenDyslexic, which is designed for readers with dyslexia and gets a little more space between letters and lines), and **Size** (90% to 150%, which scales the whole window). Theme and font show straight away while you choose; Cancel puts them back. Size changes when you save. Bigger sizes may show some top-bar buttons as icons only. The fonts cover Latin text; other scripts, such as Japanese tags, use your system's font.
 - **e621 account**: username and API key.
 - **Offline save folders**: one folder per category, with **Browse…** and **Open**. New installs default to `Documents\F-e6-tch\<Category>`.
 - **Blacklist**: empty until you fill it in. One rule per line, in e621's style. A post is hidden when it matches every word on any one line. You can use `-tag` (must not have), `~tag` (any of these), `rating:s|q|e`, `score:<0`, `type:webm`. Lines starting with `#` are notes. Hidden posts are counted in the status bar. **Show blacklisted** in the toolbar shows them blurred.
 - **Default ratings**: which ratings are ticked when the app starts.
-- **Network and cache**: spacing between requests to e621 (at least 0.5 s, 1 s by default), the pause between file downloads when saving, how many images load at once, how long the cache keeps things (up to 24 hours), cache size, posts per page, and **Clear cache**.
+- **Network and cache**: the wait between requests to e621 (0.5 s at least, 1 s by default), the pause between files when saving, how many images load at once, how long cached pages are kept (up to 24 hours), the cache size limit, posts per page, and **Clear cache**.
 - **Following**: how often follows are checked (every 1 to 168 hours, 4 by default).
 - **Compact**: where 7-Zip is, if you want a different copy from the bundled one.
 - **Video**: autoplay and start muted.
@@ -525,7 +541,7 @@ The lock hides the app from someone at your computer. It doesn't encrypt anythin
 - All lookups go through one queue, at least one second apart by default. Similar-image searches are kept at least four seconds apart.
 - If e621 says to slow down, or has a hiccup, the app waits and retries with growing pauses.
 - Every request carries a User-Agent naming the app (and your username when you're signed in), as e621 asks.
-- Search results, tag details and images are cached on your PC and reused, and nothing is kept longer than 24 hours.
+- Search results, tag details and images are cached on your computer and reused, and nothing is kept longer than 24 hours.
 - Follow checks are one request per follow at the lowest priority, so they wait behind anything you're doing.
 - Saving pauses briefly between files, and copies from the cache instead of downloading again when it can.
 
@@ -564,3 +580,5 @@ The lock hides the app from someone at your computer. It doesn't encrypt anythin
 - **"Hidden from guests" in place of a thumbnail**: e621 hides that post from guests. Add your API key in Settings.
 - **"e621 asked us to slow down, waiting…"**: e621 asked the app to slow down; it resumes by itself.
 - **Grouping shows "(looking up tags…)"**: tag types are still being looked up; give it a few seconds.
+- **Starting the app again just brings the window forward**: F-e6-tch runs once per user, so two copies never change the same settings and library at the same time.
+- **Compact on Linux says 7-Zip wasn't found, though p7zip is installed**: the app doesn't use p7zip, whose last release (16.02) has known security holes. Install the `7zip` package (`sudo apt install 7zip`).

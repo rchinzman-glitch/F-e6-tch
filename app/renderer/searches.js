@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, S, h, $, toast, errText, setSource, reload, renderSidebar, renderGrid, updateCounts, isClientSource, prettyTag, stateTokens, applySettings, Dialogs, Follows, Keys, TagCheck */
 
 // Saved searches (presets), search history and undo/redo of the search.
 //

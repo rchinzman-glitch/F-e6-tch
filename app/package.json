@@ -1,6 +1,6 @@
 {
   "name": "f-e6-tch",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Desktop client for e621: browse, filter, save offline, reverse search, drift browse.",
   "main": "main/main.js",
@@ -11,9 +11,10 @@
     "dist": "npm run stage-tools && electron-builder --win nsis --x64",
     "dist:linux": "electron-builder --linux deb --x64 --arm64",
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json && tsc -p renderer/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p renderer/tsconfig.json && tsc -p test/tsconfig.json",
     "docs:shortcuts": "node scripts/shortcut-table.js",
-    "test": "node test/run.js"
+    "test": "node test/run.js",
+    "hashes": "node scripts/release-hashes.js"
   },
   "dependencies": {
     "yauzl": "^3.4.0",
@@ -24,7 +25,7 @@
     "@types/node": "^22.20.8",
     "@types/yauzl": "^3.4.0",
     "@types/yazl": "^3.3.1",
-    "electron": "^45.7.0",
+    "electron": "^45.8.0",
     "electron-builder": "^26.18.0",
     "eslint": "^10.17.0",
     "globals": "^17.15.0",
@@ -132,7 +133,7 @@
         "libatspi2.0-0t64 | libatspi2.0-0",
         "libuuid1",
         "libsecret-1-0",
-        "7zip | p7zip-full"
+        "7zip"
       ],
       "recommends": [
         "libjxl-tools"
@@ -144,6 +145,13 @@
         "--conflicts",
         "e6-desktop"
       ]
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
     }
   },
   "license": "GPL-3.0-or-later",

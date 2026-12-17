@@ -44,6 +44,8 @@ function defaults() {
     sevenZipPath: '',          // blank = find 7z.exe automatically (bundled copy first)
     jxlDir: '',                // blank = find cjxl/djxl automatically (bundled copy first)
     keyReentrySkipped: false,  // Skip on "Sign in again"
+    lastVersion: '',           // the version What's new was last shown for (or installed at)
+    whatsNewOff: false,        // don't show What's new after updates
     follows: [],               // see normalizeFollow; changed only through main/follows.js
     shortcuts: {},             // action id -> keys, only where the user changed them
     readerProgress: [],        // where each pool was left in the Reader; through setReaderProgress
@@ -136,6 +138,8 @@ function normalize(s) {
     cacheMaxMB: clamp(s.cacheMaxMB, 100, 1e6, 2048),
     postsPerPage: clamp(s.postsPerPage, 20, 320, 75),
     keyReentrySkipped: s.keyReentrySkipped === true,
+    lastVersion: typeof s.lastVersion === 'string' && /^\d+\.\d+\.\d+$/.test(s.lastVersion) ? s.lastVersion : '',
+    whatsNewOff: s.whatsNewOff === true,
     followCheckHours: Math.round(clamp(s.followCheckHours, 1, 168, 4)),
     savedElsewhere: s.savedElsewhere === 'skip' ? 'skip' : 'copy',
     // Consent flags count only when they're really true (a hand-edited "false" mustn't upload).
@@ -603,8 +607,8 @@ function clean(patch) {
       if (!v.trim() || isLocalPath(v.trim())) out[k] = v.trim();
     } else if (typeof v === typeof want) out[k] = typeof v === 'string' && (k === 'username' || k === 'apiKey') ? v.trim() : v;
   }
-  if (out.username !== undefined && !validUsername(out.username)) throw new Error('The username can only use letters, numbers and symbols: no spaces, colons or accented letters.');
-  if (out.apiKey !== undefined && !validApiKey(out.apiKey)) throw new Error('That API key has characters an e621 key never has (spaces or non-ASCII). Copy it again from your e621 account page.');
+  if (out.username !== undefined && !validUsername(out.username)) throw new Error('The username can only use letters, numbers and symbols: no spaces, colons or accented letters');
+  if (out.apiKey !== undefined && !validApiKey(out.apiKey)) throw new Error('That API key has characters an e621 key never has (spaces or non-ASCII). Copy it again from your e621 account page');
   return out;
 }
 
@@ -689,7 +693,7 @@ function restore(patch, { replace, follows, readerProgress: progress }) {
   // Replace starts from the defaults, but never touches the sign-in (unless the backup has
   // one), the PIN lock or the program locations: none of those come from a backup.
   const base = replace ? {
-    ...defaults(), username: prev.username, apiKey: prev.apiKey, keyReentrySkipped: prev.keyReentrySkipped,
+    ...defaults(), username: prev.username, apiKey: prev.apiKey, keyReentrySkipped: prev.keyReentrySkipped, lastVersion: prev.lastVersion,
     pinHash: prev.pinHash, pinSalt: prev.pinSalt, pinFails: prev.pinFails, pinWaitUntil: prev.pinWaitUntil,
     sevenZipPath: prev.sevenZipPath, jxlDir: prev.jxlDir,
   } : prev;
@@ -697,6 +701,7 @@ function restore(patch, { replace, follows, readerProgress: progress }) {
   const next = normalize({
     ...base,
     ...patch,
+    lastVersion: prev.lastVersion, // this install's, never a backup's
     saveRoots: { ...base.saveRoots, ...patch.saveRoots },
     browse: { ...base.browse, ...patch.browse },
     defaultRatings: { ...base.defaultRatings, ...patch.defaultRatings },

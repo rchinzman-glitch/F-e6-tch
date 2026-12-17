@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, S, h, $, toast, errText, catOf, prettyTag, setSource, closeViewer, Follows */
 
 // Artist info: other names, group, links and post count from the artist's e621 page.
 // Above the grid for an artist search and for Library's artist folders, and as a popover

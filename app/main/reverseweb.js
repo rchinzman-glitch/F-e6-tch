@@ -16,9 +16,7 @@ const https = require('https');
 const crypto = require('crypto');
 const fsp = require('fs').promises;
 const fs = require('fs');
-const { Transform } = require('stream');
-const { pipeline } = require('stream/promises');
-const { appUserAgent } = require('./util');
+const { appUserAgent, streamToFile } = require('./util');
 
 /** Largest picture or video taken from the web or a drop. */
 const MAX_BYTES = 200 * 1024 * 1024;
@@ -102,7 +100,7 @@ function isPublic(ip) {
   return !blocked.check(ip, 'ipv4');
 }
 
-const PRIVATE = 'That link points to this PC or a local network, which isn\'t looked up';
+const PRIVATE = 'That link points to this computer or a local network, which isn\'t looked up';
 
 /**
  * dns.lookup that only answers with public addresses: the connection uses what it returns.
@@ -254,20 +252,7 @@ async function fetchTo(u, signal, kick) {
   if (!/^(image|video)\//i.test(type)) { res.resume(); throw new Error('That link isn\'t a picture or video (it may be a web page: open it and copy the picture\'s own address)'); }
   if (Number(res.headers['content-length']) > MAX_BYTES) { res.resume(); throw new Error('That file is over 200 MB'); }
   const file = path.join(await tempDir(), fileName(path.basename(u.pathname), type));
-  let got = 0;
-  const limit = new Transform({
-    transform(chunk, _enc, done) {
-      kick();
-      got += chunk.length;
-      done(got > MAX_BYTES ? new Error('That file is over 200 MB') : null, chunk);
-    },
-  });
-  try {
-    await pipeline(res, limit, fs.createWriteStream(file));
-  } catch (e) {
-    await fsp.rm(file, { force: true }).catch(() => {});
-    throw e;
-  }
+  await streamToFile(res, file, { maxBytes: MAX_BYTES, tooBig: 'That file is over 200 MB', onData: kick });
   await remember(file);
   return file;
 }

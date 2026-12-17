@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, S, h, $, toast, errText, fmtBytes, Dialogs, visiblePosts */
 
 // Export as CBZ: the dialog (include videos or not), then the save dialog. The export runs as
 // a job; its progress is under Jobs in the status bar, and Cancel there stops it and removes

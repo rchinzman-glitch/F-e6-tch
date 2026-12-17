@@ -11,5 +11,7 @@ const APP = path.resolve(__dirname, '..', '..');
 const ELECTRON = require(path.join(APP, 'node_modules', 'electron'));
 const OUT = process.env.F_E6_TCH_TEST_DIR || path.join(os.tmpdir(), 'f-e6-tch-tests');
 fs.mkdirSync(OUT, { recursive: true });
+// What's new would pop up over most tests (their profiles have no version yet); release07 checks it.
+if (process.env.F_E6_TCH_NO_WHATS_NEW === undefined) process.env.F_E6_TCH_NO_WHATS_NEW = '1';
 
 module.exports = { APP, ELECTRON, OUT };

@@ -2,7 +2,7 @@
 const path = require('path');
 const fsp = require('fs').promises;
 const { fileURLToPath } = require('url');
-const { md5File, errorMessage, writeJsonAtomic } = require('./util');
+const { md5File, errorMessage, writeJsonAtomic, NOT_ARTISTS } = require('./util');
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session, nativeTheme } = require('electron');
 
 const settings = require('./settings');
@@ -33,6 +33,16 @@ const exported = new Set();
 // and the installed app share settings (and the installer knows where to leave credentials).
 // The folder from before the rename (%APPDATA%\e6-desktop) is moved into place on first start.
 app.setPath('userData', process.env.F_E6_TCH_PROFILE || process.env.E6_DESKTOP_PROFILE || profile.userDataDir(app.getPath('appData')));
+
+// One window per profile: starting the app again brings the open one to the front, so two
+// copies never write the same settings and library at once.
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+});
 
 media.registerScheme();
 
@@ -343,7 +353,7 @@ function registerIpc() {
   handle('lock:setPin', (current, next) => lock.setPin(current, next));
   const restart = () => setTimeout(() => { app.relaunch(); app.quit(); }, 300);
   // Forgot PIN is for the lock screen only.
-  const lockedOnly = () => { if (!lock.isLocked()) throw new Error('Forgot PIN is only for the lock screen. Use Settings → PIN lock to change or remove the PIN.'); };
+  const lockedOnly = () => { if (!lock.isLocked()) throw new Error('Forgot PIN is only for the lock screen. Use Settings → PIN lock to change or remove the PIN'); };
   handle('lock:forgotKey', async (key) => {
     lockedOnly();
     const r = await lock.forgotWithKey(key);
@@ -527,7 +537,9 @@ function registerIpc() {
     const r = await dialog.showOpenDialog(win, { defaultPath: typeof start === 'string' ? start : undefined, properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];
   });
-  handle('app:info', () => ({ userAgent: api.userAgent(), version: app.getVersion(), userData: app.getPath('userData'), keyStorage: settings.keyStorage(), platform: process.platform, maxPresets: settings.MAX_PRESETS }));
+  handle('app:info', () => ({ userAgent: api.userAgent(), version: app.getVersion(), userData: app.getPath('userData'), keyStorage: settings.keyStorage(), platform: process.platform, maxPresets: settings.MAX_PRESETS, notArtists: [...NOT_ARTISTS],
+    // Tests run from source can keep What's new from popping up over what they check.
+    noWhatsNew: !app.isPackaged && process.env.F_E6_TCH_NO_WHATS_NEW === '1' }));
 
   api.onStatus((s) => send('api:status', s));
   jobs.setListener((list) => send('jobs:changed', list));

@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, S, h, toast, errText, fmtBytes, Dialogs, setSource */
 
 // Library → Stats: totals, the biggest folders, what Compact saved and might still save, and
 // charts of the most saved artists, species, characters, copyrights and tags, ratings, file

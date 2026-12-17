@@ -35,8 +35,8 @@ const server = http.createServer((req, res) => {
 });
 
 (async () => {
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const SITE = `http://127.0.0.1:${server.address().port}`;
+  await new Promise((r) => server.listen(0, '127.0.0.1', () => r(undefined)));
+  const SITE = `http://127.0.0.1:${/** @type {import('net').AddressInfo} */ (server.address()).port}`;
   const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], env: { ...process.env, F_E6_TCH_PROFILE: path.join(T, 'profile'), F_E6_TCH_TEST_LOOPBACK: '1' } });
   await app.evaluate(() => { globalThis.fetch = async () => new Response(JSON.stringify({ posts: [] }), { status: 200 }); });
   const win = await app.firstWindow();
@@ -121,7 +121,7 @@ const server = http.createServer((req, res) => {
     [`${SITE}/to-lan.png`, 'a redirect to the LAN'], [`${SITE}/to-v6.png`, 'a redirect to an IPv4-mapped private address'], ['http://100.64.0.1/x.png', 'CGNAT'], ['http://[fd00::1]/x.png', 'IPv6 ULA']]) {
     await lookUp(link);
     await settled();
-    ok(/this PC or a local network/.test(await status()), `${what} is refused (${(await status()).slice(-70)})`);
+    ok(/this computer or a local network/.test(await status()), `${what} is refused (${(await status()).slice(-70)})`);
   }
   await lookUp(`${SITE}/loop0`);
   await settled();

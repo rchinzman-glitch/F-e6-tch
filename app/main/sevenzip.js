@@ -1,5 +1,5 @@
 'use strict';
-// 7-Zip integration for Compact. Uses the installed 7z.exe (7-Zip is not bundled).
+// 7-Zip integration for Compact: the copy bundled with the Windows app, else an installed 7-Zip.
 // Archives are LZMA2 at maximum level, non-solid so one file can be read back quickly.
 
 const fs = require('fs');
@@ -41,19 +41,35 @@ function find() {
 /** @returns {string | null} */
 function search() {
   const set = settings.get().sevenZipPath;
-  if (set && isSevenZipPath(set) && fs.existsSync(set)) return set;
+  if (set && isSevenZipPath(set) && fs.existsSync(set) && !isP7zip(set)) return set;
   for (const c of CANDIDATES) if (fs.existsSync(c)) return c;
   for (const dir of String(process.env.PATH || '').split(path.delimiter)) {
-    // Linux: the 7zip package gives 7zz (and on newer releases 7z); p7zip-full gives 7z.
+    // Linux: the 7zip package gives 7zz (and on newer releases 7z); p7zip's 7z is skipped.
     for (const exe of process.platform === 'win32' ? ['7z.exe', '7za.exe', '7zz.exe'] : ['7zz', '7z', '7za']) {
       const p = path.join(dir, exe);
-      if (dir && fs.existsSync(p)) return p;
+      if (dir && fs.existsSync(p) && !isP7zip(p)) return p;
     }
   }
   return null;
 }
 
-const NOT_FOUND = '7-Zip wasn\'t found. Install it (Linux: sudo apt install 7zip) or set its path in Settings.';
+/**
+ * p7zip (the old Linux port, last released as 16.02 in 2016) has known security holes and
+ * reads the archives Compact makes from library folders, so it is never used: Linux takes
+ * the 7zip package (7zz) instead. Its 7z/7za are small scripts that run /usr/lib/p7zip/.
+ * @param {string} p
+ */
+function isP7zip(p) {
+  if (process.platform === 'win32') return false;
+  try {
+    if (/[\\/]p7zip[\\/]/.test(fs.realpathSync(p))) return true;
+    const st = fs.statSync(p);
+    if (st.size > 4096) return false;
+    return /p7zip/.test(fs.readFileSync(p, 'latin1'));
+  } catch { return false; }
+}
+
+const NOT_FOUND = '7-Zip wasn\'t found. Install it (Linux: sudo apt install 7zip; the older p7zip isn\'t used) or set its path in Settings';
 
 /**
  * Runs 7-Zip and returns its output: raw bytes with collect, otherwise text.
@@ -192,4 +208,4 @@ async function extractTo(archive, name, dest) {
   if (!bytes) throw new Error(`${name} not found in ${path.basename(archive)}`);
 }
 
-module.exports = { find, create, test, list, testAndList, extractTo, killAll, isSevenZipPath };
+module.exports = { find, create, test, list, testAndList, extractTo, killAll, isSevenZipPath, NOT_FOUND };

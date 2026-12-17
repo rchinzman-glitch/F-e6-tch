@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, S, h, toast, prettyTag, fmtNum, renderSidebar, renderGrid, updateCounts, reload, isClientSource, Dialogs */
 
 // Smarter tag entry: typed aliases switch to their tag, tags with no posts get a red
 // underline and "Did you mean…", invalid tags an orange one, and every active tag's hover

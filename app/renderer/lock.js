@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, S, h, $$, toast, errText, Dialogs, Keys, Actions, Slideshow, repaint, Follows */
 
 // The lock screen. With a PIN set the app starts locked; it locks again after the idle time
 // in Settings, when the computer locks or sleeps, and on Ctrl+Shift+L. While it's up, every

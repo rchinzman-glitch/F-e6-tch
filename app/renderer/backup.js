@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, S, h, toast, errText, applySettings, Dialogs, Follows, Searches, Viewed, renderSidebar, fmtNum */
 
 // Settings → Backup: save a backup, restore one (Merge or Replace, with a summary first and
 // a fix for folders that aren't on this computer), undo the last restore, weekly backups.

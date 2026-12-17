@@ -194,3 +194,9 @@ FunctionEnd
   Pop $1
   Pop $0
 !macroend
+
+; Uninstalling leaves settings and saved posts alone, but not a key the installer collected
+; that the app never picked up (it hasn't been started since): that file is plain text.
+!macro customUnInstall
+  Delete "$APPDATA\F-e6-tch\pending-credentials.json"
+!macroend

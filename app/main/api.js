@@ -192,6 +192,17 @@ function remember(raw) {
   if (rawPosts.size > 20000) rawPosts.delete(/** @type {number} */ (rawPosts.keys().next().value));
 }
 
+/** e621's file server. */
+const CDN_PREFIX = 'https://static1.e621.net/';
+/**
+ * The address if it's on e621's file server, else null.
+ * @param {unknown} u
+ * @returns {string | null}
+ */
+function cdnUrl(u) {
+  return typeof u === 'string' && u.startsWith(CDN_PREFIX) && !/[\s\\]/.test(u) ? u : null;
+}
+
 /**
  * Converts a post from either API format into the app's Post shape.
  * remember: keep the raw post so a later save writes exactly what the API returned.
@@ -227,6 +238,9 @@ function normalizePost(p, { remember: keep = true } = {}) {
     width = p.file?.width; height = p.file?.height; fileUrl = p.file?.url;
     previewUrl = p.preview?.url; sampleUrl = p.sample?.url;
   }
+  // Files only ever come from e621's own server; any other address in an answer is dropped,
+  // so nothing is downloaded (or shown) from elsewhere.
+  fileUrl = cdnUrl(fileUrl); previewUrl = cdnUrl(previewUrl); sampleUrl = cdnUrl(sampleUrl);
   // Older format: tags grouped by category. Current format: one flat list.
   /** @type {string[]} */
   let tags;

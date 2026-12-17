@@ -15,19 +15,23 @@ Both use the same folder layout, so posts saved from either one sit side by side
 
 Download `F-e6-tch-setup-<version>.exe` from the [Releases page](https://github.com/rchinzman-glitch/F-e6-tch/releases) and run it (or build it yourself, see below). It installs for your Windows account only, with no administrator prompt, adds a desktop shortcut, and brings everything it needs with it, including 7-Zip and the JPEG XL tools. A page in the installer walks you through getting an e621 API key. That's optional, but without one some posts are hidden.
 
+### Check your download
+
+Each release has a `SHA256SUMS.txt` listing the SHA-256 of every installer. To check one, compare it with the output of `Get-FileHash <file> -Algorithm SHA256` in PowerShell, or run `sha256sum -c SHA256SUMS.txt --ignore-missing` on Linux.
+
 ### Install on Linux (Debian, Ubuntu and similar)
 
 There are two packages on the [Releases page](https://github.com/rchinzman-glitch/F-e6-tch/releases): `f-e6-tch_<version>_amd64.deb` for most PCs and `f-e6-tch_<version>_arm64.deb` for ARM machines. Download and install the one that matches yours with apt, which also pulls in 7-Zip and the JPEG XL tools:
 
 ```bash
-sudo apt install ./f-e6-tch_0.6.0_amd64.deb
+sudo apt install ./f-e6-tch_0.7.0_amd64.deb
 ```
 
 Then start **F-e6-tch** from your app menu, or run `f-e6-tch`. The app asks for your API key on first start. If your desktop has a keyring (GNOME Keyring or KWallet), the key is stored encrypted there. Otherwise it's kept in `~/.config/F-e6-tch/settings.json`, which only your user can read. Settings tells you which. Saves default to `~/Documents/F-e6-tch/<Category>`.
 
 If you had the older `e6-desktop` package, this one replaces it, and your settings move across on first start.
 
-On older releases without a `7zip` package, `p7zip-full` works instead. If `libjxl-tools` isn't available, Compact still works but leaves JPEGs as they are.
+The package needs `7zip` (Debian 12, Ubuntu 22.04 and later). The older `p7zip-full` isn't used, because its last release (16.02) has known security holes. If `libjxl-tools` isn't available, Compact still works but leaves JPEGs as they are.
 
 ### Install on a Chromebook
 
@@ -38,7 +42,7 @@ On older releases without a `7zip` package, `p7zip-full` works instead. If `libj
 
    ```bash
    sudo apt update
-   sudo apt install ./f-e6-tch_0.6.0_arm64.deb
+   sudo apt install ./f-e6-tch_0.7.0_arm64.deb
    ```
 
 5. Start **F-e6-tch** from the launcher, under **Linux apps**.
@@ -132,7 +136,7 @@ Get-E6 -Set https://e621.net/post_sets/12345
 
 Posts you removed in the app are skipped: Get-E6 reads the app's `record.json` (`%APPDATA%\F-e6-tch\record.json`, or `~/.config/F-e6-tch/record.json` on Linux) and logs "skipped (removed in F-e6-tch)". Point it elsewhere with `-RecordPath`, or pass `-RecordPath ''` to skip nothing.
 
-Or use the wrapper in each folder, for example `.\Artist\Get-E621Artist.ps1 srvn`. Credentials come from `-Username` / `-ApiKey` or the `E621_USERNAME` / `E621_API_KEY` environment variables. Run `Get-Help Get-E6 -Full` for every option.
+Or use the wrapper in each folder, for example `.\Artist\Get-E621Artist.ps1 srvn`. Credentials come from the `E621_USERNAME` / `E621_API_KEY` environment variables (best, since the key stays out of your command history), or from `-Username` with `-ApiKey (Read-Host 'API key' -AsSecureString)`. A plain-text `-ApiKey` still works, with a warning. Downloads give up on a request after `-TimeoutSec` seconds (60; ten times that for a file). Don't run the module and the app on the same folder at the same time, since both rewrite its `_posts.json`. Run `Get-Help Get-E6 -Full` for every option.
 
 ## Folder layout
 

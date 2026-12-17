@@ -22,7 +22,7 @@ param(
     [string[]]$ExtraTags,
     [string]$OutputRoot = $PSScriptRoot,
     [string]$Username,
-    [string]$ApiKey,
+    [object]$ApiKey,   # a SecureString; or leave out and set $env:E621_API_KEY
     [ValidateRange(0, 10000)][int]$DownloadDelayMs = 250
 )
 $ErrorActionPreference = 'Stop'

@@ -143,7 +143,7 @@ function toPlan(raw) {
  */
 async function open(file) {
   const st = await fsp.stat(file);
-  if (st.size > MAX_BYTES) throw new Error('That file is over 50 MB, too big to be a backup from this app.');
+  if (st.size > MAX_BYTES) throw new Error('That file is over 50 MB, too big to be a backup from this app');
   /** @type {any} */
   let raw;
   try {
@@ -265,7 +265,7 @@ function apply(plan, replace, roots) {
  */
 async function restore(token, opts) {
   const p = pending.get(String(token));
-  if (!p) throw new Error('That backup was read too long ago. Choose it again.');
+  if (!p) throw new Error('That backup was read too long ago. Choose it again');
   const replace = opts?.mode === 'replace';
   const plan = { ...p.plan, settings: { ...p.plan.settings } };
   if (opts?.keepAccount === true) { delete plan.settings.username; delete plan.settings.apiKey; }

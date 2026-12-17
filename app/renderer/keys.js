@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, S, h, $, $$, toast, errText, applySettings, Dialogs, SHORTCUTS, CONTEXT_NAMES, COMBO_RE, keyLabel */
 
 // The keyboard: one registry (renderer/shortcuts.js lists every shortcut), the user's own
 // keys from Settings, the ? cheat sheet and the key recorder in Settings.

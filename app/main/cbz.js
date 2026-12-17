@@ -21,7 +21,7 @@ const library = require('./library');
 const compact = require('./compact');
 const jxl = require('./jxl');
 const settings = require('./settings');
-const { md5File, parseMediaName, isVideoExt, errorMessage, isLocalPath } = require('./util');
+const { md5File, parseMediaName, isVideoExt, errorMessage, isLocalPath, NOT_ARTISTS } = require('./util');
 
 const MAX_PAGES = 5000;
 const IMAGE_EXT = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp']);
@@ -185,7 +185,7 @@ async function categorize(posts) {
 async function comicInfo(b) {
   const posts = /** @type {Post[]} */ (b.pages.map((p) => p.post).filter(Boolean));
   const cats = await categorize(posts);
-  const artists = cats.list('artist').filter((a) => !['conditional_dnp', 'sound_warning', 'unknown_artist', 'anonymous_artist', 'third-party_edit', 'epilepsy_warning'].includes(a));
+  const artists = cats.list('artist').filter((a) => !NOT_ARTISTS.has(a));
   const rating = posts.reduce((r, p) => (RATING_RANK[p.rating] > RATING_RANK[r] ? p.rating : r), 's');
   const web = b.poolId ? `https://e621.net/pools/${b.poolId}` : posts[0] ? `https://e621.net/posts/${posts[0].id}` : '';
   const el = (/** @type {string} */ k, /** @type {string | number} */ v) => (v === '' || v === undefined ? '' : `  <${k}>${xml(String(v))}</${k}>\n`);

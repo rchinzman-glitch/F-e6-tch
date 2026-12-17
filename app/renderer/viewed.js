@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, S, h, $, toast, errText, applySettings, renderGrid, updateCounts */
 
 // Viewed posts: a post shown for a second or more in the viewer or the Reader counts as
 // viewed. The grid can show them as usual, dim them (the default), or hide them. Hidden
@@ -114,7 +113,7 @@ const Viewed = (() => {
     onUndo.clear(); onUndo.add(recount);
     const el = h('div', {},
       h('label', { class: 'row' }, keepBox, 'Keep a list of posts I\'ve viewed (for Dim and Hide)'),
-      h('div', { class: 'row' }, h('label', {}, 'Forget viewed posts after (days)'), days, h('span', { class: 'small' }, '1 to 365; 0 = never')),
+      h('div', { class: 'row' }, h('label', {}, 'Forget viewed posts after'), days, h('span', { class: 'small' }, 'days (0 = never)')),
       h('div', { class: 'row' }, count, h('button', { onclick: async () => { await clearAll(); recount(); } }, 'Forget all viewed posts')),
       h('div', { class: 'note' }, 'A post counts as viewed after a second in the viewer or the Reader. Choose Show, Dim or Hide above the grid. With the list off, nothing new is added and the grid shows everything; Forget all clears what\'s kept.'));
     return { el, value: () => Number(days.value), keep: () => keepBox.checked };
