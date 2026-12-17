@@ -79,7 +79,7 @@ async function launch() {
   await win.evaluate(() => { renderGrid(); updateCounts(); });
   ok(await win.locator('.cell[data-id="5018"].viewed').count() === 1, 'a post viewed in Hide mode stays, dimmed, until you leave the view');
   await win.evaluate(() => reload());
-  await until(async () => (await win.locator('#grid .cell').count()) > 0);
+  ok(await until(async () => (await win.locator('#grid .cell').count()) > 0), 'waited for the page (viewed:82)');
   await win.waitForTimeout(500);
   ok(await win.locator('.cell[data-id="5018"]').count() === 0, 'after the view changes, it hides');
   ok(await win.evaluate(() => S.settings.viewedMode) === 'hide', 'mode is saved');
@@ -88,7 +88,7 @@ async function launch() {
   await win.evaluate(async () => { await e6.viewed.mark(Array.from({ length: 20 }, (_, i) => 5020 - i)); await Viewed.refresh(); });
   await app.evaluate(() => { globalThis.__pages = []; });
   await win.evaluate(() => { e6.cache.clear(); reload(); });
-  await until(async () => (await win.locator('#grid .cell').count()) >= 10, 20000);
+  ok(await until(async () => (await win.locator('#grid .cell').count()) >= 10, 20000), 'waited for the page (viewed:91)');
   const firstShown = await win.evaluate(() => visiblePosts()[0]?.id);
   ok(firstShown === 5000, `an all-viewed page is skipped and paging carries on (first shown #${firstShown})`);
   ok(/20 viewed, hidden/.test(await win.textContent('#stCount')), `counted (${await win.textContent('#stCount')})`);
@@ -103,13 +103,13 @@ async function launch() {
   await win.evaluate(async () => { await e6.viewed.mark(Array.from({ length: 60 }, (_, i) => 5020 - i)); await Viewed.refresh(); });
   await app.evaluate(() => { globalThis.__pages = []; });
   await win.evaluate(() => { e6.cache.clear(); reload(); });
-  await until(async () => /Load more/.test(await win.textContent('#endNote')), 20000);
+  ok(await until(async () => /Load more/.test(await win.textContent('#endNote')), 20000), 'waited for the page (viewed:106)');
   await win.waitForTimeout(1500);
   const p2 = await app.evaluate(() => globalThis.__pages);
   ok(p2.length === 3, `paging pauses after 3 pages that are all viewed (${p2.join(',')})`);
   ok(/You've viewed all 60 posts loaded so far/.test(await win.textContent('#grid')), `empty grid says why (${await win.textContent('#grid')})`);
   await win.click('#endNote button:has-text("Load more")');
-  await until(async () => (await win.locator('#grid .cell').count()) > 0, 20000);
+  ok(await until(async () => (await win.locator('#grid .cell').count()) > 0, 20000), 'waited for the page (viewed:112)');
   ok(await win.evaluate(() => visiblePosts()[0]?.id) === 4960, 'Load more carries on');
 
   // Show
@@ -133,7 +133,7 @@ async function launch() {
   await win.waitForTimeout(300);
   ok(/0 remembered/.test(await win.textContent('#dlg')) && await win.evaluate(() => !Viewed.has(4990)), 'Forget all clears them');
   await win.click('#toasts button:has-text("Undo")');
-  await until(() => win.evaluate(() => Viewed.has(4990)));
+  ok(await until(() => win.evaluate(() => Viewed.has(4990))), 'waited for the page (viewed:136)');
   ok(await win.evaluate(() => Viewed.has(4990)) && !/ 0 remembered/.test(await win.textContent('#dlg')), 'Undo brings them back');
   // the list off: nothing added, everything shown
   await win.uncheck('#dlg label:has-text("Keep a list") input');
@@ -160,7 +160,7 @@ async function launch() {
   ({ app, win } = await launch());
   await win.evaluate(async () => { await e6.settings.set({ viewedKeep: true }); await e6.viewed.mark([4242]); });
   ok(await win.evaluate(async () => (await e6.viewed.list()).includes(4242)), 'unreadable file: views still kept this session');
-  await until(async () => /list of viewed posts couldn't be opened/.test(await win.textContent('#toasts')), 5000);
+  ok(await until(async () => /list of viewed posts couldn't be opened/.test(await win.textContent('#toasts')), 5000), 'waited for the page (viewed:163)');
   ok(/list of viewed posts couldn't be opened .*forgotten when you quit/.test(await win.textContent('#toasts')), 'unreadable file: the window says so, like the removed list');
   await app.close();
   ok(fs.statSync(vf).isDirectory(), 'unreadable file: left as it was after quitting');

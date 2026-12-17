@@ -20,7 +20,10 @@ let total = runs.length;
 if (!want.length || want.includes('unit')) {
   total++;
   const t0 = Date.now();
-  const r = spawnSync(process.execPath, ['--test', '--test-reporter=dot', path.join(__dirname, 'unit')], { encoding: 'utf8', timeout: 5 * 60e3 });
+  // The files themselves: older Node (22) doesn't take a folder here.
+  const unitDir = path.join(__dirname, 'unit');
+  const files = fs.readdirSync(unitDir).filter((f) => f.endsWith('.test.js')).sort().map((f) => path.join(unitDir, f));
+  const r = spawnSync(process.execPath, ['--test', '--test-reporter=dot', ...files], { encoding: 'utf8', timeout: 5 * 60e3 });
   const out = `${r.stdout || ''}${r.stderr || ''}`;
   const ok = r.status === 0;
   if (!ok) failed++;

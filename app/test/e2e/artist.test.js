@@ -3,7 +3,7 @@
 const { _electron } = require('playwright-core');
 const path = require('path');
 const fs = require('fs');
-const { APP, ELECTRON, OUT } = require('./common');
+const { APP, ELECTRON, OUT, ready } = require('./common');
 const T = path.join(OUT, 'ar1');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -50,7 +50,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firs
   });
   const win = await app.firstWindow();
   win.on('pageerror', (e) => { console.log('PAGEERROR', e.message); fails++; });
-  await win.waitForSelector('#grid', { state: 'attached' });
+  await ready(win);
 
   const search = (t) => win.evaluate((tag) => { S.tagStates = new Map([[tag, 'on']]); setSource({ type: 'latest' }, { keepTags: true }); }, t);
   // 1. An artist search shows the panel.

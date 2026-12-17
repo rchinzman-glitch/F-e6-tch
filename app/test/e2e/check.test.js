@@ -3,7 +3,7 @@ const { _electron } = require('playwright-core');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const { APP, ELECTRON, OUT } = require('./common');
+const { APP, ELECTRON, OUT, ready } = require('./common');
 const T = path.join(OUT, 'ck1');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -85,7 +85,7 @@ fs.mkdirSync(TRASH);
   }, { png: PNG.toString('hex'), trash: TRASH });
   const win = await app.firstWindow();
   win.on('pageerror', (e) => { console.log('PAGEERROR', e.message); fails++; });
-  await win.waitForSelector('#grid', { state: 'attached' });
+  await ready(win);
 
   const r = await win.evaluate(() => e6.check.run(null, false));
   const kinds = (k) => r.issues.filter((i) => i.kind === k);

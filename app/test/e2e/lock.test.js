@@ -2,7 +2,7 @@
 const { _electron } = require('playwright-core');
 const path = require('path');
 const fs = require('fs');
-const { APP, ELECTRON, OUT } = require('./common');
+const { APP, ELECTRON, OUT, ready } = require('./common');
 // Electron can keep a window out of screen capture on Windows and macOS only.
 const CAPTURE = process.platform !== 'linux';
 // isContentProtected() can't be read on Linux, so every platform also records the calls the app makes.
@@ -55,7 +55,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await win.waitForSelector('#slideshow');
   ok(/^1 of 4 · #4001/.test(await count()), `starts on the grid, skipping blacklisted and Flash posts (${await count()})`);
   ok(await win.locator('#ssStage img').count() === 1, 'shows the picture');
-  await until(async () => /^2 of 4/.test(await count()), 4000);
+  ok(await until(async () => /^2 of 4/.test(await count()), 4000), 'waited for the page (lock:58)');
   ok(/^2 of 4 · #4002/.test(await count()), 'moves on after the interval (2 s here)');
   await win.keyboard.press('Space');
   ok(/paused/.test(await count()), 'Space pauses');
@@ -78,7 +78,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await win.evaluate(async () => { S.selected = new Set([4002, 4006]); applySettings(await e6.settings.set({ slideLoop: false })); });
   await win.click('#ssStart');
   ok(/^1 of 2 · #4002/.test(await count()), 'with a selection: only the selected posts');
-  await until(async () => /End of the slideshow/.test(await win.textContent('#toasts')), 7000);
+  ok(await until(async () => /End of the slideshow/.test(await win.textContent('#toasts')), 7000), 'waited for the page (lock:81)');
   ok(/^2 of 2/.test(await count()) && /End of the slideshow/.test(await win.textContent('#toasts')), 'loop off: stops at the end');
   await win.keyboard.press('ArrowRight');
   ok(/^2 of 2/.test(await count()) && /last post/.test(await win.textContent('#toasts')), 'loop off: → stops at the end');
@@ -220,7 +220,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await win.waitForSelector('#lockScreen .lock-key');
   await win.fill('#lockScreen .lock-key', 'wrongwrongwrongwrongwrong');
   await win.press('#lockScreen .lock-key', 'Enter');
-  await until(async () => /isn't the saved API key/.test(await win.textContent('#lockScreen')), 5000);
+  ok(await until(async () => /isn't the saved API key/.test(await win.textContent('#lockScreen')), 5000), 'waited for the page (lock:223)');
   ok(/isn't the saved API key/.test(await win.textContent('#lockScreen')) && (await win.evaluate(() => e6.lock.status())).hasPin, 'a wrong key: the PIN stays');
   await win.fill('#lockScreen .lock-key', KEY);
   await win.press('#lockScreen .lock-key', 'Enter');
@@ -231,7 +231,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   await app.evaluate(({ app: a }) => { a.quit = globalThis.__quit; });
   await app.close();
   ({ app, win } = await launch());
-  await win.waitForSelector('#grid', { state: 'attached' });
+  await ready(win);
   await win.evaluate(() => e6.lock.setPin('', '2468'));
   await win.keyboard.press('Control+Shift+L');
   await win.waitForSelector('#lockScreen');

@@ -14,4 +14,11 @@ fs.mkdirSync(OUT, { recursive: true });
 // What's new would pop up over most tests (their profiles have no version yet); release07 checks it.
 if (process.env.F_E6_TCH_NO_WHATS_NEW === undefined) process.env.F_E6_TCH_NO_WHATS_NEW = '1';
 
-module.exports = { APP, ELECTRON, OUT };
+/**
+ * Waits until the window's scripts have all run and the settings are in. #grid is in the
+ * static page, so waiting for it alone can race the scripts on a slow machine.
+ * @param {import('playwright-core').Page} win
+ */
+const ready = (win) => win.waitForFunction(() => typeof S !== 'undefined' && !!S.settings && typeof Searches !== 'undefined' && typeof Browse !== 'undefined', null, { timeout: 60000 });
+
+module.exports = { APP, ELECTRON, OUT, ready };

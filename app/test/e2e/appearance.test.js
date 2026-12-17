@@ -3,7 +3,7 @@
 const { _electron } = require('playwright-core');
 const path = require('path');
 const fs = require('fs');
-const { APP, ELECTRON, OUT } = require('./common');
+const { APP, ELECTRON, OUT, ready } = require('./common');
 const T = path.join(OUT, 'look1');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -16,7 +16,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ them
   await app.evaluate(() => { globalThis.fetch = async () => new Response(JSON.stringify({ posts: [] }), { status: 200 }); });
   const win = await app.firstWindow();
   win.on('pageerror', (e) => { console.log('PAGEERROR', e.message); fails++; });
-  await win.waitForSelector('#grid', { state: 'attached' });
+  await ready(win);
   if (await win.locator('#dlg h2').count()) await win.keyboard.press('Escape');
   const until = async (f, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return true; await new Promise((r) => setTimeout(r, 100)); } return false; };
   const attr = (n) => win.evaluate((k) => document.documentElement.dataset[k], n);

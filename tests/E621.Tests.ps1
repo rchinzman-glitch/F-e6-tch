@@ -129,11 +129,11 @@ Describe 'E621.psm1' {
                 "$warn" | Should -BeLike "*Couldn't read*"
             }
 
-            It 'reads only numeric ids' {
+            It 'reads only real post ids (whole numbers above 0)' {
                 $rec = Join-Path $TestDrive 'mixed.json'
                 '{"removed":{"5":1,"x":1,"-7":1,"99999999999":1}}' | Set-Content $rec
                 $ids = Read-E6RemovedIds -Path $rec
-                @($ids | Sort-Object) | Should -Be @(-7, 5, 99999999999)
+                @($ids | Sort-Object) | Should -Be @(5, 99999999999)
             }
         }
 

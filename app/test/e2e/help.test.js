@@ -4,7 +4,7 @@
 const { _electron } = require('playwright-core');
 const path = require('path');
 const fs = require('fs');
-const { APP, ELECTRON, OUT } = require('./common');
+const { APP, ELECTRON, OUT, ready } = require('./common');
 const T = path.join(OUT, 'help1');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -23,7 +23,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   });
   const win = await app.firstWindow();
   win.on('pageerror', (e) => { console.log('PAGEERROR', e.message); fails++; });
-  await win.waitForSelector('#grid', { state: 'attached' });
+  await ready(win);
   await win.waitForFunction(() => typeof S !== 'undefined' && S.settings);
   if (await win.locator('#dlg h2').count()) await win.keyboard.press('Escape');
   await app.evaluate(() => { globalThis.__net = []; });

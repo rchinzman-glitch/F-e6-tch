@@ -52,7 +52,7 @@ function Read-E6RemovedIds {
     try {
         $record = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable
         if ($record -and $record['removed'] -is [System.Collections.IDictionary]) {
-            foreach ($k in $record['removed'].Keys) { $id = 0L; if ([long]::TryParse("$k", [ref]$id)) { $null = $set.Add($id) } }
+            foreach ($k in $record['removed'].Keys) { $id = 0L; if ([long]::TryParse("$k", [ref]$id) -and $id -gt 0) { $null = $set.Add($id) } }
         }
     }
     catch { Write-Warning "Couldn't read $Path ($($_.Exception.Message)); not skipping removed posts." }

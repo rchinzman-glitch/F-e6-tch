@@ -51,7 +51,9 @@ describe('publicLookup: the connection only gets public addresses', () => {
     'public.example': [{ address: '93.184.216.34', family: 4 }, { address: '2606:2800:220:1::1', family: 6 }],
     'empty.example': [],
   };
-  before(() => { /** @type {any} */ (dns).lookup = (host, opts, cb) => { const l = names[host]; if (!l) return cb(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' })); assert.equal(opts.all, true, 'always asks for every address'); cb(null, l); }; });
+  /** @type {unknown[]} what publicLookup asked dns for (asserted in the tests, not in the stub, so a failure can't hang) */
+  const asked = [];
+  before(() => { /** @type {any} */ (dns).lookup = (host, opts, cb) => { asked.push(opts.all); const l = names[host]; if (!l) return cb(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' })); cb(null, l); }; });
   after(() => { dns.lookup = real; });
   const ask = (host, opts) => new Promise((resolve) => publicLookup(host, opts, (err, a, f) => resolve({ err, a, f })));
 
@@ -77,5 +79,9 @@ describe('publicLookup: the connection only gets public addresses', () => {
   });
   it('passes on a lookup error as it is', async () => {
     assert.equal((await ask('nowhere.example', {})).err?.code, 'ENOTFOUND');
+  });
+  it('always asks dns for every address', () => {
+    assert.ok(asked.length >= 7);
+    assert.ok(asked.every((a) => a === true), JSON.stringify(asked));
   });
 });

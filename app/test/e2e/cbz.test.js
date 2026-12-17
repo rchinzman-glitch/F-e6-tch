@@ -4,7 +4,7 @@ const { _electron } = require('playwright-core');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const { APP, ELECTRON, OUT } = require('./common');
+const { APP, ELECTRON, OUT, ready } = require('./common');
 const yauzl = require(path.join(APP, 'node_modules', 'yauzl'));
 const T = path.join(OUT, 'cb1');
 let fails = 0;
@@ -90,7 +90,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firs
   const set = (k, v) => app.evaluate((_e, [k2, v2]) => { globalThis[k2] = v2; }, [k, v]);
   const win = await app.firstWindow();
   win.on('pageerror', (e) => { console.log('PAGEERROR', e.message); fails++; });
-  await win.waitForSelector('#grid', { state: 'attached' });
+  await ready(win);
   await win.evaluate(() => e6.library.scan());
 
   // 1. A pool folder from Library, through the dialog.

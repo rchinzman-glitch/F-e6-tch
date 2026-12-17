@@ -73,9 +73,9 @@ const shownImg = (win) => win.evaluate(() => { const i = document.querySelector(
   await win.waitForSelector('#readBtn:not(.hidden)');
   await app.evaluate(() => { globalThis.__cdn = []; globalThis.__max = 0; });
   await win.click('#readBtn');
-  await until(win, () => /of 200/.test(document.querySelector('#rCount').textContent));
+  ok(await until(win, () => /of 200/.test(document.querySelector('#rCount').textContent)), 'waited for the page (reader:76)');
   ok((await cur(win)) === 'page 10 of 200', `opens at the first new page of a followed pool (${await cur(win)})`);
-  await until(win, () => { const i = document.querySelector('#rPage img.r-img'); return i && i.complete && i.naturalWidth > 0; });
+  ok(await until(win, () => { const i = document.querySelector('#rPage img.r-img'); return i && i.complete && i.naturalWidth > 0; }), 'waited for the page (reader:78)');
   await win.waitForTimeout(1500);
   const first = await app.evaluate(() => [...globalThis.__cdn]);
   const near = [ORDER[9], ORDER[10], ORDER[11], ORDER[8]];
@@ -113,8 +113,7 @@ const shownImg = (win) => win.evaluate(() => { const i = document.querySelector(
   for (let i = 0; i < 4; i++) await win.keyboard.press('ArrowRight');
   ok(await win.locator('#rPage .r-hidden').count() === 1, 'a blacklisted page shows a blurred placeholder');
   await win.click('#rPage .r-hidden button');
-  await until(win, () => { const i = document.querySelector('#rPage img.r-img'); return i && i.complete && i.naturalWidth > 0; });
-  ok(true, 'Show anyway shows it');
+  ok(await until(win, () => { const i = document.querySelector('#rPage img.r-img'); return i && i.complete && i.naturalWidth > 0; }), 'Show anyway shows it');
   await win.keyboard.press('ArrowRight');
   ok(await win.locator('#rPage video').count() === 1, 'a video page plays inline');
   await win.screenshot({ path: path.join(OUT, 'reader-page.png') });
@@ -150,7 +149,7 @@ const shownImg = (win) => win.evaluate(() => { const i = document.querySelector(
   // From the viewer: Read pool from here
   await win.evaluate(() => openViewer(visiblePosts()[3].id));
   await win.click('text=Read pool from here');
-  await until(win, () => /of 200/.test(document.querySelector('#rCount').textContent));
+  ok(await until(win, () => /of 200/.test(document.querySelector('#rCount').textContent)), 'waited for the page (reader:153)');
   ok((await cur(win)) === 'page 4 of 200', `Read pool from here starts at that post (${await cur(win)})`);
   ok(await win.evaluate(() => document.querySelector('#viewer').classList.contains('hidden')), 'the viewer closed');
   await win.keyboard.press('Escape');
@@ -167,20 +166,20 @@ const shownImg = (win) => win.evaluate(() => { const i = document.querySelector(
   await win.click('[data-open="library"]');
   await win.waitForSelector('#dlg .it button.mini');
   await win.click('#dlg .it button.mini');
-  await until(win, () => !!document.querySelector('.r-ask') || /page 1 of 200/.test(document.querySelector('#rCount').textContent));
+  ok(await until(win, () => !!document.querySelector('.r-ask') || /page 1 of 200/.test(document.querySelector('#rCount').textContent)), 'waited for the page (reader:170)');
   console.log('  debug ask:', await win.locator('.r-ask').count(), await cur(win));
   if (await win.locator('.r-ask').count()) await win.click('text=Start over');
   ok((await cur(win)) === 'page 1 of 200', `a saved pool opens offline, 200 pages (${await cur(win)})`);
-  await until(win, () => { const i = document.querySelector('#rPage img.r-img'); return i && i.complete && i.naturalWidth > 0; });
+  ok(await until(win, () => { const i = document.querySelector('#rPage img.r-img'); return i && i.complete && i.naturalWidth > 0; }), 'waited for the page (reader:174)');
   const im = await shownImg(win);
   ok(im && im.src .startsWith(`e6media://post/${ORDER[0]}?r=`) && im.ok, `page 1 is the first in pool order, from disk (${im && im.src})`);
   await win.keyboard.press('End');
-  await until(win, () => { const i = document.querySelector('#rPage img.r-img'); return i && i.complete && i.naturalWidth > 0; });
+  ok(await until(win, () => { const i = document.querySelector('#rPage img.r-img'); return i && i.complete && i.naturalWidth > 0; }), 'waited for the page (reader:178)');
   ok((await shownImg(win)).src .startsWith(`e6media://post/${ORDER[199]}?r=`), 'the last page too');
   await win.keyboard.press('Escape');
   await win.evaluate(() => e6.cache.clear());
   await win.evaluate(() => Reader.open({ poolId: 77 }));
-  await until(win, () => /of 200/.test(document.querySelector('#rCount').textContent) || !!document.querySelector('.r-ask'));
+  ok(await until(win, () => /of 200/.test(document.querySelector('#rCount').textContent) || !!document.querySelector('.r-ask')), 'waited for the page (reader:183)');
   ok(await win.locator('.toast', { hasText: 'saved copy' }).count() > 0, 'online open with e621 down falls back to the saved copy');
   await win.screenshot({ path: path.join(OUT, 'reader-offline.png') });
   await app.close();

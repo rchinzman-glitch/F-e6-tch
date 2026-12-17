@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const { APP, ELECTRON, OUT } = require('./common');
 const T = path.join(OUT, 'jt1');
 let fails = 0;
-const until = async (win, fn, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await win.evaluate(fn)) return; await new Promise((r) => setTimeout(r, 100)); } throw new Error('timed out: ' + fn); };
+const until = async (win, fn, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await win.evaluate(fn)) return true; await new Promise((r) => setTimeout(r, 100)); } throw new Error('timed out: ' + fn); };
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a5f4b1c90000000049454e44ae426082', 'hex');
 const MD5 = crypto.createHash('md5').update(PNG).digest('hex');
@@ -78,7 +78,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ save
   // Open the drawer; cancel the second save once it is running.
   await win.click('#jobsBtn');
   await win.waitForFunction(() => window.__r.one !== 'pending', null, { timeout: 30000 });
-  await until(win, async () => (await e6.jobs.list()).some((j) => j.label.includes('Tag/two') && j.state === 'running' && j.done >= 2));
+  ok(await until(win, async () => (await e6.jobs.list()).some((j) => j.label.includes('Tag/two') && j.state === 'running' && j.done >= 2)), 'waited for the page (jobs:81)');
   await win.screenshot({ path: path.join(OUT, 'jobs-drawer.png') });
   const two = (await win.evaluate(() => e6.jobs.list())).find((j) => j.label.includes('Tag/two'));
   await win.evaluate((id) => e6.jobs.cancel(id), two.id);
@@ -102,7 +102,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ save
   ok(await win.locator('.job details summary', { hasText: '2 failed' }).count() === 1, 'drawer shows "2 failed"');
   const before = (await app.evaluate(() => globalThis.__dl.length));
   await win.locator('.job', { hasText: 'Tag/three' }).locator('button', { hasText: 'Retry failed' }).click();
-  await until(win, async () => (await e6.jobs.list()).some((j) => j.label.startsWith('Retry 2 failed') && j.state !== 'queued' && j.state !== 'running'));
+  ok(await until(win, async () => (await e6.jobs.list()).some((j) => j.label.startsWith('Retry 2 failed') && j.state !== 'queued' && j.state !== 'running')), 'waited for the page (jobs:105)');
   const dl = (await app.evaluate(() => globalThis.__dl)).slice(before).map((d) => d.id).sort();
   console.log('retry job:', JSON.stringify((await win.evaluate(() => e6.jobs.list())).find((j) => j.label.startsWith('Retry'))), 'all dl:', JSON.stringify((await app.evaluate(() => globalThis.__dl)).map((d) => d.id)));
   ok(dl.join() === '3003,3005', `Retry failed downloads only the failures (${dl})`);

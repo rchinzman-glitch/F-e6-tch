@@ -4,7 +4,7 @@ const { _electron } = require('playwright-core');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const { APP, ELECTRON, OUT } = require('./common');
+const { APP, ELECTRON, OUT, ready } = require('./common');
 const T = path.join(OUT, 'cp1');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -40,7 +40,7 @@ const loose = (dir) => fs.readdirSync(dir).filter((f) => /^\d+\.(jpg|png)$/.test
   await app.evaluate(() => { globalThis.fetch = async () => new Response('[]', { status: 200 }); });
   const win = await app.firstWindow();
   win.on('pageerror', (e) => { console.log('PAGEERROR', e.message); fails++; });
-  await win.waitForSelector('#grid', { state: 'attached' });
+  await ready(win);
   await win.evaluate(() => e6.library.scan());
   const run = (dir, opts) => win.evaluate(async (x) => { try { return await e6.compact.run([x.dir], x.opts); } catch (e) { return { thrown: e.message }; } }, { dir, opts });
 

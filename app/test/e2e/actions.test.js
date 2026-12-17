@@ -106,7 +106,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   await win.hover('.cell[data-id="3001"]');
   await win.click('.cell[data-id="3001"] [data-act=fav]');
   ok(await win.locator('.cell[data-id="3001"] [data-act=fav].on').count() === 1, 'favorite shows at once');
-  await until(() => app.evaluate(() => globalThis.__w.length === 1));
+  ok(await until(() => app.evaluate(() => globalThis.__w.length === 1)), 'waited for the page (actions:109)');
   const w1 = await app.evaluate(() => globalThis.__w[0]);
   ok(w1 === 'POST /favorites.json post_id=3001 auth', `POST /favorites.json with post_id, signed (${w1})`);
   ok(await win.evaluate(() => S.view.idx) < 0 && await win.evaluate(() => S.selected.size) === 0, 'the click neither opened nor selected the post');
@@ -119,14 +119,14 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   await app.evaluate(() => { globalThis.__fail['/favorites/3002.json'] = 403; });
   await win.keyboard.press('f');
   ok(/Favorite$/.test((await win.textContent('#vFav')).trim()), 'F: unfavorited at once');
-  await until(async () => /Check your API key/.test(await win.textContent('#toasts')));
+  ok(await until(async () => /Check your API key/.test(await win.textContent('#toasts'))), 'waited for the page (actions:122)');
   ok(/Check your API key in Settings/.test(await win.textContent('#toasts')), `403: says to check the API key (${await win.textContent('#toasts')})`);
   ok(/Favorited/.test(await win.textContent('#vFav')), 'and puts it back');
   const w2 = await app.evaluate(() => globalThis.__w.filter((x) => x.startsWith('DELETE')));
   ok(w2.length === 1 && w2[0].startsWith('DELETE /favorites/3002.json'), `one DELETE, no retry (${w2.join(' | ')})`);
   await app.evaluate(() => { delete globalThis.__fail['/favorites/3002.json']; });
   await win.keyboard.press('f');
-  await until(() => app.evaluate(() => globalThis.__w.filter((x) => x.startsWith('DELETE')).length === 2));
+  ok(await until(() => app.evaluate(() => globalThis.__w.filter((x) => x.startsWith('DELETE')).length === 2)), 'waited for the page (actions:129)');
   await win.waitForTimeout(200);
   ok(/Favorite$/.test((await win.textContent('#vFav')).trim()), 'unfavorite works when e621 agrees');
 
@@ -134,13 +134,13 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   await app.evaluate(() => { globalThis.__w = []; });
   await win.keyboard.press('+');
   ok(await win.textContent('#vScore') === '6' && await win.locator('#vUp.on').count() === 1, 'vote up shows at once');
-  await until(() => app.evaluate(() => globalThis.__w.length === 1));
+  ok(await until(() => app.evaluate(() => globalThis.__w.length === 1)), 'waited for the page (actions:137)');
   ok((await app.evaluate(() => globalThis.__w[0])) === 'POST /posts/3002/votes.json score=1&no_unvote=false auth', 'POST votes.json score=1, no_unvote=false');
   await win.waitForTimeout(200);
   ok(await win.textContent('#vScore') === '6', 'score from e621');
   await app.evaluate(() => { let r; globalThis.__hold = new Promise((x) => { r = x; }); globalThis.__release = r; });
   await win.keyboard.press('-');
-  await until(() => app.evaluate(() => globalThis.__w.length === 2));
+  ok(await until(() => app.evaluate(() => globalThis.__w.length === 2)), 'waited for the page (actions:143)');
   await win.keyboard.press('-');
   await win.waitForTimeout(1500);
   ok((await app.evaluate(() => globalThis.__w.length)) === 2, `a second press while one is on its way sends nothing (${await app.evaluate(() => globalThis.__w.join(' | '))})`);
@@ -149,7 +149,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   ok(await win.textContent('#vScore') === '4' && await win.locator('#vDown.on').count() === 1, 'vote down: e621 score shown');
   await app.evaluate(() => { globalThis.__fail['/posts/3002/votes.json'] = 422; });
   await win.click('#vUp');
-  await until(async () => /Couldn't vote/.test(await win.textContent('#toasts')));
+  ok(await until(async () => /Couldn't vote/.test(await win.textContent('#toasts'))), 'waited for the page (actions:152)');
   await win.waitForTimeout(200);
   ok(await win.textContent('#vScore') === '4' && await win.locator('#vDown.on').count() === 1, 'a failed vote is put back');
   await win.keyboard.press('Escape');
@@ -167,7 +167,7 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   await app.evaluate(() => { globalThis.__fail['/favorites.json'] = { status: 422, msg: 'You can only keep up to 80000 favorites.' }; });
   await win.evaluate(() => openViewer(3004));
   await win.keyboard.press('f');
-  await until(async () => /80000 favorites/.test(await win.textContent('#toasts')));
+  ok(await until(async () => /80000 favorites/.test(await win.textContent('#toasts'))), 'waited for the page (actions:170)');
   await win.waitForTimeout(200);
   ok(/80000 favorites/.test(await win.textContent('#toasts')) && /Favorite$/.test((await win.textContent('#vFav')).trim()), 'favorites limit (422): put back, e621\'s message shown');
   await app.evaluate(() => { globalThis.__fail['/favorites.json'] = { status: 422, msg: 'You have already favorited this post' }; });

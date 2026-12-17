@@ -12,7 +12,7 @@ const { version } = require('../../package.json');
 
 /** @type {Array<{ url: string, at: number, headers: Record<string, string>, method: string }>} */
 let calls = [];
-/** @type {(url: URL, n: number) => Response} */
+/** @type {(url: URL, n: number) => Response | Promise<Response>} */
 let answer = () => new Response('[]');
 globalThis.fetch = async (url, init = {}) => {
   calls.push({ url: String(url), at: Date.now(), headers: init.headers || {}, method: init.method || 'GET' });
@@ -70,9 +70,16 @@ test('requests are spaced by requestIntervalMs, and the same answer is cached', 
 });
 
 test('IQDB lookups start at least 4 s after the last one ended', async () => {
-  answer = (u) => (u.pathname === '/iqdb_queries.json' ? new Response('[]') : new Response(posts()));
+  // The first lookup takes a second to answer: the next may start only 4 s after that answer.
+  let first = true;
+  answer = async (u) => {
+    if (u.pathname !== '/iqdb_queries.json') return new Response(posts());
+    if (first) { first = false; await new Promise((r) => setTimeout(r, 1000)); }
+    return new Response('[]');
+  };
   await Promise.all([api.iqdb({ url: 'https://example.com/a.jpg' }), api.iqdb({ url: 'https://example.com/b.jpg' })]);
   const iq = calls.filter((c) => c.url.includes('iqdb_queries'));
   assert.equal(iq.length, 2);
-  assert.ok(iq[1].at - iq[0].at >= 3950, `IQDB calls ${iq[1].at - iq[0].at} ms apart`);
+  const firstAnswered = iq[0].at + 1000;
+  assert.ok(iq[1].at - firstAnswered >= 3950, `the second lookup started ${iq[1].at - firstAnswered} ms after the first answered`);
 });

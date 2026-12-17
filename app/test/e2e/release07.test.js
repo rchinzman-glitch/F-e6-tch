@@ -5,7 +5,7 @@ const { _electron } = require('playwright-core');
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
-const { APP, ELECTRON, OUT } = require('./common');
+const { APP, ELECTRON, OUT, ready } = require('./common');
 const T = path.join(OUT, 'release07');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -32,7 +32,7 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   });
   const win = await app.firstWindow();
   win.on('pageerror', (e) => { console.log('PAGEERROR', e.message); fails++; });
-  await win.waitForSelector('#grid', { state: 'attached' });
+  await ready(win);
   await win.waitForFunction(() => typeof S !== 'undefined' && S.settings);
 
   // A fresh profile gets the welcome dialog; its note matches how the key would be stored.
