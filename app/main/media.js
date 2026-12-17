@@ -144,7 +144,7 @@ async function unpack(zip, entry, reader = null, signal) {
   if (hit) return hit.file;
   /** @param {UnpackWaiters} w */
   const join = (w) => {
-    if (reader) w.reader = reader;
+    if (reader) w.reader ??= reader; // the Reader's first ask decides, as its list moves on
     else if (signal) w.signals.push(signal);
     else w.keep = true;
   };
