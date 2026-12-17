@@ -530,3 +530,6 @@ body.notes-off .notes-layer { display: none; }
 
 /* Notes stay out of sight while the app is locked (and out of the lock screen's way). */
 body.locked .toasts { display: none; }
+/* A note with nothing to press lets clicks through to whatever it covers. */
+.toasts { pointer-events: none; }
+.toast.stays, .toast:has(button) { pointer-events: auto; }
