@@ -74,7 +74,7 @@ const Help = (() => {
         if (!(n instanceof Element)) continue;
         if (!TAGS.has(n.tagName)) { to.appendChild(document.createTextNode(n.textContent || '')); continue; }
         const el = document.createElement(n.tagName.toLowerCase());
-        for (const a of n.attributes) if (ATTRS[a.name]?.(a.value)) el.setAttribute(a.name, a.value);
+        for (const a of n.attributes) if (Object.hasOwn(ATTRS, a.name) && ATTRS[a.name](a.value)) el.setAttribute(a.name, a.value);
         copy(n, el);
         to.appendChild(el);
       }

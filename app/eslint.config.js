@@ -13,7 +13,8 @@ const rules = {
 };
 
 module.exports = [
-  { ignores: ['node_modules/**', 'dist/**', 'tools/**', 'build/**', 'scripts/**'] },
+  // test/lint-canary holds code the rules must refuse: linted only by test/unit/lint-canary.test.js.
+  { ignores: ['node_modules/**', 'dist/**', 'tools/**', 'build/**', 'scripts/**', 'test/lint-canary/**'] },
   js.configs.recommended,
   ...sdl.configs.common,
   ...sdl.configs.node,
