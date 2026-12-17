@@ -22,9 +22,11 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@microsoft/eslint-plugin-sdl": "1.1.0",
     "@types/node": "^22.20.8",
     "@types/yauzl": "^3.4.0",
     "@types/yazl": "^3.3.1",
+    "axe-core": "^4.14.1",
     "electron": "^45.8.0",
     "electron-builder": "^26.18.0",
     "eslint": "^10.17.0",
@@ -155,5 +157,10 @@
     }
   },
   "license": "GPL-3.0-or-later",
-  "homepage": "https://e621.net/"
+  "homepage": "https://e621.net/",
+  "overrides": {
+    "@microsoft/eslint-plugin-sdl": {
+      "eslint": "$eslint"
+    }
+  }
 }

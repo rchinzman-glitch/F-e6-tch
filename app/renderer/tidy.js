@@ -355,7 +355,7 @@ const Tidy = (() => {
     };
     go.onclick = run;
     body.replaceChildren(
-      h('div', { class: 'row' }, h('label', {}, 'Check'), sel, h('label', { class: 'small' }, deep, ' Also test every archive (slow: unpacks them all)'), go, stop),
+      h('div', { class: 'row' }, labelFor('Check', [sel]), sel, h('label', { class: 'small' }, deep, ' Also test every archive (slow: unpacks them all)'), go, stop),
       status, out);
     if (lastCheck) { show(lastCheck, false); go.textContent = 'Check again'; }
   }

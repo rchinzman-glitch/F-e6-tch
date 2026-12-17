@@ -45,6 +45,25 @@ function h(tag, attrs = {}, ...kids) {
   for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) el.append(k instanceof Node ? k : document.createTextNode(String(k)));
   return el;
 }
+let labelIds = 0;
+/**
+ * A form row's label, tied to the first control in it, so screen readers name the control
+ * and a click on the label focuses it.
+ * @param {string} text
+ * @param {unknown[]} parts what follows the label in the row
+ */
+function labelFor(text, parts) {
+  const l = h('label', {}, text);
+  for (const p of parts.flat()) {
+    if (!(p instanceof HTMLElement)) continue;
+    const c = p.matches('input, select, textarea') ? p : p.querySelector('input, select, textarea');
+    if (!c) continue;
+    if (!c.id) c.id = `field-${++labelIds}`;
+    l.htmlFor = c.id;
+    break;
+  }
+  return l;
+}
 /** @param {number} n */
 const fmtNum = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
 /** @param {number} b */
@@ -440,7 +459,7 @@ function cellFor(p) {
     S.newIds.has(p.id) ? h('span', { class: 'b new', title: 'New since you last opened this from Following' }, 'new') : null);
   const src = thumbOf(p);
   c = h('div', { class: 'cell', 'data-id': p.id, title: `#${p.id}  ${p.tags.slice(0, 30).join(' ')}` },
-    src ? h('img', { src, loading: 'lazy', decoding: 'async', draggable: 'false' }) : h('div', { class: 'empty', style: { padding: '30% 8px', fontSize: '12px' }, title: p.deleted ? 'This post was deleted on e621.' : 'e621 hides this post from guests. Add your username and API key in Settings to see it.' }, p.deleted ? 'Deleted' : 'Hidden from guests'),
+    src ? h('img', { src, alt: `Post #${p.id}`, loading: 'lazy', decoding: 'async', draggable: 'false' }) : h('div', { class: 'empty', style: { padding: '30% 8px', fontSize: '12px' }, title: p.deleted ? 'This post was deleted on e621.' : 'e621 hides this post from guests. Add your username and API key in Settings to see it.' }, p.deleted ? 'Deleted' : 'Hidden from guests'),
     h('div', { class: 'chk' }), badges);
   S.cells.set(p.id, c);
   return c;
@@ -731,7 +750,7 @@ async function renderViewer() {
     v.muted = !!s.muteVideo;
     stage.replaceChildren(v);
   } else {
-    const img = h('img', { src: fullOf(p, S.view.original), title: S.view.original ? 'Original' : 'Click for the original file' });
+    const img = h('img', { src: fullOf(p, S.view.original), alt: `Post #${p.id}`, title: S.view.original ? 'Original' : 'Click for the original file' });
     img.addEventListener('click', () => { if (!S.view.original && !p.local) { S.view.original = true; renderViewer(); } });
     stage.replaceChildren(img);
     Notes.attach(/** @type {HTMLImageElement} */ (img), p, (n) => { if (currentPost() !== p) return; const c = $('#vInfo .notes-chip'); if (c) { c.textContent = `Notes (${n})`; c.classList.toggle('hidden', !n); } });

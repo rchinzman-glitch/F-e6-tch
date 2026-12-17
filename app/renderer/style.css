@@ -297,7 +297,7 @@ table.keys td:first-child { width: 190px; white-space: nowrap; }
 .keys-label { flex: 1; }
 .keys-now { min-width: 140px; }
 .keys-row button { padding: 1px 8px; font-size: var(--fs-sm); }
-.statusbar .jobs-btn.idle { opacity: .55; }
+.statusbar .jobs-btn.idle { color: var(--muted); } /* quiet, but still readable (not opacity) */
 
 /* Reader */
 button.mini { padding: 0 6px; font-size: var(--fs-xs); margin-left: 6px; }
@@ -498,6 +498,8 @@ body.notes-off .notes-layer { display: none; }
 .help-doc p, .help-doc ul, .help-doc ol, .help-doc table, .help-doc pre, .help-doc blockquote { margin: 0 0 .8em; }
 .help-doc ul, .help-doc ol { padding-left: 1.5em; }
 .help-doc li { margin: .2em 0; }
+/* Links in lists (the contents above all) get a 24 px tall target (WCAG 2.5.8). */
+.help-doc li > a { display: inline-block; min-height: 24px; line-height: 24px; }
 .help-doc figure { margin: .6em 0 1em; }
 .help-doc img { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); }
 .help-doc code { background: var(--panel2); padding: .05em .35em; border-radius: 4px; font-size: .92em; }

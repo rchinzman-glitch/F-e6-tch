@@ -1,8 +1,10 @@
 'use strict';
-// Lint rules: ESLint's recommended set plus prefer-const and eqeqeq.
+// Lint rules: ESLint's recommended set plus prefer-const and eqeqeq, and Microsoft's SDL
+// rules (common, node, electron): see docs/review/security.md.
 // npm run lint checks everything; npm run typecheck runs the JSDoc type checks.
 const js = require('@eslint/js');
 const globals = require('globals');
+const sdl = require('@microsoft/eslint-plugin-sdl');
 
 const rules = {
   'prefer-const': 'error',
@@ -13,10 +15,18 @@ const rules = {
 module.exports = [
   { ignores: ['node_modules/**', 'dist/**', 'tools/**', 'build/**', 'scripts/**'] },
   js.configs.recommended,
+  ...sdl.configs.common,
+  ...sdl.configs.node,
+  ...sdl.configs.electron,
   {
     files: ['main/**/*.js', 'preload.js', 'eslint.config.js'],
     languageOptions: { sourceType: 'commonjs', globals: { ...globals.node } },
     rules,
+  },
+  {
+    // The tests use http:// links on purpose: to check they're refused.
+    files: ['test/**/*.js'],
+    rules: { '@microsoft/sdl/no-insecure-url': 'off' },
   },
   {
     // The window's scripts are plain <script> files sharing one global scope: names one
@@ -33,7 +43,7 @@ module.exports = [
         COMBO_RE: 'writable', CONTEXT_NAMES: 'writable', currentPost: 'writable', Dialogs: 'writable',
         errText: 'writable', fmtBytes: 'writable', fmtNum: 'writable', Follows: 'writable',
         fullOf: 'writable', h: 'writable', Help: 'writable', isClientSource: 'writable',
-        isHidden: 'writable', isVideo: 'writable', Jobs: 'writable', keyLabel: 'writable', Keys: 'writable',
+        isHidden: 'writable', labelFor: 'writable', isVideo: 'writable', Jobs: 'writable', keyLabel: 'writable', Keys: 'writable',
         loadMore: 'writable', media: 'writable', Notes: 'writable', openViewer: 'writable',
         parseToken: 'writable', PinLock: 'writable', prettyTag: 'writable', queryString: 'writable',
         Reader: 'writable', refreshLibraryCount: 'writable', reload: 'writable', renderGrid: 'writable',

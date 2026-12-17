@@ -89,7 +89,7 @@ const Dialogs = (() => {
     });
   }
   /** @param {string} label @param {...Kid} el */
-  const row = (label, ...el) => h('div', { class: 'row' }, h('label', {}, label), ...el);
+  const row = (label, ...el) => h('div', { class: 'row' }, labelFor(label, el), ...el);
 
   /**
    * Puts a list of the fieldsets' names beside them, each jumping to its section (like Help's contents).
@@ -392,7 +392,7 @@ const Dialogs = (() => {
       const posts = e621All.map((x) => x.post);
       /** @param {{ post: Post, labels: string[] }} x */
       const postCard = (x) => h('div', { class: 'result', onclick: () => { close(); openFound(x.post, posts); } },
-        h('img', { src: thumbOf(x.post) || '' }), h('div', {}, h('span', {}, `#${x.post.id}`), h('b', {}, x.labels.join(' · '))));
+        h('img', { src: thumbOf(x.post) || '', alt: '' }), h('div', {}, h('span', {}, `#${x.post.id}`), h('b', {}, x.labels.join(' · '))));
       /** @param {FluffleHit} x */
       const extCard = (x) => {
         const host = new URL(x.url).hostname.replace(/^www\./, '');
@@ -455,7 +455,7 @@ const Dialogs = (() => {
         jpg = await toJpeg(`e6media://pick/${token}`, isVid);
         const objUrl = URL.createObjectURL(new Blob([/** @type {BlobPart} */ (jpg)], { type: 'image/jpeg' }));
         // Revoked once shown: the picture stays on screen, the blob doesn't stay in memory.
-        preview.append(h('img', { src: objUrl, onload: () => URL.revokeObjectURL(objUrl), onerror: () => URL.revokeObjectURL(objUrl), style: { maxHeight: '120px', borderRadius: '6px' } }));
+        preview.append(h('img', { src: objUrl, alt: 'The picture you chose', onload: () => URL.revokeObjectURL(objUrl), onerror: () => URL.revokeObjectURL(objUrl), style: { maxHeight: '120px', borderRadius: '6px' } }));
       } catch (e) { status.textContent = 'The similar-image search didn\'t work: ' + errText(e); return; }
       // Both at once; neither waits for the other.
       const [iq, fl] = await Promise.allSettled([
@@ -469,7 +469,7 @@ const Dialogs = (() => {
     /** @param {Post} p */
     function showExact(p) {
       results.replaceChildren(h('div', { class: 'results' }, h('div', { class: 'result', onclick: () => { close(); openFound(p, [p]); } },
-        h('img', { src: thumbOf(p) || '' }), h('div', {}, h('span', {}, `#${p.id}`), h('b', {}, 'exact')))));
+        h('img', { src: thumbOf(p) || '', alt: '' }), h('div', {}, h('span', {}, `#${p.id}`), h('b', {}, 'exact')))));
       status.append(' ', h('button', { onclick: () => e6.shell.open(`https://e621.net/posts/${p.id}`) }, 'Open on e621'));
     }
 

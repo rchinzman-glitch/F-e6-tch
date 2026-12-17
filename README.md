@@ -102,7 +102,9 @@ Or double-click `app\Start F-e6-tch.cmd`, which installs dependencies on first r
 
 ### Checks and tests
 
-`npm run check` runs the linter and the type checks. `npm test` runs the unit tests (plain Node, in `app/test/unit`), then the end-to-end tests: each starts the app against a mocked e621 (nothing goes to the real site) and works in a folder under the system's temp folder, removed when it passes. `npm test -- unit` runs only the unit tests, and `npm test -- lock tidy` only the end-to-end tests whose names start that way.
+`npm run check` runs the linter (with Microsoft's SDL security rules) and the type checks. `npm test` runs the unit tests (plain Node, in `app/test/unit`), then the end-to-end tests: each starts the app against a mocked e621 (nothing goes to the real site) and works in a folder under the system's temp folder, removed when it passes. `npm test -- unit` runs only the unit tests, and `npm test -- lock tidy` only the end-to-end tests whose names start that way.
+
+The `a11y` test runs [axe-core](https://github.com/dequelabs/axe-core) on the main screens and dialogs in both themes and fails on serious or critical accessibility problems. What reviewers check against is in [docs/review](docs/review/).
 
 The PowerShell module has its own tests, with e621 mocked too. They need Pester 5 or later (`Install-Module Pester -Scope CurrentUser`); from the repository folder:
 

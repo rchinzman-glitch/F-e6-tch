@@ -221,7 +221,7 @@ const PinLock = (() => {
       el.addEventListener('input', () => { el.value = el.value.replace(/\D/g, '').slice(0, 8); });
       el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok.click(); } });
     }
-    const row = (/** @type {string} */ label, /** @type {HTMLElement} */ el) => h('div', { class: 'row' }, h('label', {}, label), el);
+    const row = (/** @type {string} */ label, /** @type {HTMLElement} */ el) => h('div', { class: 'row' }, labelFor(label, [el]), el);
     Dialogs.show(hasPin ? 'Change PIN' : 'Set a PIN', [
       hasPin ? row('Current PIN', cur) : null,
       row('New PIN (4 to 8 digits)', next),
@@ -243,7 +243,7 @@ const PinLock = (() => {
     btn.onclick = async () => { if (await saveFirst()) pinDialog(st.hasPin, () => Dialogs.open('settings')); };
     const el = h('div', {},
       h('div', { class: 'row' }, btn, state),
-      h('div', { class: 'row' }, h('label', {}, 'Lock when I\'m away'), idle, h('span', { class: 'small' }, 'away = no mouse or keyboard on this computer')),
+      h('div', { class: 'row' }, labelFor('Lock when I\'m away', [idle]), idle, h('span', { class: 'small' }, 'away = no mouse or keyboard on this computer')),
       h('div', { class: 'note' }, 'With a PIN, the app asks for it when it starts, after the time above, and when your computer locks or sleeps. Ctrl+Shift+L locks it at once (with no PIN it just covers the screen). The lock hides the app; it doesn\'t encrypt your folders.'));
     return { el, value: () => ({ lockIdleMin: Number(idle.value) }) };
   }
