@@ -537,7 +537,9 @@ function registerIpc() {
     const r = await dialog.showOpenDialog(win, { defaultPath: typeof start === 'string' ? start : undefined, properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];
   });
-  handle('app:info', () => ({ userAgent: api.userAgent(), version: app.getVersion(), userData: app.getPath('userData'), keyStorage: settings.keyStorage(), platform: process.platform, maxPresets: settings.MAX_PRESETS, notArtists: [...NOT_ARTISTS] }));
+  handle('app:info', () => ({ userAgent: api.userAgent(), version: app.getVersion(), userData: app.getPath('userData'), keyStorage: settings.keyStorage(), platform: process.platform, maxPresets: settings.MAX_PRESETS, notArtists: [...NOT_ARTISTS],
+    // Tests run from source can keep What's new from popping up over what they check.
+    noWhatsNew: !app.isPackaged && process.env.F_E6_TCH_NO_WHATS_NEW === '1' }));
 
   api.onStatus((s) => send('api:status', s));
   jobs.setListener((list) => send('jobs:changed', list));

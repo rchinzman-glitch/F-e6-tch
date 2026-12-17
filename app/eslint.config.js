@@ -41,7 +41,7 @@ module.exports = [
         S: 'writable', sameSearchKey: 'writable', sampleOf: 'writable', Searches: 'writable',
         setSource: 'writable', SHORTCUTS: 'writable', Slideshow: 'writable', stateTokens: 'writable',
         Stats: 'writable', TagCheck: 'writable', thumbOf: 'writable', Tidy: 'writable', toast: 'writable',
-        tokenOf: 'writable', updateCounts: 'writable', Viewed: 'writable', visiblePosts: 'writable',
+        tokenOf: 'writable', updateCounts: 'writable', Viewed: 'writable', WhatsNew: 'writable', visiblePosts: 'writable',
       },
     },
     rules: { ...rules, 'no-unused-vars': ['error', { vars: 'local', args: 'none', caughtErrors: 'none' }], 'no-redeclare': 'off' },

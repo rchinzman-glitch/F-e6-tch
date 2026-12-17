@@ -149,6 +149,10 @@ interface Settings {
   keyReentry?: boolean;
   /** The user chose Skip on "Sign in again": don't ask on every start. */
   keyReentrySkipped: boolean;
+  /** The version What's new was last shown for, or the one first installed. */
+  lastVersion: string;
+  /** Don't show What's new after updates. */
+  whatsNewOff: boolean;
   /** Followed artists, searches, pools, sets and favorites (at most 200). */
   follows: Follow[];
   /** How often follows are checked, in hours (1 to 168). */
@@ -375,7 +379,7 @@ interface CompactTools { sevenZip: string | null; defaultFormat: ArchiveFormat; 
 
 interface CacheStats { files: number; bytes: number; dir: string }
 
-interface AppInfo { userAgent: string; version: string; userData: string; keyStorage: string; platform: string; maxPresets: number; notArtists: string[] }
+interface AppInfo { userAgent: string; version: string; userData: string; keyStorage: string; platform: string; maxPresets: number; notArtists: string[]; noWhatsNew: boolean }
 
 /** How a handler's result or error crosses IPC (see main.js handle and preload.js call). */
 type IpcResult<T> = { ok: true; value: T } | { ok: false; error: string; status?: number };

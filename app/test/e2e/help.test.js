@@ -33,6 +33,8 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   ok(await win.locator('#dlg .help-doc h1').count() === 1, 'the guide is shown, from its title down');
   const h2s = await win.locator('#dlg .help-doc h2').count();
   ok(h2s > 15, `its sections are there (${h2s})`);
+  // Pictures load as they're scrolled to.
+  await win.evaluate(() => document.querySelector('#dlg .help-doc img')?.scrollIntoView());
   ok(await until(() => win.evaluate(() => { const i = /** @type {HTMLImageElement | null} */ (document.querySelector('#dlg .help-doc img')); return !!i && i.complete && i.naturalWidth > 100; })), 'its pictures load from the app');
   ok(await win.locator('#dlg .help-doc table').count() > 0, 'tables are drawn as tables');
   ok(await win.locator('#dlg .help-doc kbd').count() > 0, 'keys are shown as keys');

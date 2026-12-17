@@ -14,7 +14,7 @@ fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return true; await new Promise((r) => setTimeout(r, 150)); } return false; };
 
 (async () => {
-  const env = { ...process.env, F_E6_TCH_PROFILE: path.join(T, 'profile') };
+  const env = { ...process.env, F_E6_TCH_PROFILE: path.join(T, 'profile'), F_E6_TCH_NO_WHATS_NEW: '' };
   const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], env });
   await app.evaluate(() => {
     globalThis.__media = [];
@@ -43,6 +43,9 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
     return storage === 'none' ? /No keyring was found/.test(t) : /stored encrypted for your account\./.test(t) && !/only\./.test(t);
   }), `the welcome note says where the key goes (${storage})`);
   await win.click('#dlg button:has-text("Skip for now")');
+  const version = await win.evaluate(() => e6.app.info().then((i) => i.version));
+  ok(await until(() => win.evaluate((v) => S.settings.lastVersion === v, version)), 'a new install remembers its version, with no What\'s new');
+  ok(!(await win.locator('#dlg h2:has-text("What\'s new")').count()), 'and What\'s new isn\'t shown');
 
   // Only e621's file server is used for files.
   await win.waitForFunction(() => S.posts && S.posts.length === 2);
@@ -85,6 +88,31 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   ok(await win.evaluate(() => !!document.querySelector('#grid')), 'and the first one carries on');
 
   await app.close();
+
+  // After an update (the profile last saw 0.6.0), What's new shows once.
+  const sf = path.join(T, 'profile', 'settings.json');
+  fs.writeFileSync(sf, JSON.stringify({ ...JSON.parse(fs.readFileSync(sf, 'utf8')), lastVersion: '0.6.0' }));
+  const app2 = await _electron.launch({ executablePath: ELECTRON, args: [APP], env });
+  await app2.evaluate(() => { globalThis.fetch = async () => { throw new TypeError('fetch failed'); }; });
+  const w2 = await app2.firstWindow();
+  w2.on('pageerror', (e) => { console.log('PAGEERROR', e.message); fails++; });
+  ok(await until(async () => (await w2.locator('#dlg h2').textContent().catch(() => '')) === `What's new in F-e6-tch ${version}`), 'after an update, What\'s new shows');
+  ok(await w2.locator('#dlg ul.whatsnew li').count() >= 6, 'with what changed');
+  await w2.locator('#dlg ul.whatsnew li', { hasText: 'Your first five minutes' }).locator('button').click();
+  await w2.waitForSelector('#dlg.help');
+  ok(await until(() => w2.evaluate(() => { const d = document.querySelector('#dlg .help-doc'); const t = document.querySelector('#help-your-first-five-minutes'); return !!d && !!t && Math.abs(t.getBoundingClientRect().top - d.getBoundingClientRect().top) < 40; })), 'Show me opens the guide at that section');
+  await w2.keyboard.press('Escape');
+  ok(await until(async () => /What's new/.test(await w2.locator('#dlg h2').textContent().catch(() => ''))), 'closing the guide comes back to What\'s new');
+  await w2.click('#dlg button:has-text("Got it")');
+  ok(await until(() => w2.evaluate((v) => S.settings.lastVersion === v, version)), 'Got it remembers this version');
+  await app2.close();
+  const app3 = await _electron.launch({ executablePath: ELECTRON, args: [APP], env });
+  await app3.evaluate(() => { globalThis.fetch = async () => { throw new TypeError('fetch failed'); }; });
+  const w3 = await app3.firstWindow();
+  await w3.waitForFunction(() => typeof S !== 'undefined' && S.settings);
+  await new Promise((r) => setTimeout(r, 2000));
+  ok(!(await w3.locator('#modal:not(.hidden) #dlg h2').count()), 'and it isn\'t shown again');
+  await app3.close();
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
   if (!fails) fs.rmSync(T, { recursive: true, force: true });
   process.exit(fails ? 1 : 0);

@@ -4,6 +4,8 @@ F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e6
 
 This guide also comes with the app: click **Help** at the top right, or press <kbd>F1</kbd>. It opens without the internet. Pressed in a window such as Settings, <kbd>F1</kbd> opens the guide at that window's section, and the window comes back, as you left it, when you close the guide. **Find a section** lists the sections that mention every word you type.
 
+After an update, a **What's new** window shows once with what changed; its **Show me** buttons open this guide at the right section. Tick **Don't show this after updates** to stop it.
+
 - [Your first five minutes](#your-first-five-minutes)
 - [Installing](#installing)
 - [Connecting your e621 account](#connecting-your-e621-account)

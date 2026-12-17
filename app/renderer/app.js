@@ -1049,6 +1049,7 @@ async function init() {
   refreshLibraryCount();
   reload();
   if ((S.settings.firstRun || S.settings.keyReentry) && !S.settings.hasApiKey) setTimeout(() => Dialogs.welcome(), 400);
+  setTimeout(() => { WhatsNew.check().catch(() => { /* next start */ }); }, 600);
 }
 
 window.addEventListener('DOMContentLoaded', init);

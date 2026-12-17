@@ -509,3 +509,6 @@ body.notes-off .notes-layer { display: none; }
 .help-doc a { color: var(--link); }
 /* Help: a question mark in a ring, drawn here so it differs from Artist info's ⓘ without another icon in the fonts. */
 [data-ico="help"]::before { content: "?" / ""; font-weight: 700; font-size: .78em; width: 1.25em; height: 1.25em; line-height: 1.12em; text-align: center; border: 1.6px solid currentColor; border-radius: 50%; box-sizing: border-box; vertical-align: .02em; }
+.dlg ul.whatsnew { margin: 6px 0 10px; padding-left: 20px; line-height: 1.6; }
+.dlg ul.whatsnew .mini { margin-left: 4px; }
+.dlg details summary { cursor: pointer; color: var(--muted); margin: 6px 0; }
