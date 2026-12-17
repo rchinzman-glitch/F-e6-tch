@@ -338,8 +338,13 @@ function jsonStore(serialize, delayMs) {
   };
 }
 
+/** The User-Agent for requests to sites other than e621 (which gets the signed-in one from api.js). */
+function appUserAgent() {
+  return `F-e6-tch/${require('../package.json').version} (desktop app; https://github.com/rchinzman-glitch/F-e6-tch)`;
+}
+
 module.exports = {
-  RETRYABLE_STATUS, HttpError, isRetryable, sleep, withRetry, errorMessage,
+  appUserAgent, RETRYABLE_STATUS, HttpError, isRetryable, sleep, withRetry, errorMessage,
   parseMediaName, safeName, md5File, readJson, writeJsonAtomic, exists,
   mimeOf, isVideoExt, Semaphore, withLock, folderLockKey, readJsonFile, jsonStore, isLocalPath,
 };

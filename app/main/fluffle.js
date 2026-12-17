@@ -12,8 +12,7 @@
 const { nativeImage } = require('electron');
 const api = require('./api');
 const settings = require('./settings');
-const pkg = require('../package.json');
-const { HttpError, sleep, errorMessage } = require('./util');
+const { HttpError, sleep, errorMessage, appUserAgent } = require('./util');
 
 const ENDPOINT = 'https://api.fluffle.xyz/exact-search-by-file';
 const LIMIT = 16;
@@ -24,7 +23,7 @@ const MAX_UPLOAD = 4 * 1024 * 1024; // Fluffle's own cap
 const THUMB_MAX = 300 * 1024;
 
 /** Identifies the app; nothing about the user. */
-const userAgent = () => `F-e6-tch/${pkg.version} (desktop app; https://github.com/rchinzman-glitch/F-e6-tch)`;
+const userAgent = () => appUserAgent();
 
 let lastCall = 0;
 /** Searches run one after another: a second one waits its turn. @type {Promise<unknown>} */

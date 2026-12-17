@@ -24,6 +24,7 @@ const profile = require('./profile');
 const follows = require('./follows');
 const jobs = require('./jobs');
 const record = require('./record');
+const reverseweb = require('./reverseweb');
 /** Files this app wrote this session (exports, saved reports): the only ones Show in folder will point at. @type {Set<string>} */
 const exported = new Set();
 
@@ -457,6 +458,27 @@ function registerIpc() {
     return registerPick(r.filePaths[0]);
   });
   handle('reverse:register', (file) => registerPick(file));
+  // A picture dragged in from a browser arrives as bytes, not as a file on disk.
+  handle('reverse:bytes', async (bytes, name, type) => registerPick(await reverseweb.saveBytes(bytes, String(name || ''), String(type || ''))));
+  // A pasted or dropped link: e621's own links by post number or MD5 (no download), and
+  // anything else fetched and then searched like a picked file.
+  handle('reverse:url', async (raw) => {
+    const url = String(raw || '').trim();
+    let u;
+    try { u = new URL(url); } catch { throw new Error('That isn\'t a web link'); }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('Only web links (http or https) can be looked up');
+    const e = reverseweb.parseE621(url);
+    if (e && 'postId' in e) {
+      const post = await api.getPost(e.postId);
+      if (post) return { post, local: !!library.lookupId(post.id), pick: null };
+      throw new Error(`Post #${e.postId} wasn't found on e621`);
+    }
+    if (e && 'md5' in e) {
+      const post = await api.md5Lookup(e.md5);
+      if (post) return { post, local: !!library.lookupMd5(e.md5), pick: null };
+    }
+    return { post: null, local: false, pick: await registerPick(await reverseweb.download(url)) };
+  });
   handle('reverse:md5', async (token) => {
     const file = media.pickedFile(token);
     if (!file) throw new Error('That file is no longer available; pick it again');
@@ -466,11 +488,6 @@ function registerIpc() {
     return { md5, post, local: !!local };
   });
   handle('reverse:iqdb', (args) => {
-    if (args?.url) {
-      const u = new URL(String(args.url));
-      if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('Only web image URLs can be looked up');
-      return api.iqdb({ url: u.toString() });
-    }
     const bytes = args?.bytes;
     if (!bytes || bytes.byteLength > 8 * 1024 * 1024) throw new Error('The image for IQDB must be under 8 MB');
     return api.iqdb({ buffer: Buffer.from(bytes), filename: 'lookup.jpg', mime: 'image/jpeg' });
@@ -551,4 +568,4 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => app.quit());
 // Don't leave 7-Zip running (and holding archives open) after the app is gone.
-app.on('will-quit', () => { follows.stop(); record.flushSync(); viewed.flushSync(); artists.flushSync(); sevenzip.killAll(); });
+app.on('will-quit', () => { follows.stop(); record.flushSync(); viewed.flushSync(); artists.flushSync(); sevenzip.killAll(); reverseweb.cleanupSync(); });

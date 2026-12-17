@@ -65,7 +65,14 @@ const bridge = {
     // Both give { token, name, size }; the file itself stays in the main process and is
     // read through e6media://pick/<token>.
     pick: () => call('reverse:pick'),
-    fromDrop: (file) => call('reverse:register', webUtils.getPathForFile(file)),
+    // A file on disk goes by its path; one dragged from a browser (no path) as its bytes.
+    fromDrop: async (file) => {
+      const p = webUtils.getPathForFile(file);
+      if (p) return call('reverse:register', p);
+      if (file.size > 200 * 1024 * 1024) throw new Error('That file is over 200 MB');
+      return call('reverse:bytes', new Uint8Array(await file.arrayBuffer()), file.name, file.type);
+    },
+    url: (url) => call('reverse:url', url),
     md5: (token) => call('reverse:md5', token),
     iqdb: (args) => call('reverse:iqdb', args),
     fluffle: (args) => call('reverse:fluffle', args),

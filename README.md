@@ -20,7 +20,7 @@ Download `F-e6-tch-setup-<version>.exe` from the [Releases page](https://github.
 There are two packages on the [Releases page](https://github.com/rchinzman-glitch/F-e6-tch/releases): `f-e6-tch_<version>_amd64.deb` for most PCs and `f-e6-tch_<version>_arm64.deb` for ARM machines. Download and install the one that matches yours with apt, which also pulls in 7-Zip and the JPEG XL tools:
 
 ```bash
-sudo apt install ./f-e6-tch_0.5.0_amd64.deb
+sudo apt install ./f-e6-tch_0.6.0_amd64.deb
 ```
 
 Then start **F-e6-tch** from your app menu, or run `f-e6-tch`. The app asks for your API key on first start. If your desktop has a keyring (GNOME Keyring or KWallet), the key is stored encrypted there. Otherwise it's kept in `~/.config/F-e6-tch/settings.json`, which only your user can read. Settings tells you which. Saves default to `~/Documents/F-e6-tch/<Category>`.
@@ -38,7 +38,7 @@ On older releases without a `7zip` package, `p7zip-full` works instead. If `libj
 
    ```bash
    sudo apt update
-   sudo apt install ./f-e6-tch_0.5.0_arm64.deb
+   sudo apt install ./f-e6-tch_0.6.0_arm64.deb
    ```
 
 5. Start **F-e6-tch** from the launcher, under **Linux apps**.
@@ -77,10 +77,11 @@ The full walkthrough, with screenshots, is in the **[user guide](docs/USER_GUIDE
 | Following | Follow an artist, search, pool, set or favorites; checked every few hours (one request each); new posts badged; optional auto-save per follow |
 | Artist info | Other names, group, links and post count from the artist's e621 page, above artist searches and artist folders and from the viewer; Do Not Post notice |
 | Browse mode | Start from a post or tags; shows posts with any tag in the mix; every N posts add a related tag; **drift** sets how far afield it goes |
-| Reverse search | Drop a picture or video: exact match by MD5, else e621's IQDB similar-image search, plus Fluffle (other art sites; off until you turn it on) |
+| Reverse search | Drop a picture or video (from your files or straight from a browser), or paste a link: exact match by MD5, else e621's IQDB similar-image search, plus Fluffle (other art sites; off until you turn it on). e621 links are looked up without downloading |
 | Compact | JPEG → lossless JPEG XL (~15% smaller, rebuilt and checked byte for byte), 7-Zip max compression (videos don't shrink), `_archive.json` listing contents with tags and post info |
 | Keyboard | Arrow keys move through the grid, Enter opens, Space selects, S saves; ? lists every shortcut; change any of them in Settings |
 | Appearance | Dark by default, or light, or the same as your system; Cascadia Code, Atkinson Hyperlegible or the dyslexia-friendly OpenDyslexic; text size 90% to 150% |
+| Help | The user guide is built in (Help button or F1), with its screenshots, and reads offline |
 | Gentle on e621 | One request a second, retries with backoff, descriptive User-Agent, 24-hour local cache |
 
 ### Run from source

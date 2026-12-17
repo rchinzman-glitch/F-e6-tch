@@ -3,6 +3,7 @@
 //   e6media://cdn/<path>   -> https://static1.e621.net/<path>, through the 24h media cache
 //   e6media://post/<id>    -> a post saved in the offline library (loose file or inside a zip)
 //   e6media://pick/<token> -> a file the user picked or dropped for reverse search
+//   e6media://help/<path>  -> the user guide bundled with the app (read offline)
 // Files already in the library are served from disk instead of the network.
 
 const fs = require('fs');
@@ -10,7 +11,7 @@ const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
 const { Readable } = require('stream');
-const { protocol } = require('electron');
+const { protocol, app } = require('electron');
 const cache = require('./cache');
 const settings = require('./settings');
 const library = require('./library');
@@ -201,6 +202,29 @@ async function serveSaved(rec, req, reader = null) {
   return null;
 }
 
+/** The user guide's folder: next to the app when installed, the repo's docs/ when run from source. */
+function helpDir() {
+  return app.isPackaged ? path.join(process.resourcesPath, 'docs') : path.join(__dirname, '..', '..', 'docs');
+}
+const HELP_FILE = /^\/(?:USER_GUIDE\.md|images\/[\w.-]+\.png)$/;
+/**
+ * A file of the bundled user guide: the guide itself or one of its pictures, nothing else.
+ * @param {string} pathname
+ * @returns {Promise<Response>}
+ */
+async function serveHelp(pathname) {
+  let p;
+  try { p = decodeURIComponent(pathname); } catch { return new Response('not found', { status: 404 }); }
+  if (!HELP_FILE.test(p)) return new Response('not found', { status: 404 });
+  const file = path.join(helpDir(), ...p.slice(1).split('/'));
+  try {
+    const body = await fsp.readFile(file);
+    return new Response(body, { headers: { 'Content-Type': p.endsWith('.md') ? 'text/markdown; charset=utf-8' : 'image/png', 'Cache-Control': 'no-store' } });
+  } catch {
+    return new Response('not found', { status: 404 });
+  }
+}
+
 /**
  * The e6media:// protocol handler.
  * @param {Request} req
@@ -217,6 +241,7 @@ async function handle(req) {
       const r = rec && await serveSaved(rec, req, u.searchParams.has('r') && Number.isSafeInteger(gen) ? { id, gen } : null);
       return r || new Response('not saved', { status: 404 });
     }
+    if (u.host === 'help') return await serveHelp(u.pathname);
     if (u.host === 'pick') {
       const file = pickedFile(u.pathname.slice(1));
       // CORS header so the page can draw it on a canvas (to make the IQDB JPEG).

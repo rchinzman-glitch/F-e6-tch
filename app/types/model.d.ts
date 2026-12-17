@@ -267,7 +267,7 @@ interface ApiStatus { queued: number; busy: boolean; pausedUntil: number }
 
 interface IqdbHit { postId: number; score: number; post: Post }
 
-interface IqdbArgs { url?: string; bytes?: Uint8Array }
+interface IqdbArgs { bytes: Uint8Array }
 
 /** A Fluffle result: an e621 post (post set) or a picture on another site. */
 interface FluffleHit {

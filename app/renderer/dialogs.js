@@ -4,29 +4,71 @@
 const Dialogs = (() => {
   /** @type {(() => void) | null} */
   let onClose = null;
+  /** A dialog put aside while another opens over it (Help), brought back when that one closes. */
+  /** @type {{ id: number, cls: string, nodes: Node[], onClose: (() => void) | null, busy: string | undefined, scroll: number } | null} */
+  let under = null;
+  /** Each dialog shown gets a number, so its own close function closes it, even when it's under Help. */
+  let seq = 0;
+  let current = 0;
 
   /**
    * Opens the dialog.
    * @param {string} title
    * @param {Kid | Kid[]} body
    * @param {Kid[]} [buttons]
-   * @param {{ wide?: boolean, onClose?: () => void }} [opts]  onClose runs however it closes
+   * @param {{ wide?: boolean, cls?: string, over?: boolean, onClose?: () => void }} [opts]  cls: extra classes for the box;
+   *   over: put an open dialog aside (as it is, edits and all) and bring it back when this one closes; onClose runs however it closes
    */
-  function show(title, body, buttons = [], { wide = false, onClose: whenClosed } = {}) {
-    if (!$('#modal').classList.contains('hidden')) close();
-    onClose = whenClosed || null;
+  function show(title, body, buttons = [], { wide = false, cls = '', over = false, onClose: whenClosed } = {}) {
     const dlg = $('#dlg');
-    dlg.className = 'dlg' + (wide ? ' wide' : '');
+    if (over && !under && !$('#modal').classList.contains('hidden')) {
+      under = { id: current, cls: dlg.className, nodes: [...dlg.childNodes], onClose, busy: dlg.dataset.busy, scroll: dlg.scrollTop };
+      delete dlg.dataset.busy;
+      onClose = null;
+    } else {
+      // Closes everything open, including a dialog that was put aside.
+      while (!$('#modal').classList.contains('hidden')) close();
+    }
+    onClose = whenClosed || null;
+    dlg.className = 'dlg' + (wide ? ' wide' : '') + (cls ? ' ' + cls : '');
     dlg.replaceChildren(h('h2', {}, title), ...[body].flat().map((k) => (k instanceof Node ? k : k === null || k === undefined || k === false ? '' : String(k))), h('div', { class: 'btns' }, ...buttons));
     $('#modal').classList.remove('hidden');
     const first = /** @type {HTMLElement | null} */ (dlg.querySelector('input:not([type=checkbox]):not([type=radio]), textarea'));
     if (first) setTimeout(() => first.focus(), 30);
-    return close;
+    const id = ++seq;
+    current = id;
+    return () => closeDialog(id);
   }
+  /**
+   * Closes the dialog on top (a dialog put aside under Help comes back). Code that closes
+   * its own dialog later, when work finishes, should use the function show() returned:
+   * that one closes the right dialog even while Help is over it.
+   */
   function close() {
-    $('#modal').classList.add('hidden');
-    $('#dlg').replaceChildren();
-    if (onClose) { const f = onClose; onClose = null; f(); }
+    const f = onClose; onClose = null;
+    if (under) {
+      const u = under; under = null;
+      current = u.id;
+      const dlg = $('#dlg');
+      dlg.className = u.cls;
+      dlg.replaceChildren(...u.nodes);
+      if (u.busy !== undefined) dlg.dataset.busy = u.busy;
+      dlg.scrollTop = u.scroll;
+      onClose = u.onClose;
+    } else {
+      $('#modal').classList.add('hidden');
+      $('#dlg').replaceChildren();
+    }
+    if (f) f();
+  }
+  /** Closes dialog id: the one on top, or the one under Help (Help stays open). @param {number} id */
+  function closeDialog(id) {
+    if ($('#modal').classList.contains('hidden')) return;
+    if (id === current) { close(); return; }
+    if (under && under.id === id) {
+      const f = under.onClose; under = null;
+      if (f) f();
+    }
   }
   $('#modal').addEventListener('mousedown', (e) => { if (e.target === $('#modal') && !$('#dlg').dataset.busy) close(); });
   // preventDefault: the same Esc mustn't also close the viewer underneath (renderer/keys.js).
@@ -259,7 +301,7 @@ const Dialogs = (() => {
   // ---------- reverse search ----------
   function reverse() {
     const drop = h('div', { class: 'drop' }, 'Drop a picture or video here, or ', h('button', { onclick: () => pick() }, 'choose a file'));
-    const url = h('input', { placeholder: 'or paste an image URL', style: { flex: 1 } });
+    const url = h('input', { placeholder: 'or paste a link (a picture, a video or an e621 post)', style: { flex: 1 } });
     const status = h('div', { class: 'note' });
     const results = h('div', { class: 'rev-results' });
     const preview = h('div', { style: { textAlign: 'center', marginTop: '8px' } });
@@ -271,19 +313,35 @@ const Dialogs = (() => {
     drop.addEventListener('dragleave', () => drop.classList.remove('over'));
     drop.addEventListener('drop', async (e) => {
       e.preventDefault(); drop.classList.remove('over');
-      const f = e.dataTransfer?.files[0];
-      if (!f) return;
-      try { run(await e6.reverse.fromDrop(f)); } catch (err) { status.textContent = 'Couldn\'t open that file: ' + errText(err); }
+      const dt = e.dataTransfer;
+      const f = dt?.files[0];
+      // A picture dragged from a browser may come as a file (with no path on disk), only as
+      // its address, or both: a file is used when there is one, else the address.
+      const link = (dt?.getData('text/uri-list') || '').split(/\r?\n/).find((l) => l && !l.startsWith('#')) || dt?.getData('text/plain')?.trim() || '';
+      if (f) {
+        try { run(await e6.reverse.fromDrop(f)); return; } catch (err) {
+          if (!/^https?:\/\//i.test(link)) { status.textContent = 'Couldn\'t open that file: ' + errText(err); return; }
+        }
+      }
+      if (!/^https?:\/\//i.test(link)) return;
+      // e621's own links are looked up at once; any other address waits for Search, so a
+      // page can't make the app fetch something just by being dragged.
+      url.value = link;
+      if (/^https?:\/\/(?:[\w-]+\.)*(?:e621|e926)\.net\//i.test(link)) searchUrl();
+      else { results.replaceChildren(); preview.replaceChildren(); status.textContent = 'Press Search to download that picture and look it up.'; url.focus(); }
     });
     const searchUrl = async () => {
-      if (!url.value.trim()) return;
-      status.textContent = 'Searching e621 for similar images…'; results.replaceChildren();
-      try { showHits(await e6.reverse.iqdb({ url: url.value.trim() })); } catch (e) { status.textContent = 'The similar-image search didn\'t work: ' + errText(e); }
+      const u = url.value.trim();
+      if (!u) return;
+      results.replaceChildren(); preview.replaceChildren();
+      status.textContent = 'Looking up that link…';
+      try {
+        const r = await e6.reverse.url(u);
+        if (r.post) { status.textContent = `Exact match: post #${r.post.id}${r.local ? ' (already in your library)' : ''}.`; showExact(r.post); return; }
+        if (r.pick) run(r.pick);
+      } catch (e) { status.textContent = 'Couldn\'t look up that link: ' + errText(e); }
     };
     onEnter(url, searchUrl);
-
-    /** @param {IqdbHit[]} hits */
-    function showHits(hits) { showMerged(hits, null, null, null); }
 
     const MATCH = { exact: 'exact', probable: 'probable', unlikely: 'unlikely' };
     /**
@@ -394,7 +452,7 @@ const Dialogs = (() => {
       status.append(' ', h('button', { onclick: () => e6.shell.open(`https://e621.net/posts/${p.id}`) }, 'Open on e621'));
     }
 
-    show('Reverse search', [h('div', { class: 'note' }, 'First looks for an exact copy of the file. If there isn\'t one, the picture (or one frame of a video) goes to e621\'s similar-image search (IQDB)' + (S.settings.fluffleEnabled ? ', and a small copy to Fluffle, which also searches other art sites. A pasted URL only goes to IQDB.' : '. Fluffle can search other art sites too: turn it on in Settings.')),
+    show('Reverse search', [h('div', { class: 'note' }, 'First looks for an exact copy of the file. If there isn\'t one, the picture (or one frame of a video) goes to e621\'s similar-image search (IQDB)' + (S.settings.fluffleEnabled ? ', and a small copy to Fluffle, which also searches other art sites.' : '. Fluffle can search other art sites too: turn it on in Settings.')),
       drop, h('div', { class: 'row' }, url, h('button', { onclick: searchUrl }, 'Search')), status, preview, results], [cancelBtn('Close')], { wide: true });
   }
 

@@ -2,6 +2,8 @@
 
 F-e6-tch is an app for Windows and Linux (including Chromebooks) for browsing e621, saving posts to your own folders, and keeping those saves compact. This guide walks through each part of the window. All screenshots were taken with only the Safe rating switched on.
 
+This guide also comes with the app: click **Help** at the top right, or press <kbd>F1</kbd>. It opens without the internet. Pressed in a window such as Settings, <kbd>F1</kbd> opens the guide at that window's section, and the window comes back, as you left it, when you close the guide. **Find a section** lists the sections that mention every word you type.
+
 - [Installing](#installing)
 - [Connecting your e621 account](#connecting-your-e621-account)
 - [The main window](#the-main-window)
@@ -335,10 +337,18 @@ While it runs, the sidebar shows the tag mix (starter tags in green), a countdow
 
 ![Reverse search found the post](images/10-reverse-search.png)
 
-Open Reverse search, then drop a picture or video into the box, choose a file, or paste an image URL and press **Search**.
+Open Reverse search, then drop a picture or video into the box, choose a file, or paste a link and press **Search**. Pictures dragged straight from a web browser work too, as do dragged links.
 
 1. The app first looks for an exact copy of the file on e621 (by its MD5). This also tells you if it's already in your library.
 2. If there's no exact copy, it sends the picture, or one frame of a video, to e621's similar-image search (IQDB) and lists matches with a similarity score.
+
+Links:
+
+- An e621 post link (`e621.net/posts/<number>`) opens that post.
+- An e621 picture link (`static1.e621.net/...`), whether the full file, the sample or the thumbnail, is looked up by the MD5 in its name first. If no post has that file (it may have been deleted or replaced), the picture is downloaded and searched like any other link.
+- Any other link to a picture or video is downloaded (up to 200 MB) and searched the same way as a file. A link to a web page is refused: open the page and copy the picture's own address instead. Links to this PC or your local network are refused too. These downloads go straight to the site, not through a proxy set in Windows. The downloaded copy is a temporary file, removed when the app closes (or at a later start, after a crash).
+
+A link dragged into the box is filled in for you. e621 links are looked up at once; for any other site, press **Search** to download it.
 
 Click a result to open it in the viewer, with the grid starting from that post. **Open on e621** takes you to the post in your browser.
 
@@ -355,7 +365,7 @@ The results come in two groups:
 
 The best matches come first. Matches Fluffle calls *unlikely* are tucked behind **Show N unlikely matches**: worth a look when your picture is cropped or edited.
 
-**Include results not marked safe for work** (on by default) shows everything; untick it to hide results Fluffle doesn't mark safe. Fluffle marks every Twitter and Bluesky result as not safe, since those sites don't say. A pasted URL only goes to IQDB, because Fluffle needs the picture itself.
+**Include results not marked safe for work** (on by default) shows everything; untick it to hide results Fluffle doesn't mark safe. Fluffle marks every Twitter and Bluesky result as not safe, since those sites don't say. A pasted link is searched the same way, once it's downloaded.
 
 ## Compact
 
@@ -399,6 +409,7 @@ To change one, open **Settings → Shortcuts**, click **Change** and press the n
 | Keys | Does |
 |---|---|
 | <kbd>?</kbd> | Show keyboard shortcuts |
+| <kbd>F1</kbd> | Open the user guide (Help), at the open window's section |
 | <kbd>Ctrl+Shift+L</kbd> | Lock the app now (PIN lock) |
 
 **Post grid**
