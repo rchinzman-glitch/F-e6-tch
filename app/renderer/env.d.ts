@@ -20,6 +20,7 @@ type Kid = Node | string | number | null | undefined | false;
 /** The window's state (app.js). */
 interface AppState {
   settings: UiSettings;
+  notArtists: Set<string>;
   source: Source;
   tagStates: Map<string, TagState>;
   ratings: Record<Rating, boolean>;

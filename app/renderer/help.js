@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, h, $, Dialogs, toast, errText */
 
 // Help: the user guide (docs/USER_GUIDE.md), bundled with the app and read offline through
 // e6media://help/. The Markdown is turned into HTML here: only what the guide uses

@@ -338,13 +338,84 @@ function jsonStore(serialize, delayMs) {
   };
 }
 
+// ---------- downloads ----------
+
+const NET_CODES = new Set(['ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ECONNREFUSED', 'ECONNABORTED', 'ENETUNREACH', 'EHOSTUNREACH', 'EAI_AGAIN', 'ENOTFOUND']);
+
+/**
+ * Writes a stream into file, stopping past maxBytes. The file is deleted if anything fails.
+ * @param {import('stream').Readable} body
+ * @param {string} file
+ * @param {{ maxBytes?: number, tooBig?: string, onData?: () => void }} [opts]
+ *   tooBig: the error message past maxBytes; onData: called on every chunk (to restart a stall timer)
+ */
+async function streamToFile(body, file, { maxBytes = Infinity, tooBig = 'The file is larger than expected', onData } = {}) {
+  const { Transform } = require('stream');
+  const { pipeline } = require('stream/promises');
+  let got = 0;
+  const cap = new Transform({
+    transform(chunk, _enc, done) {
+      onData?.();
+      got += chunk.length;
+      done(got > maxBytes ? new Error(tooBig) : null, chunk);
+    },
+  });
+  try { await pipeline(body, cap, fs.createWriteStream(file)); }
+  catch (e) {
+    await fs.promises.rm(file, { force: true }).catch(() => { /* nothing written */ });
+    throw e;
+  }
+}
+
+/**
+ * Downloads url into file once (callers retry with withRetry). Gives up after firstMs with
+ * no answer or stallMs without data, and stops past maxBytes. A network failure or a bad
+ * status throws an HttpError (retryable by its status); a disk error (ENOSPC...) or the size
+ * cap is thrown as it is. The file is deleted if anything fails.
+ * @param {string} url
+ * @param {string} file
+ * @param {{ headers?: Record<string, string>, maxBytes?: number, tooBig?: string, firstMs?: number, stallMs?: number }} [opts]
+ */
+async function fetchToFile(url, file, { headers = {}, maxBytes = Infinity, tooBig, firstMs = 30000, stallMs = 60000 } = {}) {
+  const { Readable } = require('stream');
+  // A server that never answers, or stops sending, gives up instead of holding things forever.
+  const ac = new AbortController();
+  let timer = setTimeout(() => ac.abort(new Error(`no answer in ${firstMs / 1000} s`)), firstMs);
+  const kick = () => { clearTimeout(timer); timer = setTimeout(() => ac.abort(new Error(`the download stalled for ${stallMs / 1000} s`)), stallMs); };
+  try {
+    let res;
+    try { res = await fetch(url, { headers, signal: ac.signal }); }
+    catch (e) { throw new HttpError(`Network error: ${errorMessage(ac.signal.aborted ? ac.signal.reason : e)}`, 0); }
+    kick();
+    if (!res.ok || !res.body) {
+      await res.body?.cancel().catch(() => { /* already closed */ }); // frees the connection before a retry
+      throw new HttpError(`HTTP ${res.status}`, res.status);
+    }
+    try { await streamToFile(Readable.fromWeb(/** @type {any} */ (res.body)), file, { maxBytes, tooBig, onData: kick }); }
+    catch (e) {
+      // A dropped connection is worth retrying; a disk error or the size cap is not.
+      const code = /** @type {{ code?: unknown }} */ (e).code;
+      const network = typeof code === 'string' && (NET_CODES.has(code) || code.startsWith('UND_ERR'));
+      const local = typeof code === 'string' && /^E[A-Z]+$/.test(code) && !network;
+      const capped = errorMessage(e) === (tooBig || 'The file is larger than expected');
+      throw (local || capped) ? e : new HttpError(`Network error: ${errorMessage(ac.signal.aborted ? ac.signal.reason : e)}`, 0);
+    }
+  } finally { clearTimeout(timer); }
+}
+
+/**
+ * Tags in e621's artist category that say something about a post rather than who drew it.
+ * One list for artist folders, stats, CBZ details and grouping (the renderer gets it from app:info).
+ */
+const NOT_ARTISTS = new Set(['conditional_dnp', 'sound_warning', 'unknown_artist', 'anonymous_artist', 'third-party_edit', 'avoid_posting', 'epilepsy_warning', 'unknown_artist_signature']);
+
 /** The User-Agent for requests to sites other than e621 (which gets the signed-in one from api.js). */
 function appUserAgent() {
   return `F-e6-tch/${require('../package.json').version} (desktop app; https://github.com/rchinzman-glitch/F-e6-tch)`;
 }
 
 module.exports = {
-  appUserAgent, RETRYABLE_STATUS, HttpError, isRetryable, sleep, withRetry, errorMessage,
+  appUserAgent, NOT_ARTISTS, fetchToFile, streamToFile, RETRYABLE_STATUS, HttpError, isRetryable, sleep, withRetry, errorMessage,
   parseMediaName, safeName, md5File, readJson, writeJsonAtomic, exists,
   mimeOf, isVideoExt, Semaphore, withLock, folderLockKey, readJsonFile, jsonStore, isLocalPath,
 };

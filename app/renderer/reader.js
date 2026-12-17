@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, S, h, $, toast, errText, fullOf, thumbOf, isVideo, isHidden, closeViewer, Keys, Viewed, Cbz, Notes */
 
 // Reader: a pool full-window, a page at a time (fit page, fit width) or as one long
 // scroll. Remembers where each pool was left. Online pages come through the media cache;

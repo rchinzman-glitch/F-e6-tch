@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, S, h, $, toast, errText, applySettings, renderGrid, updateCounts */
 
 // Viewed posts: a post shown for a second or more in the viewer or the Reader counts as
 // viewed. The grid can show them as usual, dim them (the default), or hide them. Hidden

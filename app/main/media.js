@@ -19,9 +19,7 @@ const lock = require('./lock');
 const api = require('./api');
 const jxl = require('./jxl');
 const { extractEntry } = require('./compact');
-const { Readable: NodeReadable } = require('stream');
-const { pipeline } = require('stream/promises');
-const { HttpError, withRetry, errorMessage, mimeOf, isVideoExt, Semaphore } = require('./util');
+const { HttpError, withRetry, fetchToFile, errorMessage, mimeOf, isVideoExt, Semaphore } = require('./util');
 
 const CDN = 'https://static1.e621.net';
 const gate = new Semaphore(3);
@@ -114,19 +112,9 @@ async function fetchToCache(url) {
     gate.setLimit(Math.max(1, Math.min(6, settings.get().mediaConcurrency || 3)));
     await gate.acquire();
     try {
-      return await withRetry(async () => {
-        let res;
-        try { res = await fetch(url, { headers: { 'User-Agent': api.userAgent() } }); }
-        catch (e) { throw new HttpError(`Network error: ${errorMessage(e)}`, 0); }
-        if (!res.ok) {
-          await res.body?.cancel().catch(() => { /* already closed */ }); // free the connection before retrying
-          throw new HttpError(`HTTP ${res.status}`, res.status);
-        }
-        const body = res.body;
-        if (!body) throw new HttpError('The server sent an empty file', 0);
-        // Streamed to disk, so large originals never sit in memory.
-        return cache.writeMedia(url, (tmp) => pipeline(NodeReadable.fromWeb(/** @type {any} */ (body)), fs.createWriteStream(tmp)));
-      }, 3, (attempt) => 1500 * attempt);
+      // Streamed to disk, so large originals never sit in memory.
+      return await withRetry(() => cache.writeMedia(url, (tmp) => fetchToFile(url, tmp, { headers: { 'User-Agent': api.userAgent() } })),
+        3, (attempt) => 1500 * attempt);
     } finally { gate.release(); }
   })();
   pending.set(url, p);

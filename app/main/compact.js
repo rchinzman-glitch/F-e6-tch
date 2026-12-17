@@ -351,7 +351,7 @@ async function compact(folders, opts = {}, progress = () => { /* no listener */ 
   if (format !== '7z' && format !== 'zip') throw new Error(`Unknown archive format: ${format}`);
   const useJxl = opts.useJxl === undefined ? !!jxl.find() : opts.useJxl === true;
   if (useJxl && !jxl.find()) throw new Error('JPEG XL tools (cjxl/djxl) weren\'t found.');
-  if (format === '7z' && !sevenzip.find()) throw new Error('7-Zip was not found. Install it (Linux: sudo apt install 7zip) or set its path in Settings.');
+  if (format === '7z' && !sevenzip.find()) throw new Error(sevenzip.NOT_FOUND);
   const wanted = new Set((Array.isArray(folders) ? folders : []).map(String));
   const targets = (await library.listTargets()).filter((t) => wanted.has(t.folder));
   /** @type {CompactResult[]} */

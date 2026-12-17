@@ -12,11 +12,9 @@ const api = require('./api');
 const cache = require('./cache');
 const record = require('./record');
 const { shell } = require('electron');
-const { Readable, Transform } = require('stream');
-const { pipeline } = require('stream/promises');
 const {
   safeName, md5File, readJson, writeJsonAtomic, exists, withLock, parseMediaName, folderLockKey,
-  HttpError, withRetry, errorMessage, sleep,
+  withRetry, errorMessage, sleep, NOT_ARTISTS, fetchToFile,
 } = require('./util');
 
 // _archive.json comes from disk and may have been edited: archive and entry names must be
@@ -192,16 +190,15 @@ async function libraryPosts({ tags = [], exclude = [], target = null } = {}) {
 
 // ---------- saving ----------
 
-const ARTIST_SKIP = new Set(['conditional_dnp', 'sound_warning', 'unknown_artist', 'anonymous_artist', 'third-party_edit', 'avoid_posting', 'epilepsy_warning', 'unknown_artist_signature']);
 
 /**
  * @param {Post} post
  * @returns {Promise<string | null>}
  */
 async function firstArtist(post) {
-  if (post.tagsByCat?.artist?.length) return post.tagsByCat.artist.find((a) => !ARTIST_SKIP.has(a)) || null;
+  if (post.tagsByCat?.artist?.length) return post.tagsByCat.artist.find((a) => !NOT_ARTISTS.has(a)) || null;
   const info = await api.tagInfo(post.tags, 1);
-  return post.tags.find((t) => info[t]?.category === 'artist' && !ARTIST_SKIP.has(t)) || null;
+  return post.tags.find((t) => info[t]?.category === 'artist' && !NOT_ARTISTS.has(t)) || null;
 }
 
 /** @typedef {{ folder: string, label: string, posts: RawPost[] }} SaveGroup */
@@ -254,7 +251,7 @@ async function savePosts(idList, dest, progress = () => { /* no listener */ }, {
     }
     if (!Object.hasOwn(s.saveRoots, category)) throw new Error(`Unknown save category: ${category}`);
     const root = s.saveRoots[category];
-    if (!root) throw new Error(`No save folder is set for ${category}. Choose one in Settings.`);
+    if (!root) throw new Error(`No save folder is set for ${category}. Choose one in Settings`);
     const folder = path.join(root, safeName(name));
     let g = groups.get(folder);
     if (!g) { g = { folder, label: `${category}/${safeName(name)}`, posts: [] }; groups.set(folder, g); }
@@ -374,11 +371,6 @@ async function savePosts(idList, dest, progress = () => { /* no listener */ }, {
   }
 }
 
-const NET_CODES = new Set(['ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ECONNREFUSED', 'ECONNABORTED', 'ENETUNREACH', 'EHOSTUNREACH', 'EAI_AGAIN', 'ENOTFOUND']);
-
-const DL_FIRST_MS = 30000;
-const DL_STALL_MS = 60000;
-
 /**
  * Downloads url into file, retrying network errors and transient statuses. When the
  * post's size is known, a response that runs well past it is cut off.
@@ -387,43 +379,9 @@ const DL_STALL_MS = 60000;
  * @param {number} [expectSize]
  */
 async function download(url, file, expectSize) {
-  const limit = expectSize && expectSize > 0 ? expectSize + 1024 * 1024 : Infinity;
-  await withRetry(async () => {
-    // A server that never answers, or stops sending, gives up (and is retried) instead of
-    // holding the job forever.
-    const ac = new AbortController();
-    let timer = setTimeout(() => ac.abort(new Error('no answer in 30 s')), DL_FIRST_MS);
-    const kick = () => { clearTimeout(timer); timer = setTimeout(() => ac.abort(new Error('the download stalled for 60 s')), DL_STALL_MS); };
-    try {
-      let res;
-      try { res = await fetch(url, { headers: { 'User-Agent': api.userAgent() }, signal: ac.signal }); }
-      catch (e) { throw new HttpError(`Network error: ${errorMessage(ac.signal.aborted ? ac.signal.reason : e)}`, 0); }
-      kick();
-      if (!res.ok || !res.body) {
-        await res.body?.cancel().catch(() => { /* already closed */ }); // free the connection before retrying
-        throw new HttpError(`HTTP ${res.status}`, res.status);
-      }
-      let got = 0;
-      const cap = new Transform({
-        transform(chunk, _enc, cb) {
-          kick();
-          got += chunk.length;
-          cb(got > limit ? new Error(`download is larger than the post's ${expectSize} bytes`) : null, chunk);
-        },
-      });
-      try { await pipeline(Readable.fromWeb(/** @type {any} */ (res.body)), cap, fs.createWriteStream(file)); }
-      catch (e) {
-        // A dropped connection is worth retrying; a disk error (ENOSPC...) or the size cap is not.
-        const code = /** @type {{ code?: unknown }} */ (e).code;
-        const network = typeof code === 'string' && (NET_CODES.has(code) || code.startsWith('UND_ERR'));
-        const local = typeof code === 'string' && /^E[A-Z]+$/.test(code) && !network;
-        throw (local || /larger than/.test(errorMessage(e))) ? e : new HttpError(`Network error: ${errorMessage(ac.signal.aborted ? ac.signal.reason : e)}`, 0);
-      }
-    } catch (e) {
-      await fsp.unlink(file).catch(() => { /* nothing written */ });
-      throw e;
-    } finally { clearTimeout(timer); }
-  }, 4, (attempt) => 2000 * 2 ** (attempt - 1));
+  const maxBytes = expectSize && expectSize > 0 ? expectSize + 1024 * 1024 : Infinity;
+  await withRetry(() => fetchToFile(url, file, { headers: { 'User-Agent': api.userAgent() }, maxBytes, tooBig: `download is larger than the post's ${expectSize} bytes` }),
+    4, (attempt) => 2000 * 2 ** (attempt - 1));
 }
 
 /** @param {SaveDest} dest */

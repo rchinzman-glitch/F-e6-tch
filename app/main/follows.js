@@ -134,7 +134,7 @@ function add(raw) {
     onChanged();
     return forUi(/** @type {Follow} */ (updated));
   }
-  if (all.length >= settings.MAX_FOLLOWS) throw new Error(`You can follow up to ${settings.MAX_FOLLOWS} things. Unfollow something first.`);
+  if (all.length >= settings.MAX_FOLLOWS) throw new Error(`You can follow up to ${settings.MAX_FOLLOWS} things. Unfollow something first`);
   settings.setFollows([...all, f]);
   onChanged(); emit();
   return forUi(f);
@@ -161,7 +161,7 @@ function restore(id) {
   const [f] = removed.splice(i, 1);
   const all = settings.get().follows;
   if (!all.some((x) => x.id === f.id)) {
-    if (all.length >= settings.MAX_FOLLOWS) throw new Error(`You can follow up to ${settings.MAX_FOLLOWS} things. Unfollow something first.`);
+    if (all.length >= settings.MAX_FOLLOWS) throw new Error(`You can follow up to ${settings.MAX_FOLLOWS} things. Unfollow something first`);
     settings.setFollows([...all, f]);
   }
   onChanged(); emit();

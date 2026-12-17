@@ -107,7 +107,7 @@ async function setPin(current, next) {
     if (!r.ok) throw new Error(r.waitMs ? `Too many wrong PINs: wait ${Math.ceil(r.waitMs / 1000)} s.` : 'The current PIN isn\'t right.');
   }
   if (next === '') { settings.setLockState({ pinHash: '', pinSalt: '', pinFails: 0, pinWaitUntil: 0 }); fails = 0; waitUntil = 0; return status(); }
-  if (typeof next !== 'string' || !PIN_RE.test(next)) throw new Error('A PIN is 4 to 8 digits.');
+  if (typeof next !== 'string' || !PIN_RE.test(next)) throw new Error('A PIN is 4 to 8 digits');
   const salt = crypto.randomBytes(16).toString('hex');
   const key = await hash(next, salt);
   settings.setLockState({ pinHash: key.toString('hex'), pinSalt: salt, pinFails: 0, pinWaitUntil: 0 });
@@ -131,7 +131,7 @@ const hasKey = () => !!(settings.get().username && settings.get().apiKey);
  */
 function forgotWithKey(key) {
   const run = checking.then(async () => {
-    if (!hasKey()) throw new Error('No API key is saved: use "Sign out and remove the PIN" instead.');
+    if (!hasKey()) throw new Error('No API key is saved: use "Sign out and remove the PIN" instead');
     const now = Date.now();
     if (waitUntil > now) return { ok: false, waitMs: waitUntil - now, left: 0 };
     fails++;

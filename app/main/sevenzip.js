@@ -69,7 +69,7 @@ function isP7zip(p) {
   } catch { return false; }
 }
 
-const NOT_FOUND = '7-Zip wasn\'t found. Install it (Linux: sudo apt install 7zip; the older p7zip isn\'t used) or set its path in Settings.';
+const NOT_FOUND = '7-Zip wasn\'t found. Install it (Linux: sudo apt install 7zip; the older p7zip isn\'t used) or set its path in Settings';
 
 /**
  * Runs 7-Zip and returns its output: raw bytes with collect, otherwise text.
@@ -208,4 +208,4 @@ async function extractTo(archive, name, dest) {
   if (!bytes) throw new Error(`${name} not found in ${path.basename(archive)}`);
 }
 
-module.exports = { find, create, test, list, testAndList, extractTo, killAll, isSevenZipPath };
+module.exports = { find, create, test, list, testAndList, extractTo, killAll, isSevenZipPath, NOT_FOUND };

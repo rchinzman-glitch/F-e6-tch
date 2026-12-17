@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, Blacklist, Dialogs, Browse, TagCheck, Viewed, Actions, Slideshow, PinLock, Cbz, ArtistCard, Notes, Help */
 
 // ---------- small helpers ----------
 /** The message of anything thrown. @param {unknown} e */
@@ -100,6 +99,8 @@ const CAT_ORDER = ['artist', 'copyright', 'character', 'species', 'general', 'me
 const S = {
   // Filled in by init() before anything reads it.
   settings: /** @type {UiSettings} */ (/** @type {unknown} */ (null)),
+  /** Artist-category tags that aren't artists (from the main process). @type {Set<string>} */
+  notArtists: new Set(),
   source: { type: 'latest' },
   tagStates: new Map(),        // tag -> 'on' | 'ex'
   ratings: { s: true, q: true, e: true },
@@ -465,7 +466,7 @@ function groupKeys(p) {
   const names = { s: 'Safe', q: 'Questionable', e: 'Explicit' };
   if (g === 'rating') return [names[p.rating] || p.rating];
   if (g === 'pool') return p.pools.length ? [`pool:${p.pools[0]}`] : ['(not in a pool)'];
-  const hits = p.tags.filter((t) => catOf(t, p) === g && !['conditional_dnp', 'sound_warning', 'unknown_artist', 'avoid_posting'].includes(t));
+  const hits = p.tags.filter((t) => catOf(t, p) === g && !S.notArtists.has(t));
   if (!hits.length && p.tags.some((t) => catOf(t, p) === null)) return ['(looking up tags…)'];
   return [hits[0] || `(no ${g} tag)`];
 }
@@ -909,25 +910,27 @@ function setupGridKeys() {
   Keys.on('grid.last', () => setFocus(gridCells().at(-1) || null));
   Keys.on('grid.pageUp', () => pageFocus(-1));
   Keys.on('grid.pageDown', () => pageFocus(1));
-  Keys.on('grid.open', () => { const c = focusedCell(); if (!c) return false; openViewer(Number(c.dataset.id)); });
+  Keys.on('grid.open', () => { const c = focusedCell(); if (!c) return false; openViewer(Number(c.dataset.id)); return true; });
   Keys.on('grid.toggle', () => {
     const c = focusedCell(); if (!c) return false;
     const id = Number(c.dataset.id);
     if (S.selected.has(id)) S.selected.delete(id); else S.selected.add(id);
     S.anchor = id; repaint();
+    return true;
   });
-  Keys.on('grid.clear', () => { if (!S.selected.size) return false; S.selected.clear(); repaint(); });
+  Keys.on('grid.clear', () => { if (!S.selected.size) return false; S.selected.clear(); repaint(); return true; });
   Keys.on('grid.findTag', () => { $('#tagInput').focus(); });
   Keys.on('viewer.favorite', () => Actions.viewerFav());
   Keys.on('viewer.voteUp', () => Actions.viewerVote(1));
   Keys.on('viewer.voteDown', () => Actions.viewerVote(-1));
   Keys.on('grid.zoom', () => Actions.zoomFocus());
   Keys.on('save', () => {
-    if (Keys.context() === 'viewer') { $('#vSave').click(); return; }
+    if (Keys.context() === 'viewer') { $('#vSave').click(); return true; }
     const c = focusedCell();
     const ids = S.selected.size ? [...S.selected] : c ? [Number(c.dataset.id)] : [];
     if (!ids.length) return false;
     Dialogs.save(ids);
+    return true;
   });
 }
 
@@ -981,6 +984,7 @@ async function init() {
   await e6.settings.appearance().then(applyAppearance).catch(() => { /* the dark theme and default font */ });
   await PinLock.gate(); // with a PIN: nothing loads until it's unlocked
   applySettings(await e6.settings.get());
+  await e6.app.info().then((i) => { S.notArtists = new Set(i.notArtists); }).catch(() => { /* every tag groups */ });
   S.ratings = { ...S.settings.defaultRatings };
   setupTagInput();
   setupViewer();

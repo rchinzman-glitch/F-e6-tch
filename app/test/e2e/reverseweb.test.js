@@ -35,8 +35,8 @@ const server = http.createServer((req, res) => {
 });
 
 (async () => {
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const SITE = `http://127.0.0.1:${server.address().port}`;
+  await new Promise((r) => server.listen(0, '127.0.0.1', () => r(undefined)));
+  const SITE = `http://127.0.0.1:${/** @type {import('net').AddressInfo} */ (server.address()).port}`;
   const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], env: { ...process.env, F_E6_TCH_PROFILE: path.join(T, 'profile'), F_E6_TCH_TEST_LOOPBACK: '1' } });
   await app.evaluate(() => { globalThis.fetch = async () => new Response(JSON.stringify({ posts: [] }), { status: 200 }); });
   const win = await app.firstWindow();

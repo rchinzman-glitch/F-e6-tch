@@ -2,7 +2,7 @@
 const path = require('path');
 const fsp = require('fs').promises;
 const { fileURLToPath } = require('url');
-const { md5File, errorMessage, writeJsonAtomic } = require('./util');
+const { md5File, errorMessage, writeJsonAtomic, NOT_ARTISTS } = require('./util');
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session, nativeTheme } = require('electron');
 
 const settings = require('./settings');
@@ -353,7 +353,7 @@ function registerIpc() {
   handle('lock:setPin', (current, next) => lock.setPin(current, next));
   const restart = () => setTimeout(() => { app.relaunch(); app.quit(); }, 300);
   // Forgot PIN is for the lock screen only.
-  const lockedOnly = () => { if (!lock.isLocked()) throw new Error('Forgot PIN is only for the lock screen. Use Settings → PIN lock to change or remove the PIN.'); };
+  const lockedOnly = () => { if (!lock.isLocked()) throw new Error('Forgot PIN is only for the lock screen. Use Settings → PIN lock to change or remove the PIN'); };
   handle('lock:forgotKey', async (key) => {
     lockedOnly();
     const r = await lock.forgotWithKey(key);
@@ -537,7 +537,7 @@ function registerIpc() {
     const r = await dialog.showOpenDialog(win, { defaultPath: typeof start === 'string' ? start : undefined, properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];
   });
-  handle('app:info', () => ({ userAgent: api.userAgent(), version: app.getVersion(), userData: app.getPath('userData'), keyStorage: settings.keyStorage(), platform: process.platform, maxPresets: settings.MAX_PRESETS }));
+  handle('app:info', () => ({ userAgent: api.userAgent(), version: app.getVersion(), userData: app.getPath('userData'), keyStorage: settings.keyStorage(), platform: process.platform, maxPresets: settings.MAX_PRESETS, notArtists: [...NOT_ARTISTS] }));
 
   api.onStatus((s) => send('api:status', s));
   jobs.setListener((list) => send('jobs:changed', list));

@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, S, h, $, setSource, toast, prettyTag, Blacklist, loadMore, applySettings, errText */
 
 // Browse mode: start from starter tags, show posts matching any tag in the tag mix
 // (~a ~b ~c), and every N posts add one related tag. Drift sets how far down the

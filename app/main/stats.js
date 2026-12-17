@@ -9,14 +9,12 @@ const library = require('./library');
 const settings = require('./settings');
 const blacklist = require('./blacklist');
 const jobs = require('./jobs');
-const { readJson } = require('./util');
+const { readJson, NOT_ARTISTS } = require('./util');
 
 /** How much JPEG XL saves on a JPEG, about: for the "still to save" estimate. */
 const JXL_SAVING = 0.15;
 const TOP = 20;
 const TAG_CATS = /** @type {const} */ (['artist', 'species', 'character', 'copyright', 'general']);
-/** Tags that say something about a post rather than its art. */
-const NOT_ARTISTS = new Set(['conditional_dnp', 'sound_warning', 'unknown_artist', 'anonymous_artist', 'third-party_edit', 'epilepsy_warning', 'avoid_posting']);
 
 /** @type {{ gen: number, value: LibraryStats } | null} */
 let cached = null;

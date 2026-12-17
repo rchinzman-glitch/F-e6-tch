@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, S, h, $, toast, loadMore, errText, visiblePosts, currentPost, closeViewer, fullOf, isVideo, isHidden, Viewed, Keys, Actions, Dialogs, applySettings */
 
 // Slideshow: the selected posts (or the whole grid), full-window. Pictures stay for the
 // interval in Settings (2 to 60 s, 6 by default); GIFs at least their length when e621 gives

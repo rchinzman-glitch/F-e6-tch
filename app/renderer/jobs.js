@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, h, $, setSource, toast, fmtBytes, errText, refreshLibraryCount */
 
 // The Jobs drawer: saves, auto-saves, Compact and other long tasks, run by the job manager
 // in the main process (main/jobs.js). Cancel, Move up, Retry failed and Clear finished.

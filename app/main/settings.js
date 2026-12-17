@@ -603,8 +603,8 @@ function clean(patch) {
       if (!v.trim() || isLocalPath(v.trim())) out[k] = v.trim();
     } else if (typeof v === typeof want) out[k] = typeof v === 'string' && (k === 'username' || k === 'apiKey') ? v.trim() : v;
   }
-  if (out.username !== undefined && !validUsername(out.username)) throw new Error('The username can only use letters, numbers and symbols: no spaces, colons or accented letters.');
-  if (out.apiKey !== undefined && !validApiKey(out.apiKey)) throw new Error('That API key has characters an e621 key never has (spaces or non-ASCII). Copy it again from your e621 account page.');
+  if (out.username !== undefined && !validUsername(out.username)) throw new Error('The username can only use letters, numbers and symbols: no spaces, colons or accented letters');
+  if (out.apiKey !== undefined && !validApiKey(out.apiKey)) throw new Error('That API key has characters an e621 key never has (spaces or non-ASCII). Copy it again from your e621 account page');
   return out;
 }
 

@@ -375,7 +375,7 @@ interface CompactTools { sevenZip: string | null; defaultFormat: ArchiveFormat; 
 
 interface CacheStats { files: number; bytes: number; dir: string }
 
-interface AppInfo { userAgent: string; version: string; userData: string; keyStorage: string; platform: string; maxPresets: number }
+interface AppInfo { userAgent: string; version: string; userData: string; keyStorage: string; platform: string; maxPresets: number; notArtists: string[] }
 
 /** How a handler's result or error crosses IPC (see main.js handle and preload.js call). */
 type IpcResult<T> = { ok: true; value: T } | { ok: false; error: string; status?: number };

@@ -11,7 +11,7 @@
     "dist": "npm run stage-tools && electron-builder --win nsis --x64",
     "dist:linux": "electron-builder --linux deb --x64 --arm64",
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json && tsc -p renderer/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p renderer/tsconfig.json && tsc -p test/tsconfig.json",
     "docs:shortcuts": "node scripts/shortcut-table.js",
     "test": "node test/run.js",
     "hashes": "node scripts/release-hashes.js"

@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, h, toast */
 
 // Translation notes: boxes over the picture in the viewer and the Reader, with the note's
 // text on hover (or keyboard focus). Only posts e621 marks has_notes are asked about, at a

@@ -1,5 +1,4 @@
 'use strict';
-/* global e6, S, h, $, toast, errText, fmtBytes, Dialogs, setSource, repaint, reload */
 
 // Library → Tidy up (duplicates, better versions, the Removed list) and Remove.
 // Nothing is deleted without a confirm; files go to the system trash; archives are never
