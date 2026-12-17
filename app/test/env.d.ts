@@ -14,6 +14,9 @@ declare function updateCounts(...a: any[]): any;
 declare function renderViewer(...a: any[]): any;
 declare function renderGrid(...a: any[]): any;
 declare function refreshLibraryCount(...a: any[]): any;
+declare function loadMore(...a: any[]): any;
+declare function renderSidebar(...a: any[]): any;
+declare function repaint(...a: any[]): any;
 interface Window { [key: string]: any }
 // querySelector results used as the inputs and pictures the tests know them to be.
 interface Element { value: any; selectedOptions: HTMLCollectionOf<HTMLOptionElement>; complete: boolean; naturalWidth: number; dataset: DOMStringMap; click(): void; blur(): void }

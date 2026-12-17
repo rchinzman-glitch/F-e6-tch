@@ -695,17 +695,23 @@ async function md5Lookup(md5) {
   return posts[0] || null;
 }
 
-// IQDB reverse image search. Calls run one at a time, at least 4 s apart, on top of
-// the general queue; each one reserves its slot before waiting.
+// IQDB reverse image search. Lookups run one at a time, each at least 4 s after the last
+// one finished, on top of the general queue (whose own wait can't shorten the gap).
+/** @type {Promise<unknown>} */
 let iqdbChain = Promise.resolve();
 let nextIqdb = 0;
-function iqdbSlot() {
+/**
+ * @template T
+ * @param {() => Promise<T>} run
+ * @returns {Promise<T>}
+ */
+function inIqdbSlot(run) {
   const slot = iqdbChain.then(async () => {
     const wait = nextIqdb - Date.now();
     if (wait > 0) await sleep(wait);
-    nextIqdb = Date.now() + 4000;
+    try { return await run(); } finally { nextIqdb = Date.now() + 4000; }
   });
-  iqdbChain = slot.catch(() => { /* a failed slot must not block the next one */ });
+  iqdbChain = slot.catch(() => { /* a failed lookup must not block the next one */ });
   return slot;
 }
 
@@ -723,19 +729,16 @@ function iqdbSlot() {
  * @returns {Promise<IqdbHit[]>}
  */
 async function iqdb({ buffer, filename = 'upload.jpg', mime = 'image/jpeg', url }) {
-  await iqdbSlot();
-  let r;
-  if (url) {
-    r = await request('iqdb_queries.json', { query: { url }, prio: 0, noCache: true, maxTries: 3 });
-  } else {
-    if (!buffer) throw new Error('No image given');
+  if (!url && !buffer) throw new Error('No image given');
+  const r = await inIqdbSlot(() => {
+    if (url) return request('iqdb_queries.json', { query: { url }, prio: 0, noCache: true, maxTries: 3 });
     const upload = () => {
       const fd = new FormData();
-      fd.append('file', new Blob([new Uint8Array(buffer)], { type: mime }), filename);
+      fd.append('file', new Blob([new Uint8Array(/** @type {Buffer} */ (buffer))], { type: mime }), filename);
       return callOnce(`${BASE}/iqdb_queries.json`, { method: 'POST', body: fd });
     };
-    r = await withRetry(() => enqueue(0, upload), 3, (attempt) => 5000 * attempt);
-  }
+    return withRetry(() => enqueue(0, upload), 3, (attempt) => 5000 * attempt);
+  });
   /** @type {any[]} */
   const list = asList(r, 'posts');
   /** @type {Array<{ postId: number, score: number, post: Post | null }>} */
