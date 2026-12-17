@@ -15,7 +15,7 @@ const md5 = (b) => crypto.createHash('md5').update(b).digest('hex');
 const fileOf = (id) => Buffer.concat([PNG, Buffer.from(String(id === 5002 ? 5001 : id))]);
 const md5Of = (id) => md5(fileOf(id));
 
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 const roots = Object.fromEntries(['Artist', 'Tag', 'Pool', 'Favorites', 'Set'].map((c) => [c, path.join(T, 'saves', c)]));
 const raw = (id, m = md5Of(id), w = 100, hgt = 100) => ({ id, rating: 's', tags: { artist: ['a'], general: ['g'] }, score: { total: 1 }, fav_count: 0,
@@ -65,8 +65,10 @@ fs.mkdirSync(TRASH);
         file: { md5: m, ext: 'png', size: fileOf(id).length, width: big ? 300 : 100, height: big ? 300 : 100, url: `https://static1.e621.net/data/aa/bb/${m}.png` },
         preview: { url: null }, sample: { url: null }, flags: { deleted: id === 3001 }, relationships: { parent_id: id === 1000 ? 9000 : id === 1002 ? 9001 : null, children: id === 9000 ? [1000] : id === 9001 ? [1002] : [] }, pools: [] };
     };
+    globalThis.__net = 0;
     globalThis.fetch = async (url) => {
       const u = new URL(String(url));
+      globalThis.__net++;
       if (u.host === 'static1.e621.net') return new Response(byMd5.get(u.pathname.match(/([0-9a-f]{32})/)[1]) || b1, { status: 200 });
       if (u.pathname === '/posts.json') {
         globalThis.__posts++;
@@ -179,6 +181,8 @@ fs.mkdirSync(TRASH);
   const tools = await win.evaluate(() => e6.compact.tools());
   const packed = !!(tools.sevenZip && tools.jxl);
   if (!packed) console.log('SKIP compacted pool in the Reader: 7-Zip or JPEG XL tools not found');
+  // CI installs both tools, so there the skip would hide a real problem.
+  if (process.env.CI) ok(packed, `CI has 7-Zip and JPEG XL tools (${JSON.stringify(tools)})`);
   if (packed) {
   const res = await win.evaluate((f) => e6.compact.run([f], { format: '7z', useJxl: true }), cdir);
   ok(res && res[0] && res[0].packed === 20, `pool compacted with JPEG XL (${JSON.stringify(res)})`);
@@ -191,16 +195,18 @@ fs.mkdirSync(TRASH);
   await until(win, () => /of 20/.test(document.querySelector('#rCount').textContent));
   await until(win, () => { const i = document.querySelector('#rPage img.r-img'); return i && i.complete && i.naturalWidth === 400; });
   ok(true, 'page 1 rebuilt from the archive (400 px wide)');
+  const net0 = await app.evaluate(() => globalThis.__net);
   for (let i = 0; i < 17; i++) await win.keyboard.press('ArrowRight');
   await until(win, () => document.querySelector('#rCount').textContent === 'page 18 of 20');
   await until(win, () => { const i = document.querySelector('#rPage img.r-img'); return i && i.complete && i.naturalWidth === 400; });
   await win.waitForTimeout(1500);
   const unpacked = count() - before;
   // Pages passed quickly are skipped; a slow machine (CI) unpacks more of them on the way.
-  ok(unpacked < 17, `holding → past 17 pages unpacked ${unpacked} pages, not every one`);
+  ok(unpacked > 0 && unpacked < 17, `holding → past 17 pages unpacked ${unpacked} pages, not every one`);
+  ok(await app.evaluate(() => globalThis.__net) === net0, 'flipping through a compacted pool asks e621 for nothing');
   // Byte-identical: page 18 from the media cache equals the original JPEG.
-  const page18 = await win.evaluate(async () => { const r = await fetch('e6media://post/8017'); return [...new Uint8Array(await r.arrayBuffer())].slice(0, 0).length + (await (await fetch('e6media://post/8017')).arrayBuffer()).byteLength; });
-  ok(page18 === fs.statSync(path.join(J, '17.jpg')).size, `page 18 rebuilt at its original size (${page18})`);
+  const page18 = Buffer.from(await win.evaluate(async () => [...new Uint8Array(await (await fetch('e6media://post/8017')).arrayBuffer())]));
+  ok(md5(page18) === jmd5[17], `page 18 rebuilt byte for byte (${page18.length} bytes, MD5 ${md5(page18) === jmd5[17] ? 'matches' : 'differs'})`);
   await win.screenshot({ path: path.join(OUT, 'reader-compacted.png') });
   await win.keyboard.press('Escape');
   // T1: the Library grid shows every page of the compacted folder (nothing turned away).
@@ -241,4 +247,6 @@ fs.mkdirSync(TRASH);
   await app3.close();
   ok(fs.statSync(recPath).isDirectory() && fs.existsSync(path.join(recPath, 'keep.txt')), 'and left alone: nothing written over it');
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  process.exitCode = fails ? 1 : 0;
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

@@ -6,7 +6,7 @@ const { APP, ELECTRON, OUT } = require('./common');
 const T = path.join(OUT, 'tc1');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ postsPerPage: 40 }));
 
@@ -138,4 +138,6 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   await win.screenshot({ path: path.join(OUT, 'tagcheck.png') });
   await app.close();
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  process.exitCode = fails ? 1 : 0;
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

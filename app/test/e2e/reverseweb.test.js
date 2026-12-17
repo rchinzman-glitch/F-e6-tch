@@ -8,7 +8,7 @@ const { APP, ELECTRON, OUT } = require('./common');
 const T = path.join(OUT, 'rw1');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ postsPerPage: 40, username: 'tester' }));
 const until = async (f, ms = 30000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return true; await new Promise((r) => setTimeout(r, 200)); } return false; };
@@ -189,6 +189,6 @@ const server = http.createServer((req, res) => {
   server.close();
   const left = [...lookups()].filter((f) => had.has(f));
   ok(had.size === 1 && left.length === 0, `temporary files removed at quit (${had.size} made, ${left.length} left)`);
-  if (!fails) fs.rmSync(T, { recursive: true, force: true });
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

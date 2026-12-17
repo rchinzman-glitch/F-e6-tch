@@ -13,7 +13,7 @@ const jpg = (i) => fs.readFileSync(path.join(J, `${i}.jpg`));
 const raw = (id, bytes, rating, tags) => ({ id, rating, tags, score: { total: 1 }, fav_count: 0, description: '',
   file: { md5: md5(bytes), ext: 'jpg', size: bytes.length, width: 10, height: 10, url: null }, preview: { url: null }, sample: { url: null }, flags: {}, relationships: {}, pools: [] });
 
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 const roots = Object.fromEntries(['Artist', 'Tag', 'Pool', 'Favorites', 'Set'].map((c) => [c, path.join(T, 'saves', c)]));
 const A = path.join(roots.Artist, 'artx');
 fs.mkdirSync(A, { recursive: true });
@@ -66,9 +66,9 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firs
   fs.writeFileSync(path.join(B, '8101.jpg'), jpg(6));
   await win.evaluate(() => e6.library.scan());
   const st3 = await win.evaluate(() => e6.library.stats());
-  ok(st3.totals.files === 7, 'recounted after a scan');
+  ok(st3.totals.files === 7 && st3.totals.posts === 5 && st3.at > st.at, `recounted after a scan: one more file, the same posts (it isn't in _posts.json), a new time (${JSON.stringify(st3.totals)})`);
 
   await app.close();
-  if (!fails) fs.rmSync(T, { recursive: true, force: true });
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

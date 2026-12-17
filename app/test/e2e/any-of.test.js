@@ -6,7 +6,7 @@ const { APP, ELECTRON, OUT } = require('./common');
 const T = path.join(OUT, 'at1');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 const roots = Object.fromEntries(['Artist', 'Tag', 'Pool', 'Favorites', 'Set'].map((c) => [c, path.join(T, 'saves', c)]));
 // A library folder: posts with wolf, fox, or neither.
@@ -93,7 +93,6 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   await win.locator('#tagList .tag', { hasText: 'wolf' }).count();
   await win.evaluate(() => { S.tagStates.delete('t40'); S.tagStates.delete('t39'); reload(); });
   await win.waitForTimeout(600);
-  const n0 = (await app.evaluate(() => globalThis.__q)).length;
   await win.evaluate(() => cycleTag('x1')); await win.evaluate(() => cycleTag('x2'));
   ok(await win.evaluate(() => S.tagStates.has('x1') && !S.tagStates.has('x2')), 'clicking a 41st tag is refused with a message');
   await win.evaluate(() => { S.ratings = { s: true, q: true, e: true }; });
@@ -118,7 +117,10 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   const nf = (await win.evaluate(() => e6.follows.list())).length;
   await win.evaluate(() => { S.tagStates = new Map([['canine', 'on'], ['cat', 'ex'], ['snow', 'any']]); Follows.refreshStar(); });
   ok(/Following/.test(await win.textContent('#followBtn')), 'the toolbar star agrees with tags in another order');
-  ok((await win.evaluate(() => e6.follows.list())).length === nf, 'no duplicate follow');
+  // Following again, with the tags in another order, finds the follow that's there.
+  await win.evaluate(() => Follows.followCurrent());
+  await win.waitForTimeout(400);
+  ok((await win.evaluate(() => e6.follows.list())).length === nf, `following again adds no duplicate (${nf})`);
   // Browse sets them aside
   await win.evaluate(() => { S.tagStates = new Map([['wolf', 'any'], ['fox', 'any'], ['cat', 'ex']]); setSource({ type: 'latest' }, { keepTags: true }); });
   await win.waitForTimeout(500);
@@ -129,4 +131,6 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   await win.screenshot({ path: path.join(OUT, 'anyof.png') });
   await app.close();
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  process.exitCode = fails ? 1 : 0;
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

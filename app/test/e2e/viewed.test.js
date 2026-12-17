@@ -7,7 +7,7 @@ const { APP, ELECTRON, OUT } = require('./common');
 const T = path.join(OUT, 'vw1');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ postsPerPage: 20 }));
 const now = Math.floor(Date.now() / 1000);
@@ -55,8 +55,9 @@ async function launch() {
   ok(Math.abs(Number(op) - 0.45) < 0.01, `dimmed to .45 (${op})`);
 
   // dwell
+  // A second counts. Real timers, so the stay is twice that and the glance under a third.
   await win.evaluate(() => openViewer(5020));
-  await win.waitForTimeout(1300);
+  await win.waitForTimeout(2000);
   await win.evaluate(() => S.view.idx++ && renderViewer());
   await win.waitForTimeout(300);
   await win.keyboard.press('Escape');
@@ -72,7 +73,7 @@ async function launch() {
   ok(await win.locator('.cell[data-id="5020"]').count() === 0 && await win.locator('.cell[data-id="5003"]').count() === 0, 'switching to Hide hides viewed posts');
   ok(/2 viewed, hidden/.test(await win.textContent('#stCount')), `status bar counts hidden viewed posts (${await win.textContent('#stCount')})`);
   await win.evaluate(() => openViewer(5018));
-  await win.waitForTimeout(1300);
+  await win.waitForTimeout(2000);
   await win.keyboard.press('Escape');
   await win.waitForTimeout(300);
   await win.evaluate(() => { renderGrid(); updateCounts(); });
@@ -85,6 +86,7 @@ async function launch() {
 
   // Hide and paging: a page that is all viewed still pages on
   await win.evaluate(async () => { await e6.viewed.mark(Array.from({ length: 20 }, (_, i) => 5020 - i)); await Viewed.refresh(); });
+  await app.evaluate(() => { globalThis.__pages = []; });
   await win.evaluate(() => { e6.cache.clear(); reload(); });
   await until(async () => (await win.locator('#grid .cell').count()) >= 10, 20000);
   const firstShown = await win.evaluate(() => visiblePosts()[0]?.id);
@@ -140,10 +142,14 @@ async function launch() {
   await win.waitForTimeout(400);
   ok(await win.evaluate(() => S.settings.viewedForgetDays) === 0, '0 = never forget is accepted');
   ok(await win.evaluate(() => S.settings.viewedKeep === false && Viewed.mode() === 'show') && await win.locator('#viewedMode').isDisabled(), 'list off: grid shows everything, the menu is off');
-  await win.evaluate(() => Viewed.watch(4900));
-  await win.waitForTimeout(1300);
-  await win.evaluate(() => Viewed.watch(null));
-  ok(await win.evaluate(() => !Viewed.has(4900)), 'list off: nothing new is recorded');
+  // Every post here was viewed already: start from an empty list so a new mark would show.
+  await win.evaluate(async () => { await e6.viewed.clear(); await Viewed.refresh(); });
+  const one = await win.evaluate(() => visiblePosts()[0]?.id);
+  await win.evaluate((id) => openViewer(id), one);
+  await win.waitForTimeout(2000);
+  await win.keyboard.press('Escape');
+  await win.waitForTimeout(300);
+  ok(one && await win.evaluate(async (id) => !Viewed.has(id) && (await e6.viewed.list()).length === 0, one), `list off: a post open in the viewer for 2 s isn't recorded (#${one})`);
   await win.evaluate(() => e6.settings.set({ viewedForgetDays: 999, viewedMode: 'bogus' }));
   ok(await win.evaluate(async () => { const s = await e6.settings.get(); return s.viewedForgetDays === 365 && s.viewedMode === 'dim'; }), 'out-of-range days clamp to 365; an unknown mode falls back to Dim');
   await win.screenshot({ path: path.join(OUT, 'viewed.png') });
@@ -154,7 +160,11 @@ async function launch() {
   ({ app, win } = await launch());
   await win.evaluate(async () => { await e6.settings.set({ viewedKeep: true }); await e6.viewed.mark([4242]); });
   ok(await win.evaluate(async () => (await e6.viewed.list()).includes(4242)), 'unreadable file: views still kept this session');
+  await until(async () => /list of viewed posts couldn't be opened/.test(await win.textContent('#toasts')), 5000);
+  ok(/list of viewed posts couldn't be opened .*forgotten when you quit/.test(await win.textContent('#toasts')), 'unreadable file: the window says so, like the removed list');
   await app.close();
   ok(fs.statSync(vf).isDirectory(), 'unreadable file: left as it was after quitting');
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  process.exitCode = fails ? 1 : 0;
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

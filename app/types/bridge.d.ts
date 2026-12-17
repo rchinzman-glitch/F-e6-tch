@@ -111,6 +111,8 @@ interface E6Bridge {
     clear(): Promise<number>;
     /** Puts back what the last clear() forgot; how many there are now. */
     undoClear(): Promise<number>;
+    /** A problem reading the list at start (shown once), or null. */
+    problem(): Promise<{ message: string; folder: string } | null>;
   };
   reverse: {
     /** Both give a token; the file itself stays in the main process (e6media://pick/<token>). */

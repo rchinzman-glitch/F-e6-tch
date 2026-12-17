@@ -19,7 +19,8 @@ for (const [f, ...args] of runs) {
   const t0 = Date.now();
   const r = spawnSync(process.execPath, [path.join(dir, f), ...args], { encoding: 'utf8', timeout: 10 * 60e3 });
   const out = `${r.stdout || ''}${r.stderr || ''}`;
-  const ok = r.status === 0 && /ALL PASS/.test(out) && !/PAGEERROR/.test(out);
+  // At least one check must have run and passed, and none failed.
+  const ok = r.status === 0 && /ALL PASS/.test(out) && /^PASS /m.test(out) && !/^FAIL /m.test(out) && !/PAGEERROR/.test(out);
   if (!ok) failed++;
   console.log(`${ok ? 'pass' : 'FAIL'}  ${name}  (${Math.round((Date.now() - t0) / 1000)} s)`);
   if (!ok) console.log(out.split(/\r?\n/).filter((l) => /FAIL|CRASH|PAGEERROR|Error/.test(l)).slice(0, 20).map((l) => '      ' + l).join('\n'));

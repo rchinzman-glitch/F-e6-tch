@@ -7,7 +7,7 @@
 const path = require('path');
 const { app } = require('electron');
 const settings = require('./settings');
-const { readJsonFile, jsonStore } = require('./util');
+const { errorMessage, readJsonFile, jsonStore } = require('./util');
 
 const MAX = 100000;
 const WRITE_DELAY_MS = 10000;
@@ -70,6 +70,11 @@ function load() {
   const file = path.join(app.getPath('userData'), 'viewed.json');
   loading = (async () => {
     const r = await readJsonFile(file);
+    const folder = path.dirname(file);
+    // Told to the window once, like the removed list (record.json).
+    if (r.status === 'corrupt') problem = { message: `Your list of viewed posts couldn't be read, so it starts empty. The old file was kept as ${path.basename(r.bad || '')}.`, folder };
+    else if (r.status === 'stuck') problem = { message: 'Your list of viewed posts couldn\'t be read, and the file couldn\'t be moved aside, so it\'s left as it is: posts you view this session are forgotten when you quit.', folder };
+    else if (r.status === 'error') problem = { message: `Your list of viewed posts couldn't be opened (${errorMessage(r.error)}). It's left as it is: posts you view this session are forgotten when you quit. Restart the app to try again.`, folder };
     const early = seen; // marked while loading
     seen = normalize(r.raw ?? {});
     for (const [id, at] of early) { seen.delete(id); seen.set(id, at); }
@@ -80,6 +85,11 @@ function load() {
 }
 
 const ready = () => loading || Promise.resolve();
+
+/** @type {{ message: string, folder: string } | null} */
+let problem = null;
+/** The problem reading the file at start, once (after it has been read). @returns {Promise<{ message: string, folder: string } | null>} */
+async function takeProblem() { await ready(); const p = problem; problem = null; return p; }
 
 /** @param {unknown} ids @returns {number} how many were new */
 function mark(ids) {
@@ -149,4 +159,4 @@ const exportAll = () => Object.fromEntries(seen);
 const flush = () => store.flush();
 const flushSync = () => store.flushSync();
 
-module.exports = { importAll, load, ready, mark, list, clear, undoClear, flush, flushSync, exportAll, normalize, MAX };
+module.exports = { importAll, load, ready, takeProblem, mark, list, clear, undoClear, flush, flushSync, exportAll, normalize, MAX };

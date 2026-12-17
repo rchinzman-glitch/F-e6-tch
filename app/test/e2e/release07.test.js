@@ -9,7 +9,7 @@ const { APP, ELECTRON, OUT } = require('./common');
 const T = path.join(OUT, 'release07');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return true; await new Promise((r) => setTimeout(r, 150)); } return false; };
 
@@ -119,6 +119,6 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
   ok(!(await w3.locator('#modal:not(.hidden) #dlg h2').count()), 'and it isn\'t shown again');
   await app3.close();
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
-  if (!fails) fs.rmSync(T, { recursive: true, force: true });
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('CRASH', e); process.exit(1); });

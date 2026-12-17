@@ -14,7 +14,7 @@ const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000
 const MD5 = crypto.createHash('md5').update(PNG).digest('hex');
 
 function seed(n, extra = {}) {
-  fs.rmSync(T, { recursive: true, force: true });
+  fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
   const roots = Object.fromEntries(['Artist', 'Tag', 'Pool', 'Favorites', 'Set'].map((c) => [c, path.join(T, 'saves', c)]));
   const follows = [];
@@ -190,4 +190,6 @@ const log = (app) => app.evaluate(() => globalThis.__log);
   }
   await app.close();
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+  if (!fails && PHASE === 'B') fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  process.exitCode = fails ? 1 : 0;
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

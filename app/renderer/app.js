@@ -946,11 +946,13 @@ function setupStatus() {
   });
   recordProblem();
 }
-/** Once: the removed list couldn't be read at start. */
+/** Once each: the removed list or the viewed list couldn't be read at start. */
 function recordProblem() {
-  e6.record.problem().then((p) => {
-    if (p) toast(h('span', {}, p.message + ' ', h('button', { class: 'mini', onclick: () => e6.shell.openPath(p.folder).catch(() => { /* shown in the folder dialog */ }) }, 'Open folder')), 'err', 20000);
-  }).catch(() => { /* nothing to show */ });
+  for (const ask of [e6.record.problem, e6.viewed.problem]) {
+    ask().then((p) => {
+      if (p) toast(h('span', {}, p.message + ' ', h('button', { class: 'mini', onclick: () => e6.shell.openPath(p.folder).catch(() => { /* shown in the folder dialog */ }) }, 'Open folder')), 'err', 20000);
+    }).catch(() => { /* nothing to show */ });
+  }
 }
 /** @param {{ count: number }} [known]  the count main just sent; otherwise scanned */
 async function refreshLibraryCount(known) {

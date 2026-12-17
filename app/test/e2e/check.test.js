@@ -16,7 +16,7 @@ const raw = (id) => ({ id, rating: 's', tags: { artist: ['a'], general: ['g'] },
 // An empty zip: just the end-of-central-directory record.
 const EMPTY_ZIP = Buffer.from('504b0506000000000000000000000000000000000000', 'hex');
 
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 const roots = Object.fromEntries(['Artist', 'Tag', 'Pool', 'Favorites', 'Set'].map((c) => [c, path.join(T, 'saves', c)]));
 const A = path.join(roots.Artist, 'a');
 fs.mkdirSync(A, { recursive: true });
@@ -123,7 +123,9 @@ fs.mkdirSync(TRASH);
   ok(md5(fs.readFileSync(path.join(A, '6002.png'))) === md5(fileOf(6002)) && fs.existsSync(path.join(A, '6003.png')), 'the damaged file is replaced under its name; the missing one saved');
   ok(fs.readdirSync(TRASH).some((n) => n.includes('6002.png')), 'the damaged file went to the trash after the new one checked out');
   ok(rd.deleted.includes(6007) && rd.failed.some((f) => f.id === 6007 && /deleted on e621/.test(f.message)), 'a post deleted on e621 is reported');
-  ok(await win.evaluate(async (f) => { try { await e6.check.redownload([{ folder: f, id: 6001, file: 'C:\\\\Windows\\\\6001.png' }]).then((x) => { if (x.failed.length !== 1) throw new Error('no'); }); return true; } catch { return false; } }, A), 'a file outside the folder is refused');
+  // A file next to the folder (a real, absolute path on any system) is refused, and says why.
+  const outside = await win.evaluate((x) => e6.check.redownload([{ folder: x.f, id: 6001, file: x.p }]), { f: A, p: path.join(path.dirname(A), '6001.png') });
+  ok(outside.fixed === 0 && outside.failed.length === 1 && /isn't in the folder/.test(outside.failed[0].message), `a file outside the folder is refused (${JSON.stringify(outside.failed)})`);
 
   const un = r.issues.filter((i) => i.kind === 'unlisted' && i.id !== 6031).map((i) => ({ folder: i.folderPath, id: i.id, file: i.file }));
   un.push({ folder: TU, id: 6020, file: path.join(TU, '6020.png') }); // _posts.json there is broken
@@ -146,6 +148,6 @@ fs.mkdirSync(TRASH);
   ok(r2.issues.every((i) => i.kind.startsWith('archive') || i.id === 6007 || i.id === 6005), `checked again: only archives, 6005 and the deleted post are left (${JSON.stringify(r2.issues.map((i) => i.kind + ':' + (i.id || i.archive)))})`);
 
   await app.close();
-  if (!fails) fs.rmSync(T, { recursive: true, force: true });
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

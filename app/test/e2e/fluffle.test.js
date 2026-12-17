@@ -7,7 +7,7 @@ const { APP, ELECTRON, OUT } = require('./common');
 const T = path.join(OUT, 'fl1');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ postsPerPage: 40, username: 'tester' }));
 const until = async (f, ms = 30000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return true; await new Promise((r) => setTimeout(r, 200)); } return false; };
@@ -42,6 +42,7 @@ const until = async (f, ms = 30000) => { const end = Date.now() + ms; while (Dat
         const buf = Buffer.from(await file.arrayBuffer());
         const h = init.headers || {};
         globalThis.__fl.push({ at: Date.now(), path: u.pathname, ua: h['User-Agent'], auth: h.Authorization || h.authorization || null, limit: fd.get('Limit'), w: buf.readUInt32BE(16), hh: buf.readUInt32BE(20), colorType: buf[25], sig: buf.slice(1, 4).toString(), name: file.name });
+        if (globalThis.__flMode === '503always') return new Response('<html>busy</html>', { status: 503 });
         if (globalThis.__flMode === '503once') { globalThis.__flMode = 'ok'; return new Response('<html>busy</html>', { status: 503 }); }
         if (globalThis.__flMode === 'bad') return json({ errors: [{ code: 'corruptFile', message: 'The file is corrupt.' }] }, 422);
         return json({ id: 'q1', results: [
@@ -152,6 +153,15 @@ const until = async (f, ms = 30000) => { const end = Date.now() + ms; while (Dat
   ok(/Fluffle couldn't search this picture: The file is corrupt\./.test(txt) && /e621's similar-image search didn't work/.test(txt), 'both failures reported');
   await app.evaluate(() => { globalThis.__flMode = 'ok'; globalThis.__iqdbFail = false; });
 
+  // 4b. Fluffle stays down: two retries, then a plain message (IQDB still answers)
+  await app.evaluate(() => { globalThis.__flMode = '503always'; globalThis.__fl = []; });
+  await win.keyboard.press('Escape');
+  await win.waitForTimeout(5200);
+  await search(); await until(async () => /Fluffle is having trouble/.test(await win.textContent('#dlg')), 60000);
+  const down = await fl();
+  ok(down.length === 3 && /Fluffle is having trouble \(HTTP 503\)\. Try again later/.test(await win.textContent('#dlg')), `Fluffle down: tried 3 times, then says so (${down.length} calls)`);
+  await app.evaluate(() => { globalThis.__flMode = 'ok'; });
+
   // 5. Search e621 for this artist
   await win.keyboard.press('Escape');
   await win.waitForTimeout(5200);
@@ -176,4 +186,6 @@ const until = async (f, ms = 30000) => { const end = Date.now() + ms; while (Dat
   ok(await w2.evaluate(() => S.settings.fluffleEnabled === false && S.settings.fluffleNsfw === true), 'non-boolean consent values read as off (NSFW back to its default)');
   await app2.close();
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  process.exitCode = fails ? 1 : 0;
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

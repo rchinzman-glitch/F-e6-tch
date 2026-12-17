@@ -6,7 +6,7 @@ const { APP, ELECTRON, OUT } = require('./common');
 const T = path.join(OUT, 'ac1');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ postsPerPage: 20, firstRun: false, blacklist: 'gore' }));
 
@@ -190,8 +190,14 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   await win.evaluate(() => { const t = document.querySelector('#thumbSize'); t.value = '180'; t.dispatchEvent(new Event('input')); });
   // compacted Library posts aren't zoomed
   await win.evaluate(async () => applySettings(await e6.settings.set({ zoomDelay: 400 })));
+  // The same post zooms with these settings while it isn't compacted, so the check below means something.
+  await win.mouse.move(5, 5);
+  await win.hover('.cell[data-id="3002"] img');
+  await win.waitForTimeout(600);
+  ok(await win.locator('.zoom-pop').count() === 1, 'the post zooms while it is not compacted');
   await win.evaluate(() => { S.posts.find((p) => p.id === 3002).compacted = true; });
   await win.mouse.move(5, 5);
+  await win.waitForTimeout(100);
   await win.hover('.cell[data-id="3002"] img');
   await win.waitForTimeout(600);
   ok(await win.locator('.zoom-pop').count() === 0, 'a compacted post is not zoomed');
@@ -205,4 +211,6 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ post
   await win.screenshot({ path: path.join(OUT, 'actions.png') });
   await app.close();
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  process.exitCode = fails ? 1 : 0;
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

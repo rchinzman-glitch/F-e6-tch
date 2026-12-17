@@ -19,7 +19,7 @@ const raw = (id) => {
     preview: { url: `https://static1.e621.net/data/preview/aa/bb/${md5Of(id)}.jpg` }, sample: { url: null, has: false }, flags: {}, relationships: {}, pools: [77] };
 };
 
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 const roots = Object.fromEntries(['Artist', 'Tag', 'Pool', 'Favorites', 'Set'].map((c) => [c, path.join(T, 'saves', c)]));
 fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({
@@ -105,6 +105,7 @@ const shownImg = (win) => win.evaluate(() => { const i = document.querySelector(
   await win.waitForTimeout(2500);
   const flip = await app.evaluate(() => [...globalThis.__cdn]);
   ok((await app.evaluate(() => globalThis.__max)) <= 3, `flipping 40 pages: at most 3 at once (${await app.evaluate(() => globalThis.__max)}), ${flip.length} fetched`);
+  ok(flip.length < 40, `pages flipped past aren't all fetched (${flip.length} of 40)`);
   ok((await cur(win)) === 'page 52 of 200', 'arrived at page 52');
 
   // Blacklisted page 5, video page 6.
@@ -184,4 +185,6 @@ const shownImg = (win) => win.evaluate(() => { const i = document.querySelector(
   await win.screenshot({ path: path.join(OUT, 'reader-offline.png') });
   await app.close();
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  process.exitCode = fails ? 1 : 0;
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

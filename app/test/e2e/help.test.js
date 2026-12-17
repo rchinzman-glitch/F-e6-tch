@@ -8,7 +8,7 @@ const { APP, ELECTRON, OUT } = require('./common');
 const T = path.join(OUT, 'help1');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ postsPerPage: 40 }));
 const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return true; await new Promise((r) => setTimeout(r, 150)); } return false; };
@@ -123,9 +123,9 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Dat
 
   // Only the guide and its pictures are served, nothing else on disk.
   const probe = await win.evaluate(async () => Promise.all(['e6media://help/USER_GUIDE.md', 'e6media://help/../README.md', 'e6media://help/images/..%2F..%2FREADME.md', 'e6media://help/images/x.exe'].map((u) => fetch(u).then((x) => x.status, () => 0))));
-  ok(probe[0] === 200 && probe.slice(1).every((s) => s === 404 || s === 0), `only the guide's files are served (${probe.join(',')})`);
+  ok(probe[0] === 200 && probe.slice(1).every((s) => s === 404), `only the guide's files are served (${probe.join(',')})`);
 
   await app.close();
-  if (!fails) fs.rmSync(T, { recursive: true, force: true });
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

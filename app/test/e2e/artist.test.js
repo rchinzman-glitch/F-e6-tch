@@ -10,7 +10,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
 const raw = (id, tags) => ({ id, rating: 's', tags: { artist: tags.artist || [], general: tags.general || ['solo'] }, score: { total: 1 }, fav_count: 0, description: '',
   file: { md5: 'a'.repeat(32), ext: 'png', size: 10, width: 1, height: 1, url: null }, preview: { url: null }, sample: { url: null }, flags: {}, relationships: {}, pools: [] });
 
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 const roots = Object.fromEntries(['Artist', 'Tag', 'Pool', 'Favorites', 'Set'].map((c) => [c, path.join(T, 'saves', c)]));
 const A = path.join(roots.Artist, 'artx');
 fs.mkdirSync(A, { recursive: true });
@@ -122,6 +122,6 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ firs
 
   await app.close();
   ok(JSON.parse(fs.readFileSync(path.join(T, 'profile', 'artists.json'), 'utf8')).artx, 'written to artists.json on quit');
-  if (!fails) fs.rmSync(T, { recursive: true, force: true });
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });

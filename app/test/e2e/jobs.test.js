@@ -11,7 +11,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a5f4b1c90000000049454e44ae426082', 'hex');
 const MD5 = crypto.createHash('md5').update(PNG).digest('hex');
 
-fs.rmSync(T, { recursive: true, force: true });
+fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 fs.mkdirSync(path.join(T, 'profile'), { recursive: true });
 const roots = Object.fromEntries(['Artist', 'Tag', 'Pool', 'Favorites', 'Set'].map((c) => [c, path.join(T, 'saves', c)]));
 // A folder for Compact: 3 loose files listed in _posts.json.
@@ -62,8 +62,6 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ save
       window.__r[k] = 'pending';
       e6.library.save(ids(base), { mode: 'folder', category: 'Tag', name: k }, k).then((r) => { window.__r[k] = r; }, (e) => { window.__r[k] = 'error: ' + e.message; });
     }
-    window.__r.compact = 'pending';
-    e6.compact.run([], { format: 'zip', useJxl: false }).then(() => {}, () => {});
   });
   await win.waitForTimeout(400);
   const listed = await win.evaluate(() => e6.jobs.list());
@@ -112,12 +110,20 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ save
   const q = await win.evaluate(async () => {
     const a = e6.library.save([4001, 4002, 4003], { mode: 'folder', category: 'Tag', name: 'four' });
     const b = e6.library.save([5001], { mode: 'folder', category: 'Tag', name: 'five' });
+    const c = e6.library.save([6001], { mode: 'folder', category: 'Tag', name: 'six' });
     await new Promise((r) => setTimeout(r, 200));
+    const order = async () => (await e6.jobs.list()).filter((j) => j.state === 'queued').map((j) => j.label.match(/Tag\/(\w+)/)?.[1]).join(',');
+    const before = await order();
+    const six = (await e6.jobs.list()).find((j) => j.label.includes('Tag/six'));
+    await e6.jobs.moveUp(six.id);
+    const after = await order();
     const queued = (await e6.jobs.list()).find((j) => j.label.includes('Tag/five'));
-    await e6.jobs.moveUp(queued.id);
     await e6.jobs.cancel(queued.id);
-    return { b: await b, a: await a, state: (await e6.jobs.list()).find((j) => j.id === queued.id).state };
+    await e6.jobs.cancel(six.id);
+    await c;
+    return { b: await b, a: await a, state: (await e6.jobs.list()).find((j) => j.id === queued.id).state, before, after };
   });
+  ok(q.after.indexOf('six') < q.after.indexOf('five') && q.before.indexOf('six') > q.before.indexOf('five'), `Move up puts a queued job ahead of the one before it (${q.before} -> ${q.after})`);
   ok(q.b === null && q.state === 'cancelled' && q.a && q.a.saved === 3, `a queued job cancels without running (${JSON.stringify(q.state)}, its save gave ${JSON.stringify(q.b)})`);
   ok(!fs.existsSync(path.join(T, 'saves', 'Tag', 'five')), 'nothing written for it');
   // Clear finished.
@@ -133,4 +139,6 @@ fs.writeFileSync(path.join(T, 'profile', 'settings.json'), JSON.stringify({ save
   await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 0; });
   await app.close();
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+  if (!fails) fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  process.exitCode = fails ? 1 : 0;
 })().catch((e) => { console.error('CRASH', e.stack); process.exit(1); });
